@@ -91,7 +91,7 @@ Pilot en kolay **`notebooks/pilot_train.ipynb`** ile Colab'da eğitilir. Noteboo
 
 Ayarlar notebook'ta değil `configs/pilot.toml`'dadır; notebook'ta yalnızca Drive klasörü, dal ve
 isteğe bağlı öğrenme oranı seçilir. Oturum koparsa notebook baştan çalıştırılır, eğitim son
-checkpoint'ten devam eder. Repo özelse Colab **🔑 Secrets** bölümüne `GITHUB_TOKEN` eklenir.
+checkpoint'ten devam eder.
 
 Notebook olmadan da olur: repoyu klonlayıp `pip install -e ".[train]"` ile kurun, betikleri
 `!python scripts/...` ile çalıştırın ve `--out` olarak Drive'daki bir klasör verin.

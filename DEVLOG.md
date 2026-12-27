@@ -238,5 +238,8 @@
 - Kod: `mozaik.data.raw` (indirme), `mozaik.data.prepare` (işleme), `mozaik.cli.data`.
 - README "Kullanım": pilot, base ve SFT için ayrı ayrı indir → işle → eğit adımları ve Drive örneği.
 
+### Repo herkese açık
+- Notebook repoyu doğrudan klonlar; `GITHUB_TOKEN` ve Secrets adımı kaldırıldı.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.
