@@ -112,5 +112,10 @@
   uçtan uca denenecek: kod, veri hattı, nedensellik, BPB, örnek çıktılar, bellek ve hız.
 - `docs/hece-tokenizer.md` silindi (git geçmişinde duruyor). Karşılaştırma modelleri kod aşaması kaldırıldı.
 
+### Pilot belgesi
+- `docs/pilot.md`: Mozaik-20M (22,73M) amaçları, veri, ayarlar, ara örnek çıktılar (her 250 adımda), beklenen
+  gelişim, kontrol listesi, öğrenme oranı denemesi (7,5e-4 / 1,5e-3 / 3e-3) ve pilottan sonraki kararlar.
+- Pilot verisi ~250 MB → **~2 GB** (parametre başına ~90 bayt, ana modelle aynı oran). 1 T4'te ~45–60 dakika.
+
 **Sonraki adım**
 - 1. kod aşaması: bayt girdisi (`encode`/`decode`, özel tokenler, sohbet şablonu, blok hizalaması).

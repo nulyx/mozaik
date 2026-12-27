@@ -60,7 +60,7 @@ flowchart LR
 |---|---:|---:|
 | Bayt başına çarpma-toplama | ~27,2M | ~3,4M |
 | Ön eğitim (~26,7 milyar bayt, parametre başına ~90) | 4,35×10¹⁸ FLOP | — |
-| Pilot (~250 milyon bayt) | — | 5,0×10¹⁵ FLOP |
+| Pilot (~2 milyar bayt) | — | 4,1×10¹⁶ FLOP |
 
 İşlemin ~%63'ü global transformer'da (16 baytta bir çalışır), kalanı yerel katmanlarda.
 15 T4 ile (fp16, gerçekçi ~20 TFLOPS/kart) ön eğitim teorik olarak ~4 saat eder. Bayt düzeyindeki
@@ -203,7 +203,7 @@ Yarım blok ya da birim için `<pad>` gerekmez; decoder zaten bayt bayt çalış
 
 ## Pilot (Mozaik-20M)
 
-Pilot, ana modelle **aynı mimariyi** (bayt + 16×) küçük ölçekte dener; başka model ya da
+Ayrıntılar: [pilot.md](pilot.md). Pilot, ana modelle **aynı mimariyi** (bayt + 16×) küçük ölçekte dener; başka model ya da
 sıkıştırma oranıyla karşılaştırma yapılmaz. Amaç:
 
 - Kodun, veri hattının ve nedenselliğin doğru çalıştığını göstermek.

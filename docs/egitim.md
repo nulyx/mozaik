@@ -108,7 +108,7 @@ modelin nasıl geliştiği kayıp sayısının ötesinde gözle de izlenir.
 
 | | Base | SFT |
 |---|---|---|
-| Sıklık | Her 1.000 adımda | Her 200 adımda ve her tur sonunda |
+| Sıklık | Her 1.000 adımda (pilotta her 250 adımda) | Her 200 adımda ve her tur sonunda |
 | İstemler | Sabit 6 istem: 3 TR, 3 EN, metin başlangıcı | Sabit 6 soru: 3 TR, 3 EN, sohbet şablonunda |
 | Örnekleme | Sıcaklık 0,8, top-p 0,95, en fazla 256 bayt | Sıcaklık 0,7, top-p 0,9, en fazla 512 bayt |
 
@@ -139,7 +139,7 @@ eğitim:  44%|████▍     | 12000/27161 [2:41:10<3:24:02, 1,24 adım/s, 
 
 | Aşama | Veri | Süre (15 T4) |
 |---|---:|---:|
-| Pilot (Mozaik-20M) | ~250 MB | dakikalar |
+| Pilot (Mozaik-20M) | ~2 GB | 1 T4: ~45–60 dk · 15 T4: ~5 dk |
 | Ön eğitim (Mozaik-300M) | ~26,7 milyar bayt | **~6–8 saat** |
 | SFT | ~50 bin konuşma × 2–3 tur | < 30 dakika |
 
