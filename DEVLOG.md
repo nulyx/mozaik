@@ -166,5 +166,10 @@
   50 soruluk iki dilli sohbet seti, hız/bellek ölçümü, Türkçe Markdown rapor.
 - BILGEM test setlerinin sütun adları varsayım; ilk kullanımda doğrulanacak.
 
+### Betikler
+- `scripts/`: `prepare_data.py`, `train.py`, `generate.py`, `chat.py`, `evaluate.py`; ortak yardımcılar `mozaik.cli`.
+- Uçtan uca test: tüm betikler küçük modelle CPU'da sırayla çalışıyor.
+- `docs/betikler.md` gerçek seçeneklere göre düzeltildi (uygulanmayan `--workers`, `--log`, üretimde `--compile` kaldırıldı).
+
 **Sonraki adım**
 - Betikler ve Colab notebook'ları; ardından pilot.

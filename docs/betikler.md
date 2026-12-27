@@ -32,10 +32,9 @@ prepare_data.py  →  train.py --stage base  →  train.py --stage sft  →  eva
 
 | Seçenek | Varsayılan | Anlamı |
 |---|---|---|
-| `--device` | `cuda` (yoksa `cpu`) | Çalışılacak cihaz |
+| `--device` | `auto` (CUDA varsa GPU, yoksa CPU) | Çalışılacak cihaz |
 | `--seed` | `42` | Rastgelelik tohumu; sonuçlar tekrarlanabilir |
-| `--quiet` | kapalı | İlerleme çubuğu yerine aralıklı tek satır kayıt (dosyaya yönlendirmede otomatik) |
-| `--log` | — | Kayıtların yazılacağı dosya |
+| `--quiet` | kapalı | İlerleme çubuklarını kapatır |
 
 ## `prepare_data.py`
 
@@ -60,7 +59,9 @@ python scripts/prepare_data.py --target sft --out data/sft/
 | `--target` | `pilot`, `full` ya da `sft` (boyutlar ve kaynaklar [veri.md](veri.md)'den) |
 | `--sources` | Virgülle ayrılmış kaynak adları; boşsa hepsi |
 | `--out` | Çıktı klasörü |
-| `--workers` | Paralel süreç sayısı (temizlik ve tekrar ayıklama) |
+| `--validation-bytes` | Kaynak başına ayrılan doğrulama metni (varsayılan 1 MB) |
+| `--no-near-dedup` | Yalnızca tam tekrar ayıklama (daha hızlı, daha az bellek) |
+| `--identity-count` | SFT için üretilecek kimlik konuşması sayısı (varsayılan 1.500) |
 
 **Çıktı:**
 
@@ -101,11 +102,16 @@ python scripts/train.py ... --resume checkpoints/base/last.pt
 | Seçenek | Anlamı |
 |---|---|
 | `--stage` | `base` ya da `sft` |
-| `--model` | `mozaik-20m` ya da `mozaik-300m` (hazır yapılandırmalar) |
+| `--model` | `mozaik-20m`, `mozaik-300m` ya da `mozaik-tiny` (testler) |
 | `--data` / `--out` | Veri ve checkpoint klasörü |
 | `--init` | SFT için başlangıç checkpoint'i |
-| `--resume` | Yarıda kalan eğitimi sürdürmek için checkpoint |
-| `--lr`, `--steps`, `--micro-batch`, `--grad-accum` | Varsayılanları ezmek için |
+| `--resume` | Yarıda kalan eğitimi sürdürmek için checkpoint ya da `auto` (çıktı klasöründeki en son) |
+| `--steps` | Optimizer adımı (base için zorunlu; SFT'de turdan hesaplanır) |
+| `--epochs` | SFT tur sayısı (varsayılan 3) |
+| `--lr`, `--warmup`, `--seq-len`, `--micro-batch`, `--grad-accum` | Varsayılanları ezmek için |
+| `--eval-every` | Doğrulama BPB sıklığı |
+| `--precision` | `auto` (L4/A100: bf16, T4: fp16, CPU: fp32), `fp32`, `fp16`, `bf16` |
+| `--compile` | `torch.compile` ile eğitim |
 | `--sample-every` | Ara örnek çıktı sıklığı (varsayılan: pilot 250, base 1.000, SFT 200 adım) |
 | `--gradient-checkpointing` | Bayt düzeyinde bellek tasarrufu |
 
@@ -139,8 +145,9 @@ python scripts/generate.py --checkpoint ... --prompt-file prompts.txt --out gene
 | `--prompt` / `--prompt-file` | — | Tek istem ya da satır başına bir istem |
 | `--max-bytes` | 512 | Üretilecek en fazla bayt |
 | `--temperature`, `--top-p`, `--top-k`, `--repetition-penalty` | 0,7 / 0,9 / 0 / 1,1 | Örnekleme ([cikarim.md](cikarim.md#8-örnekleme)) |
-| `--precision` | `fp16` | `fp32`, `fp16`, `int8`, `int4` |
-| `--compile` | açık | `torch.compile` + CUDA graphs |
+| `--precision` | `auto` | `fp32`, `fp16`, `bf16`, `int8` (yalnızca CPU) |
+| `--device`, `--seed` | `auto`, `42` | Ortak seçenekler |
+| `--out` | — | `--prompt-file` sonuçlarının JSONL dosyası |
 
 Çıktı akışlı yazılır (UTF-8 karakterleri yarım görünmez); sonunda bayt/saniye raporlanır.
 
@@ -171,20 +178,32 @@ Bağlam 16.384 baytı aşarsa en eski mesajlar konuşmadan çıkarılır.
 ## `evaluate.py`
 
 ```bash
-python scripts/evaluate.py bpb     --checkpoint ... --data data/full/validation/
-python scripts/evaluate.py tasks --checkpoint ... --tasks arc_tr,hellaswag_tr,piqa_tr,belebele
+python scripts/evaluate.py bpb   --checkpoint ... --data data/full/
+python scripts/evaluate.py tasks --checkpoint ... --tasks arc_tr,hellaswag_tr,piqa_tr,belebele_tr,belebele_en --limit 500
 python scripts/evaluate.py chat  --checkpoint checkpoints/sft/mozaik-300m-chat.pt
-python scripts/evaluate.py all   --checkpoint ... --report reports/mozaik-300m.md
+python scripts/evaluate.py speed --checkpoint ...
+python scripts/evaluate.py all   --checkpoint ... --data data/full/ --report reports/mozaik-300m.md
 ```
 
 | Alt komut | Çıktı |
 |---|---|
 | `bpb` | Dil ve kaynak bazında BPB tablosu |
 | `tasks` | Doğruluk ve rastgele tahmin seviyesi |
-| `chat` | `eval_outputs/chat/<checkpoint>.jsonl` |
-| `all` | Hepsini çalıştırır, `reports/` altına Markdown rapor yazar |
+| `chat` | `eval_outputs/chat_<checkpoint>.jsonl` (50 soru) |
+| `speed` | Bayt/saniye, ilk bayta kadar süre, bellek |
+| `all` | Hepsini çalıştırır; `--report` verilirse Markdown rapor yazar |
+
+Diğer seçenekler: `--limit` (test başına en fazla soru), `--chat-model` (testleri sohbet şablonuyla puanla),
+`--seq-len`, `--batch-size`, `--precision`, `--out` (JSON çıktıları, varsayılan `eval_outputs/`).
 
 Ayrıntılar: [degerlendirme.md](degerlendirme.md).
+
+## Test
+
+`tests/test_scripts.py` bütün betikleri küçük bir sahte veriyle, `mozaik-tiny` modeliyle CPU'da uçtan uca
+çalıştırır: base eğitimi → üretim → BPB → SFT → sohbet → hız ve rapor.
+
+Betikler paket kurulmadan da çalışır (`src/` yolunu kendileri ekler); yine de `pip install -e .` önerilir.
 
 ## Yeni betik eklerken
 

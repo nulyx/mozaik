@@ -1,0 +1,79 @@
+"""Interactive chat with an SFT model (docs/betikler.md)."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from mozaik.cli import (
+    add_common_args,
+    add_sampling_args,
+    load_generator,
+    sampling_kwargs,
+    seed_everything,
+)  # noqa: E402
+
+HELP = """Komutlar:
+  /clear              konuşmayı sıfırla
+  /system <metin>     sistem mesajını değiştir
+  /set anahtar=değer  örnekleme ayarı (ör. /set temperature=0.5)
+  /save <dosya>       konuşmayı JSON olarak kaydet
+  /quit               çık"""
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Etkileşimli sohbet.")
+    parser.add_argument("--checkpoint", required=True)
+    parser.add_argument("--system", help="system prompt (default: the built-in Mozaik prompt)")
+    add_sampling_args(parser)
+    add_common_args(parser)
+    args = parser.parse_args()
+    seed_everything(args.seed)
+    from mozaik.inference import ChatSession
+
+    session = ChatSession(
+        load_generator(args.checkpoint, args.device, args.precision),
+        args.system,
+        args.max_bytes,
+        **sampling_kwargs(args),
+    )
+    print(HELP)
+    while True:
+        try:
+            text = input("\nSen: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return
+        if not text:
+            continue
+        if text.startswith("/"):
+            cmd, _, rest = text.partition(" ")
+            if cmd == "/quit":
+                return
+            if cmd == "/clear":
+                session.reset()
+                print("(konuşma sıfırlandı)")
+            elif cmd == "/system":
+                session.set_system(rest or None)
+                print("(sistem mesajı değişti)")
+            elif cmd == "/set" and "=" in rest:
+                key, _, value = rest.partition("=")
+                session.set(**{key.strip(): float(value) if "." in value else int(value)})
+                print(f"({key.strip()} = {value.strip()})")
+            elif cmd == "/save" and rest:
+                session.save(rest)
+                print(f"(kaydedildi: {rest})")
+            else:
+                print(HELP)
+            continue
+        print("Mozaik: ", end="", flush=True)
+        for piece in session.ask(text):
+            print(piece, end="", flush=True)
+        print()
+
+
+if __name__ == "__main__":
+    main()
