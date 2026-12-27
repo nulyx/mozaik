@@ -141,3 +141,21 @@ def test_sft_from_base(corpus):
 def test_base_requires_steps(corpus):
     with pytest.raises(ValueError):
         train(_cfg(corpus, steps=None))
+
+
+def test_summarize_validation_weights_by_bytes():
+    import math
+
+    from mozaik.train.trainer import summarize_validation
+
+    results = {
+        "a": {"loss": math.log(2) * 1.0, "bytes": 100},
+        "b": {"loss": math.log(2) * 2.0, "bytes": 300},
+        "c": {"loss": math.log(2) * 4.0, "bytes": 100},
+    }
+    out = summarize_validation(results, {"a": "tr", "b": "tr", "c": "en"})
+    assert out["tr"] == pytest.approx(1.75) and out["en"] == pytest.approx(4.0)
+    assert out["total"] == pytest.approx(2.2)
+    assert summarize_validation({"sft": {"loss": math.log(2), "bytes": 10}}, {}) == {
+        "total": pytest.approx(1.0)
+    }

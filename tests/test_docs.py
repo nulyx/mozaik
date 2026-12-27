@@ -22,3 +22,19 @@ def test_relative_links_exist(path):
         if file_part and not (path.parent / file_part).exists():
             broken.append(target)
     assert not broken, f"broken links: {broken}"
+
+
+SCRIPT = re.compile(r"scripts/[a-z_]+/[a-z_]+\.py")
+CONFIG = re.compile(r"configs/[a-z0-9_.-]+\.toml")
+TEXT_FILES = [*MD_FILES, *sorted((ROOT / "notebooks").glob("*.ipynb"))]
+
+
+@pytest.mark.parametrize("path", TEXT_FILES, ids=lambda p: str(p.relative_to(ROOT)))
+def test_mentioned_scripts_and_configs_exist(path):
+    if path.name == "DEVLOG.md":  # the log keeps the history of removed files
+        return
+    text = path.read_text(encoding="utf-8")
+    missing = sorted(
+        {m for m in SCRIPT.findall(text) + CONFIG.findall(text) if not (ROOT / m).exists()}
+    )
+    assert not missing, f"missing files: {missing}"

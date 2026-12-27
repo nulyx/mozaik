@@ -58,21 +58,24 @@ tam verinin bir alt kümesidir; tam veri hazırlanırken yeniden kullanılır.
 
 ## Pilotu çalıştırma
 
-Pilot dört betikle, sırayla çalıştırılır ([betikler.md](../kullanim/betikler.md#pilot-betikleri)):
+Pilot betikleri `scripts/pilot/` altındadır ve ana modelle aynı kodu kullanır
+([betikler.md](../kullanim/betikler.md)):
 
 ```bash
-python scripts/data/prepare_data.py --target pilot --out data/pilot   # 1. ~2 GB veri
-python scripts/pilot/lr_sweep.py                                      # 2. öğrenme oranı (isteğe bağlı)
-python scripts/train/train.py --config configs/pilot.toml             # 3. eğitim
-python scripts/pilot/evaluate_pilot.py                                # 4. değerlendirme ve rapor
+python scripts/data/prepare_data.py --target pilot                 # 1. ~2 GB veri, %50 TR / %50 EN
+python scripts/pilot/train.py --lr-sweep 7.5e-4,1.5e-3,3e-3        # 2. öğrenme oranı (isteğe bağlı)
+python scripts/pilot/train.py                                      # 3. eğitim
+python scripts/pilot/evaluate.py                                   # 4. değerlendirme ve rapor
+python scripts/pilot/generate.py                                   # 5. kendi istemlerimizle deneme
 ```
 
 | Betik | Görev |
 |---|---|
-| `data/prepare_data.py --target pilot` | ~2 GB pilot verisini hazırlar |
-| `pilot/lr_sweep.py` | 7,5e-4 · 1,5e-3 · 3e-3 ile 2.000'er adım; en iyisini `lr_sweep.md`'ye yazar |
-| `train/train.py --config configs/pilot.toml` | Mozaik-20M'i ana modelle aynı altyapıyla eğitir; batch ve adım sayısı `"auto"`, sonunda `curves.png` |
-| `pilot/evaluate_pilot.py` | BPB, testler, örnek metinler, hız; `reports/mozaik-20m.md` |
+| `data/prepare_data.py --target pilot` | ~2 GB pilot verisini hazırlar (`--data-dir` ile istenen klasöre) |
+| `pilot/train.py --lr-sweep ...` | Her oranla 2.000 adım; en iyisini `<checkpoint-dir>/lr_sweep/lr_sweep.md`'ye yazar |
+| `pilot/train.py` | Mozaik-20M'i `configs/pilot.toml` ile eğitir; batch ve adım sayısı `"auto"`; canlı BPB; sonunda `curves.png` |
+| `pilot/evaluate.py` | BPB (TR/EN), testler, örnek metinler, hız; `reports/pilot.md` |
+| `pilot/generate.py` | İstemi biz yazarız, model devam ettirir (etkileşimli ya da `--prompt`) |
 
 ## Colab notebook'u
 
@@ -81,8 +84,8 @@ Pilot en kolay **`notebooks/pilot_train.ipynb`** ile Colab'da eğitilir. Noteboo
 1. Drive'ı bağlar, repoyu klonlar ya da günceller (`git pull`) ve paketi kurar,
 2. GPU'yu gösterir (T4: fp16, L4: bf16),
 3. pilot verisi Drive'da yoksa hazırlar (bir kez) ve hızlı okuma için yerel diske kopyalar,
-4. `scripts/train/train.py --config configs/pilot.toml` ile eğitir; checkpoint'ler Drive'a yazılır,
-5. kayıp ve BPB grafiğini ve son örnek metinleri gösterir.
+4. `scripts/pilot/train.py` ile eğitir; `--checkpoint-dir` ile checkpoint'ler Drive'a yazılır,
+5. BPB grafiğini ve son örnek metinleri gösterir.
 
 Ayarlar notebook'ta değil `configs/pilot.toml`'dadır; notebook'ta yalnızca Drive klasörü, dal ve
 isteğe bağlı öğrenme oranı seçilir. Oturum koparsa notebook baştan çalıştırılır, eğitim son
@@ -124,7 +127,7 @@ Pilot ancak bunların hepsi sağlanınca başarılı sayılır:
 - [ ] Türkçe ve İngilizce BPB ayrı ayrı raporlanıyor
 - [ ] Ara örnek çıktılar yukarıdaki sırayla gelişiyor; dil istemle uyumlu
 - [ ] Checkpoint'ten devam etme aynı kayıp eğrisini sürdürüyor
-- [ ] Çıkarım çalışıyor: `scripts/inference/generate.py` metin üretiyor, Türkçe harfler bozulmuyor
+- [ ] Çıkarım çalışıyor: `scripts/pilot/generate.py` metin üretiyor, Türkçe harfler bozulmuyor
 - [ ] Ölçümler kaydedildi: T4 başına bayt/saniye, bellek, GradScaler davranışı
 
 ## Öğrenme oranı denemesi

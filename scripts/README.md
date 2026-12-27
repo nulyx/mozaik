@@ -1,38 +1,34 @@
 # scripts
 
-Projeyi çalıştırmak için komut satırı betikleri. Betikler yalnızca `mozaik` paketini çağıran
-ince sarmalayıcılardır; asıl mantık `src/mozaik/` altındadır.
+Komut satırı betikleri, modele göre klasörlü. Her betik `mozaik.cli` içindeki ortak kodu çağıran
+birkaç satırdır; pilot, base ve SFT aynı eğitim, değerlendirme ve üretim kodunu kullanır.
+
+| Klasör | Betikler | Yapılandırma |
+|---|---|---|
+| `data/` | `prepare_data.py`: veri indirme ve işleme (`--target pilot / full / sft`) | — |
+| `pilot/` | `train.py` (`--lr-sweep` ile öğrenme oranı denemesi), `evaluate.py`, `generate.py` | `configs/pilot.toml` |
+| `base/` | `train.py`, `evaluate.py`, `generate.py` | `configs/mozaik-300m-base.toml` |
+| `sft/` | `train.py` (base modelden), `evaluate.py`, `chat.py` | `configs/mozaik-300m-sft.toml` |
 
 ```bash
 python scripts/<klasör>/<betik>.py --help
 ```
 
-Tüm betiklerin seçenekleri, örnekleri ve çıktıları: **[docs/betikler.md](../docs/kullanim/betikler.md)**
-
-## Betikler
-
-| Betik | Aşama | Görev |
-|---|---:|---|
-| `data/prepare_data.py` | 2 | Kaynakları akışla okur, temizler, `uint8` bayt dosyalarına ve dizine yazar |
-| `train/train.py` | 4 | Her eğitim (pilot, base, SFT) `configs/*.toml` ile; `torchrun` ile çok GPU |
-| `pilot/lr_sweep.py` | 7 | Öğrenme oranı denemesi |
-| `pilot/evaluate_pilot.py` | 7 | Pilot değerlendirmesi ve raporu |
-| `eval/evaluate.py` | 6 | BPB, Türkçe ve İngilizce testler, sohbet seti, hız, Markdown rapor |
-| `inference/generate.py` | 5 | Metin tamamlama (base model) |
-| `inference/chat.py` | 5 | Etkileşimli sohbet (SFT model) |
-| `inference/benchmark.py` | 5 | Hassasiyetlere göre hız ve bellek |
+Kayıt yerleri argümanla verilir (Colab'da Drive için): veri `--data-dir`, checkpoint'ler
+`--checkpoint-dir`. Eğitimde ilerleme çubuğu kalan süreyi ve canlı BPB'yi gösterir.
 
 ## Hızlı örnek (CPU, birkaç saniye)
 
 ```bash
-python scripts/train/train.py --config configs/tiny.toml --steps 20
-python scripts/inference/generate.py --checkpoint checkpoints/tiny/mozaik-tiny-base.pt --prompt "Bugün"
+python scripts/pilot/train.py --config configs/tiny.toml --steps 20 --checkpoint-dir checkpoints/tiny
+python scripts/pilot/generate.py --config configs/tiny.toml --checkpoint-dir checkpoints/tiny --prompt "Bugün"
 ```
 
-Ortak yardımcılar `mozaik.cli` modülündedir. `tests/test_scripts.py` tüm betikleri uçtan uca çalıştırır.
+Tüm seçenekler ve çıktılar: **[docs/kullanim/betikler.md](../docs/kullanim/betikler.md)**
 
 ## Kurallar
 
 - Ayarlar `argparse` ile komut satırından verilir; her betikte `--help` çalışır.
 - Uzun süren her işlem **tqdm** ile ilerleme çubuğu gösterir: yüzde, işlenen miktar, hız ve
-  kalan süre. Ayrıntılar: [docs/gelistirme.md](../docs/gelistirme/gelistirme.md#betikler-ve-ilerleme-göstergesi).
+  kalan süre. Ayrıntılar: [docs/gelistirme/gelistirme.md](../docs/gelistirme/gelistirme.md#betikler-ve-ilerleme-göstergesi).
+- `tests/test_scripts.py` bütün betikleri uçtan uca çalıştırır.

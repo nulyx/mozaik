@@ -1,7 +1,8 @@
 # Değerlendirme
 
 Mozaik'in ne kadar iyi olduğunu ölçmek: dil modelleme kalitesi, testler ve sohbet örnekleri.
-Kod: `src/mozaik/eval/` · Betik: `scripts/eval/evaluate.py`
+Kod: `src/mozaik/eval/` · Betikler: `scripts/pilot/evaluate.py`, `scripts/base/evaluate.py`,
+`scripts/sft/evaluate.py`
 
 ## Ölçütler
 
@@ -49,20 +50,17 @@ BPB = total_loss_nats / (ln(2) * num_bytes)
 ## Çalıştırma
 
 ```bash
-# Validation BPB (per language and source)
-python scripts/eval/evaluate.py bpb --checkpoint checkpoints/base/mozaik-300m-base.pt --data data/full/validation/
+python scripts/pilot/evaluate.py      # BPB, benchmarks, sample texts, speed → reports/pilot.md
+python scripts/base/evaluate.py       # same for Mozaik-300M → reports/base.md
+python scripts/sft/evaluate.py        # SFT BPB, benchmarks (chat template), 50-question chat set → reports/sft.md
 
-# Multiple-choice benchmarks
-python scripts/eval/evaluate.py tasks --checkpoint ... --tasks arc_tr,hellaswag_tr,piqa_tr,belebele
-
-# Chat samples
-python scripts/eval/evaluate.py chat --checkpoint checkpoints/sft/mozaik-300m-chat.pt
-
-# Everything, single report
-python scripts/eval/evaluate.py all --checkpoint ... --report reports/mozaik-300m.md
+# Model on Drive, only some benchmarks with at most 500 items each
+python scripts/base/evaluate.py --checkpoint-dir /content/drive/MyDrive/mozaik/checkpoints/base \
+    --tasks arc_tr,belebele_tr --limit 500
 ```
 
-Her komut tqdm ile ilerleme ve kalan süreyi gösterir.
+Her adım (BPB, her test, örnekler, hız) tqdm ile ilerleme ve kalan süreyi gösterir. Seçenekler:
+[betikler.md](betikler.md#değerlendirme-pilotevaluatepy-baseevaluatepy-sftevaluatepy).
 
 ## Rapor
 

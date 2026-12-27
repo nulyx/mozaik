@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
+
+LN2 = math.log(2)
 
 
 def read_log(out_dir: str | Path) -> tuple[list[dict], list[dict]]:
@@ -14,7 +17,10 @@ def read_log(out_dir: str | Path) -> tuple[list[dict], list[dict]]:
 
 
 def plot_curves(out_dir: str | Path, path: str | Path | None = None) -> Path | None:
-    """Loss and validation BPB curves as a PNG. Returns None if matplotlib is missing."""
+    """Training BPB and validation BPB (per language and total) as a PNG.
+
+    Returns None if matplotlib is missing or nothing was logged yet.
+    """
     try:
         import matplotlib
 
@@ -22,23 +28,36 @@ def plot_curves(out_dir: str | Path, path: str | Path | None = None) -> Path | N
         import matplotlib.pyplot as plt
     except ImportError:
         return None
+    if not (Path(out_dir) / "log.jsonl").exists():
+        return None
     train_rows, val_rows = read_log(out_dir)
     path = Path(path or Path(out_dir) / "curves.png")
     fig, axes = plt.subplots(1, 2, figsize=(14, 4))
-    axes[0].plot([r["step"] for r in train_rows], [r["loss"] for r in train_rows])
-    axes[0].set_title("Eğitim kaybı")
-    axes[0].set_xlabel("adım")
+    steps = [r["step"] for r in train_rows]
+    axes[0].plot(steps, [r.get("bpb", r["loss"] / LN2) for r in train_rows], linewidth=0.8)
+    axes[0].set_title("Eğitim BPB")
     if val_rows:
-        for name in val_rows[-1]["validation"]:
-            pts = [
-                (r["step"], r["validation"][name]["bpb"])
-                for r in val_rows
-                if name in r["validation"]
-            ]
-            axes[1].plot(*zip(*pts, strict=True), label=name)
-        axes[1].legend(fontsize=7, ncol=2)
+        if all("summary" in r for r in val_rows):
+            series = {
+                k: [(r["step"], r["summary"][k]) for r in val_rows] for k in val_rows[-1]["summary"]
+            }
+        else:
+            series = {
+                name: [
+                    (r["step"], r["validation"][name]["bpb"])
+                    for r in val_rows
+                    if name in r["validation"]
+                ]
+                for name in val_rows[-1]["validation"]
+            }
+        for name, pts in series.items():
+            label = "toplam" if name == "total" else name.upper() if len(name) == 2 else name
+            axes[1].plot(*zip(*pts, strict=True), marker="o", label=label)
+        axes[1].legend(fontsize=8)
     axes[1].set_title("Doğrulama BPB")
-    axes[1].set_xlabel("adım")
+    for ax in axes:
+        ax.set_xlabel("adım")
+        ax.grid(alpha=0.3)
     fig.tight_layout()
     fig.savefig(path, dpi=120)
     plt.close(fig)

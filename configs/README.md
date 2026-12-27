@@ -1,10 +1,14 @@
 # configs
 
 Her model ve eğitim bir TOML dosyasıyla tanımlanır: `name`, `[model]` (mimari) ve `[train]`
-(eğitim ayarları). Hepsi aynı betikle çalışır:
+(eğitim ayarları). Pilot, base ve SFT aynı eğitim koduyla çalışır; her grubun betiği kendi dosyasını
+kullanır:
 
 ```bash
-python scripts/train/train.py --config configs/pilot.toml
+python scripts/pilot/train.py      # configs/pilot.toml
+python scripts/base/train.py       # configs/mozaik-300m-base.toml
+python scripts/sft/train.py        # configs/mozaik-300m-sft.toml
+python scripts/pilot/train.py --config configs/tiny.toml --steps 20   # quick CPU run
 ```
 
 | Dosya | Model | Aşama | Donanım |

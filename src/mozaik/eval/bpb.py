@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.nn.functional as F
+from tqdm.auto import tqdm
 
 from mozaik.tokenizer.constants import NUM_BYTES
 
@@ -43,10 +44,14 @@ def bpb_from_sequences(model, sequences: np.ndarray, batch_size: int, device) ->
     return _result(nats, n)
 
 
-def bpb_from_sft(model, dataset, batch_size: int, device) -> dict:
+def bpb_from_sft(model, dataset, batch_size: int, device, quiet: bool = True) -> dict:
     """BPB over assistant bytes of an :class:`~mozaik.data.sft.SftDataset`."""
     nats, n = 0.0, 0
-    for ids, mask in dataset.batches(batch_size, shuffle=False):
+    batches = dataset.batches(batch_size, shuffle=False)
+    total = -(-len(dataset) // batch_size) if hasattr(dataset, "__len__") else None
+    for ids, mask in tqdm(
+        batches, total=total, desc="BPB", unit="batch", disable=quiet, leave=False
+    ):
         a, b = _accumulate(model, ids, mask, device)
         nats, n = nats + a, n + b
     return _result(nats, n)
@@ -59,6 +64,7 @@ def evaluate_bpb(
     max_bytes: int | None = 1_000_000,
     batch_size: int = 4,
     device="cpu",
+    quiet: bool = False,
 ) -> dict:
     """BPB per validation source and per language.
 
@@ -77,13 +83,18 @@ def evaluate_bpb(
         }
     model.eval()
     per_source, per_lang = {}, {}
-    for name, prefix in list_shards(data_dir / "validation").items():
+    shards = list_shards(data_dir / "validation")
+    bar = tqdm(total=len(shards), desc="BPB", unit="kaynak", disable=quiet)
+    for name, prefix in shards.items():
+        bar.set_postfix_str(name)
         reader = ShardReader(prefix)
         if not len(reader):
+            bar.update(1)
             continue
         seqs = np.stack(list(validation_sequences(reader, seq_len, max_bytes)))
         nats, n = 0.0, 0
-        for i in range(0, len(seqs), batch_size):
+        steps = range(0, len(seqs), batch_size)
+        for i in tqdm(steps, desc=name, unit="batch", leave=False, disable=quiet):
             chunk = seqs[i : i + batch_size]
             a, b = _accumulate(model, chunk, np.ones_like(chunk, dtype=bool), device)
             nats, n = nats + a, n + b
@@ -92,6 +103,8 @@ def evaluate_bpb(
         agg = per_lang.setdefault(lang, [0.0, 0])
         agg[0] += nats
         agg[1] += n
+        bar.update(1)
+    bar.close()
     total_nats = sum(v[0] for v in per_lang.values())
     total_n = sum(v[1] for v in per_lang.values())
     return {

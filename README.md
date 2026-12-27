@@ -11,7 +11,7 @@
 <br>
 
 ![Durum](https://img.shields.io/badge/durum-geliştirme-orange?style=for-the-badge)
-![Sürüm](https://img.shields.io/badge/sürüm-0.7.5-blue?style=for-the-badge)
+![Sürüm](https://img.shields.io/badge/sürüm-0.8.0-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=testler&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -100,17 +100,16 @@ flowchart LR
 ## ⚡ Kullanım
 
 ```bash
-# Data, training, evaluation
-python scripts/data/prepare_data.py --target pilot --out data/pilot
-python scripts/train/train.py --config configs/pilot.toml          # or configs/mozaik-300m-base.toml
-python scripts/eval/evaluate.py all --checkpoint checkpoints/pilot/mozaik-20m-base.pt --data data/pilot \
-    --report reports/mozaik-20m.md
+# Pilot (Mozaik-20M): data, training, evaluation, text completion
+python scripts/data/prepare_data.py --target pilot --data-dir data/pilot
+python scripts/pilot/train.py --checkpoint-dir checkpoints/pilot
+python scripts/pilot/evaluate.py
+python scripts/pilot/generate.py --prompt "Bir varmış bir yokmuş,"
 
-# Text completion
-python scripts/inference/generate.py --checkpoint checkpoints/base/mozaik-300m-base.pt --prompt "Bir varmış bir yokmuş,"
-
-# Chat
-python scripts/inference/chat.py --checkpoint checkpoints/sft/mozaik-300m-chat.pt
+# Mozaik-300M: base pretraining, then chat fine-tuning from it
+torchrun --nproc_per_node=4 scripts/base/train.py
+torchrun --nproc_per_node=4 scripts/sft/train.py --base checkpoints/base/mozaik-300m-base.pt
+python scripts/sft/chat.py
 ```
 
 KV önbelleği yalnızca bloklar için tutulduğundan tam bağlamda bile ~25 MB'tır.
@@ -155,7 +154,7 @@ mozaik/
 │   └── inference/   ⚡ üretim, KV önbelleği
 ├── 🧪 tests/
 ├── ⚙️ configs/      model ve eğitim ayarları (TOML)
-├── ▶️ scripts/      data · train · pilot · eval · inference
+├── ▶️ scripts/      data · pilot · base · sft
 ├── 📓 notebooks/    Colab: pilot eğitimi
 └── 📖 docs/         tasarim · egitim · kullanim · gelistirme
 ```

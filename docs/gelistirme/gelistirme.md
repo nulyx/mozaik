@@ -101,7 +101,7 @@ mozaik/
 ├── configs/         # model ve eğitim yapılandırmaları (TOML)
 ├── notebooks/       # Colab: pilot eğitimi (betikleri çalıştırır)
 ├── scripts/         # komut satırı betikleri (çalıştırma noktası)
-│   ├── data/  train/  pilot/  eval/  inference/
+│   ├── data/  pilot/  base/  sft/   (her model: train, evaluate, generate/chat)
 ├── docs/            # Türkçe belgeler
 │   ├── tasarim/     # veri, bayt girdisi, mimari
 │   ├── egitim/      # ön eğitim, SFT, pilot

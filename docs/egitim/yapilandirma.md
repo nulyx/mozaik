@@ -1,13 +1,23 @@
 # Yapılandırma dosyaları
 
-Pilot da ana model de **aynı eğitim altyapısıyla** (`mozaik.train.Trainer`, `scripts/train/train.py`)
+Pilot da ana model de **aynı eğitim altyapısıyla** (`mozaik.train.Trainer`, `mozaik.cli.train`)
 eğitilir. Hangi modelin nasıl eğitileceğini yalnızca `configs/` klasöründeki TOML dosyası belirler:
-model mimarisi ve eğitim ayarları tek dosyada durur.
+model mimarisi ve eğitim ayarları tek dosyada durur. Her model grubunun betiği kendi dosyasını
+varsayılan olarak kullanır:
+
+| Betik | Varsayılan yapılandırma |
+|---|---|
+| `scripts/pilot/train.py` | `configs/pilot.toml` |
+| `scripts/base/train.py` | `configs/mozaik-300m-base.toml` |
+| `scripts/sft/train.py` | `configs/mozaik-300m-sft.toml` |
 
 ```bash
-python scripts/train/train.py --config configs/pilot.toml
-torchrun --nproc_per_node=4 scripts/train/train.py --config configs/mozaik-300m-base.toml
+python scripts/pilot/train.py
+torchrun --nproc_per_node=4 scripts/base/train.py
+python scripts/pilot/train.py --config my-pilot.toml       # another file of the same stage
 ```
+
+Betik, dosyanın aşamasını denetler: `sft/train.py` bir base dosyasıyla çalışmaz.
 
 ## Dosyalar
 
@@ -59,11 +69,11 @@ steps = "auto"
 
 ## Komut satırından ezme
 
-`train.py`'deki seçenekler dosyadaki değerleri ezer (`--lr`, `--steps`, `--data`, `--out`,
-`--resume` ...). Kalıcı bir değişiklik için yeni bir dosya yazmak daha iyidir:
+Eğitim betiklerindeki seçenekler dosyadaki değerleri ezer (`--lr`, `--steps`, `--data-dir`,
+`--checkpoint-dir`, `--resume` ...). Kalıcı bir değişiklik için yeni bir dosya yazmak daha iyidir:
 
 ```toml
-# configs/pilot-lr3e-3.toml
+# pilot-lr3e-3.toml, next to pilot.toml
 extends = "pilot.toml"
 
 [train]

@@ -1,20 +1,19 @@
-"""Interactive chat with an SFT model (docs/betikler.md)."""
+"""``scripts/sft/chat.py``: interactive chat with the SFT model."""
 
 from __future__ import annotations
 
 import argparse
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from mozaik.cli import (
+    PROFILES,
     add_common_args,
+    add_model_args,
     add_sampling_args,
     load_generator,
+    resolve_checkpoint,
     sampling_kwargs,
     seed_everything,
-)  # noqa: E402
+)
 
 HELP = """Komutlar:
   /clear              konuşmayı sıfırla
@@ -24,23 +23,25 @@ HELP = """Komutlar:
   /quit               çık"""
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Etkileşimli sohbet.")
-    parser.add_argument("--checkpoint", required=True)
+def main(profile_name: str = "sft", argv: list[str] | None = None) -> None:
+    from mozaik.inference import ChatSession
+
+    profile = PROFILES[profile_name]
+    parser = argparse.ArgumentParser(description=f"{profile.title} ile etkileşimli sohbet.")
+    add_model_args(parser, profile)
     parser.add_argument("--system", help="system prompt (default: the built-in Mozaik prompt)")
     add_sampling_args(parser)
     add_common_args(parser)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     seed_everything(args.seed)
-    from mozaik.inference import ChatSession
-
+    _, checkpoint = resolve_checkpoint(args)
     session = ChatSession(
-        load_generator(args.checkpoint, args.device, args.precision),
+        load_generator(checkpoint, args.device, args.precision),
         args.system,
         args.max_bytes,
         **sampling_kwargs(args),
     )
-    print(HELP)
+    print(f"{profile.title} · {checkpoint.name}\n{HELP}")
     while True:
         try:
             text = input("\nSen: ").strip()
@@ -73,7 +74,3 @@ def main() -> None:
         for piece in session.ask(text):
             print(piece, end="", flush=True)
         print()
-
-
-if __name__ == "__main__":
-    main()

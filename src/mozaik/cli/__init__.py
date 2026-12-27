@@ -1,0 +1,136 @@
+"""Command-line entry points behind ``scripts/`` (data, pilot, base, sft).
+
+Every script is a thin wrapper that calls one ``main`` here with its profile, so the pilot,
+the base model and the chat model share one implementation.
+"""
+
+from __future__ import annotations
+
+import argparse
+import random
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import torch
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+@dataclass(frozen=True)
+class Profile:
+    """Which config a group of scripts uses and where its report goes."""
+
+    name: str
+    title: str
+    config: str
+    stage: str  # "base" or "sft"
+    report: str
+    task_limit: int | None  # items per benchmark (None: all)
+
+
+PROFILES: dict[str, Profile] = {
+    "pilot": Profile(
+        "pilot", "Pilot (Mozaik-20M)", "configs/pilot.toml", "base", "reports/pilot.md", 200
+    ),
+    "base": Profile(
+        "base",
+        "Base (Mozaik-300M)",
+        "configs/mozaik-300m-base.toml",
+        "base",
+        "reports/base.md",
+        None,
+    ),
+    "sft": Profile(
+        "sft", "Sohbet (Mozaik-300M)", "configs/mozaik-300m-sft.toml", "sft", "reports/sft.md", None
+    ),
+}
+
+TASKS = "arc_tr,hellaswag_tr,piqa_tr,belebele_tr,belebele_en"
+
+
+def resolve_config(path: str | Path) -> Path:
+    """A config path relative to the working directory, else to the repository root."""
+    path = Path(path)
+    if path.exists() or path.is_absolute():
+        return path
+    candidate = REPO_ROOT / path
+    return candidate if candidate.exists() else path
+
+
+def model_file(cfg) -> Path:
+    """The exported model of a run: ``<out>/<name>-base.pt`` or ``<out>/<name>-chat.pt``."""
+    return Path(cfg.out) / f"{cfg.model}-{'chat' if cfg.stage == 'sft' else 'base'}.pt"
+
+
+def add_common_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--device", default="auto", help="cuda, cpu or auto (default)")
+    parser.add_argument("--seed", type=int, default=42, help="random seed (default: 42)")
+    parser.add_argument("--quiet", action="store_true", help="no progress bars")
+
+
+def add_model_args(parser: argparse.ArgumentParser, profile: Profile) -> None:
+    """--config, --checkpoint and --checkpoint-dir for scripts that load a trained model."""
+    parser.add_argument(
+        "--config", default=profile.config, help=f"run config (default: {profile.config})"
+    )
+    parser.add_argument(
+        "--checkpoint", help="model file (default: <checkpoint-dir>/<name>-base|chat.pt)"
+    )
+    parser.add_argument(
+        "--checkpoint-dir",
+        help="where training saved the model, e.g. a mounted Google Drive folder",
+    )
+
+
+def resolve_checkpoint(args: argparse.Namespace) -> tuple[object, Path]:
+    """(run config, model file) from --config, --checkpoint-dir and --checkpoint."""
+    from mozaik.train.run_config import load_run_config
+
+    cfg = load_run_config(resolve_config(args.config), out=args.checkpoint_dir)
+    path = Path(args.checkpoint) if args.checkpoint else model_file(cfg)
+    if not path.exists():
+        raise SystemExit(f"model bulunamadı: {path} (--checkpoint ya da --checkpoint-dir verin)")
+    return cfg, path
+
+
+def add_sampling_args(parser: argparse.ArgumentParser, max_bytes: int = 512) -> None:
+    parser.add_argument(
+        "--max-bytes", type=int, default=max_bytes, help="maximum bytes to generate"
+    )
+    parser.add_argument("--temperature", type=float, default=0.7)
+    parser.add_argument("--top-p", type=float, default=0.9)
+    parser.add_argument("--top-k", type=int, default=0)
+    parser.add_argument("--repetition-penalty", type=float, default=1.1)
+    parser.add_argument(
+        "--precision",
+        default="auto",
+        choices=["auto", "fp32", "fp16", "bf16", "int8"],
+        help="int8 is CPU only",
+    )
+
+
+def sampling_kwargs(args: argparse.Namespace) -> dict:
+    return {
+        "temperature": args.temperature,
+        "top_p": args.top_p,
+        "top_k": args.top_k,
+        "repetition_penalty": args.repetition_penalty,
+    }
+
+
+def seed_everything(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+
+
+def load_generator(checkpoint: str | Path, device: str = "auto", precision: str = "auto"):
+    """Load a :class:`~mozaik.inference.Generator`, optionally as a CPU int8 model."""
+    from mozaik.inference import Generator
+    from mozaik.inference.quantization import dynamic_int8
+    from mozaik.train.checkpoint import load_model
+
+    if precision == "int8":
+        return Generator(dynamic_int8(load_model(checkpoint)))
+    return Generator.load(checkpoint, device=device, precision=precision)

@@ -211,4 +211,22 @@
 - **Karar:** Pilot yalnızca ön eğitimdir; Mozaik-20M'e sohbet eğitimi yapılmayacak.
   `configs/pilot-sft.toml` kaldırıldı. SFT yalnızca Mozaik-300M için (`mozaik-300m-sft.toml`).
 
-**Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb`; ardından `pilot/evaluate_pilot.py`.
+### Betikler modele göre (v0.8.0)
+- **Karar:** `scripts/` modele göre klasörlendi: `data/` (veri indirme ve işleme), `pilot/` (train,
+  evaluate, generate), `base/` (train, evaluate, generate), `sft/` (train — base modelden, evaluate,
+  chat). Eski `train/`, `eval/`, `inference/` klasörleri ve ayrı `lr_sweep.py` / `evaluate_pilot.py` /
+  `benchmark.py` kaldırıldı; öğrenme oranı denemesi `pilot/train.py --lr-sweep`, hız ölçümü her
+  `evaluate.py` raporunda.
+- Ortak kod `mozaik.cli` paketinde (`train`, `evaluate`, `generate`, `chat`, `data`); betikler birkaç
+  satırlık sarmalayıcı. Her grup kendi yapılandırma dosyasını kullanır, aşamayı denetler.
+- Kayıt yerleri argüman: veri `--data-dir`, checkpoint'ler `--checkpoint-dir` (Colab'da Drive için).
+- **Canlı BPB:** eğitim çubuğunda `bpb` ve `val_bpb`; doğrulama satırı `TR · EN · toplam`;
+  `log.jsonl`'da `bpb` ve dil özeti; `curves.png` eğitim BPB + TR/EN/toplam doğrulama BPB.
+  Son adımda doğrulama ve örnekler iki kez çalışmıyor.
+- tqdm eksikleri kapatıldı: BPB ölçümü, testler, örnek üretimi, hız ölçümü, istem dosyası.
+- Pilot ve full karışımının %50 TR / %50 EN olduğu testle sabitlendi (%50,3 / %49,7).
+- `tests/test_docs.py` artık belgelerde geçen her betik ve yapılandırma dosyasının varlığını da denetliyor.
+- Yeni minor sürüm (0.8.0): betik arayüzü değişti.
+
+**Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
+`scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

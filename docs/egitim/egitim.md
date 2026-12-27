@@ -51,15 +51,16 @@ Modele dili öğreten ana eğitim. Girdi, [veri.md](../tasarim/veri.md)'deki kar
 ### Çalıştırma
 
 ```bash
-# Single GPU (pilot)
-python scripts/train/train.py --config configs/pilot.toml
-
-# 15 T4 (e.g. 4 nodes; GPUs per node vary)
+# 15 T4 (e.g. 4 nodes; GPUs per node vary); settings from configs/mozaik-300m-base.toml
 torchrun --nnodes=4 --nproc_per_node=4 --rdzv_endpoint=<ana_makine>:29500 \
-    scripts/train/train.py --config configs/mozaik-300m-base.toml
+    scripts/base/train.py --data-dir data/full --checkpoint-dir checkpoints/base
 
-# Resume from a specific checkpoint (resume = "auto" in the config finds the latest one)
-python scripts/train/train.py --config configs/mozaik-300m-base.toml --resume checkpoints/base/last.pt
+# Resume from a specific checkpoint (by default the latest one in --checkpoint-dir is used)
+torchrun ... scripts/base/train.py --resume checkpoints/base/last.pt
+
+# Evaluate and try it
+python scripts/base/evaluate.py
+python scripts/base/generate.py
 ```
 
 ### Akış
@@ -89,7 +90,9 @@ Base modeli soru-cevap ve sohbet formatına alıştırır. Girdi, [veri.md](../t
 ### Çalıştırma
 
 ```bash
-torchrun ... scripts/train/train.py --config configs/mozaik-300m-sft.toml
+torchrun ... scripts/sft/train.py --base checkpoints/base/mozaik-300m-base.pt --checkpoint-dir checkpoints/sft
+python scripts/sft/evaluate.py
+python scripts/sft/chat.py
 ```
 
 ### Akış
@@ -124,13 +127,24 @@ sft:   "Fotosentez nedir? Kısaca anlat."  "What is the capital of France?"
   `checkpoints/<asama>/samples.jsonl` dosyasına adım numarasıyla eklenir.
 - Aynı istemler aynı tohum (seed) ile üretilir; adımlar arası karşılaştırma kolaylaşır.
 
+## 4. Canlı BPB
+
+Pilot, base ve SFT eğitimlerinin üçünde de BPB canlı olarak izlenir:
+
+- **İlerleme çubuğunda** her adım: kalan süre, `kayıp`, `bpb` (o adımın eğitim BPB'si = kayıp ÷ ln 2),
+  `val_bpb` (son doğrulama BPB'si) ve öğrenme oranı.
+- **`eval_every` adımda bir** dil bazında doğrulama satırı: `TR · EN · toplam` (SFT'de yalnızca toplam).
+  Kaynak bazındaki ayrıntılar `log.jsonl`'a yazılır.
+- **Eğitim sonunda** `curves.png`: solda eğitim BPB'si, sağda TR / EN / toplam doğrulama BPB'si.
+
 Örnek görünüm:
 
 ```
-──── step 12000 · loss 0.94 · BPB 1.21 ────
+──── adım 12000 ────
 [TR] Türkiye'nin en kalabalık şehri İstanbul'dur. Şehir, Asya ile Avrupa arasında…
 [EN] Once upon a time, there was a little fox who lived near the river…
-train:  44%|████▍     | 12000/27161 [2:41:10<3:24:02, 1.24step/s, loss=0.94, lr=6e-4]
+doğrulama BPB (adım 12000): TR 1.224 · EN 1.198 · toplam 1.211
+eğitim:  44%|████▍     | 12000/27161 [2:41:10<3:24:02, 1.24adım/s, kayıp=0.834, bpb=1.203, val_bpb=1.211, lr=6.0e-04]
 ```
 
 ## Kod
@@ -140,7 +154,12 @@ src/mozaik/train/
 ├── trainer.py      # TrainConfig, Trainer: DDP, karma hassasiyet, tqdm, doğrulama, örnekler, checkpoint
 ├── schedule.py     # WSD (base) ve kosinüs (SFT) öğrenme oranı
 ├── checkpoint.py   # kaydet/yükle (atomik), dışa aktar, en son checkpoint, eski checkpoint'leri sil
-└── samples.py      # sabit TR/EN istemler ve örnek üretimi
+├── samples.py      # sabit TR/EN istemler ve örnek üretimi
+├── run_config.py   # configs/*.toml okuma
+├── autoconf.py     # "auto" batch ve adım sayısı
+└── curves.py       # log.jsonl okuma, curves.png
+
+src/mozaik/cli/     # scripts/{data,pilot,base,sft} betiklerinin ortak kodu
 ```
 
 - Ayarlar `configs/*.toml` dosyalarından `load_run_config` ile okunur; komut satırından gelenler üstüne yazılır ([yapilandirma.md](yapilandirma.md)).
@@ -164,8 +183,9 @@ verimsizliğiyle gerçekçi ~6–8 saat.
 
 ## İzleme
 
-- Her adımda: kayıp, gradyan normu, öğrenme oranı, saniyedeki bayt, GradScaler ölçeği.
-- Her 1.000 adımda: dil ve kaynak bazında doğrulama BPB'si ve örnek çıktılar.
+- Her adımda (çubukta): kayıp, BPB, son doğrulama BPB'si, öğrenme oranı, kalan süre.
+- `log.jsonl`'da 10 adımda bir: kayıp, BPB, gradyan normu, öğrenme oranı, saniyedeki bayt, GradScaler ölçeği.
+- `eval_every` adımda bir: dil ve kaynak bazında doğrulama BPB'si; `sample_every` adımda bir örnek çıktılar.
 - Kayıp birden düşerse nedensellik sızıntısından şüphelenilir ve test çalıştırılır.
 - İlerleme tqdm ile yalnızca ana süreçte gösterilir ([gelistirme.md](../gelistirme/gelistirme.md#betikler-ve-ilerleme-göstergesi)).
 - Değerlendirme: [degerlendirme.md](../kullanim/degerlendirme.md). Eğitilen modeli kullanmak: [cikarim.md](../kullanim/cikarim.md).

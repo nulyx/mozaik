@@ -1,17 +1,17 @@
 # Çıkarım (Inference)
 
 Eğitilmiş Mozaik ile metin üretmek ve sohbet etmek. Kod: `src/mozaik/inference/` ·
-Betikler: `scripts/inference/generate.py`, `scripts/inference/chat.py`
+Betikler: `scripts/pilot/generate.py`, `scripts/base/generate.py`, `scripts/sft/chat.py`
 
 ## Kullanım
 
 ```bash
-# Text completion (base model)
-python scripts/inference/generate.py --checkpoint checkpoints/base/mozaik-300m-base.pt \
-    --prompt "Bir varmış bir yokmuş," --max-bytes 300 --temperature 0.8
+# Text completion (pilot or base model); without --prompt it asks for prompts interactively
+python scripts/pilot/generate.py --prompt "Bir varmış bir yokmuş," --max-bytes 300 --temperature 0.8
+python scripts/base/generate.py
 
 # Interactive chat (SFT model)
-python scripts/inference/chat.py --checkpoint checkpoints/sft/mozaik-300m-chat.pt
+python scripts/sft/chat.py
 ```
 
 ```python

@@ -8,7 +8,11 @@ import torch
 
 
 def measure_speed(
-    generator, prompt_bytes: int = 256, new_bytes: int = 256, repeats: int = 3
+    generator,
+    prompt_bytes: int = 256,
+    new_bytes: int = 256,
+    repeats: int = 3,
+    quiet: bool = True,
 ) -> dict:
     """Bytes per second, time to first byte and cache/GPU memory for greedy generation."""
     device = generator.device
@@ -20,8 +24,10 @@ def measure_speed(
 
     if device.type == "cuda":
         torch.cuda.reset_peak_memory_stats(device)
+    from tqdm.auto import tqdm
+
     first, rates = [], []
-    for _ in range(repeats):
+    for _ in tqdm(range(repeats), desc="hız", unit="tekrar", disable=quiet):
         state = generator.new_state()
         sync()
         t0 = time.perf_counter()

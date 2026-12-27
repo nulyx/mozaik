@@ -1,183 +1,201 @@
 # Betikler
 
-Mozaik, `scripts/` klasöründeki komut satırı betikleriyle çalıştırılır. Betikler görevlerine göre
-klasörlere ayrılmıştır. Betikler yalnızca
-`mozaik` paketini çağıran ince sarmalayıcılardır; asıl mantık `src/mozaik/` altındadır ve test edilir.
+Mozaik, `scripts/` klasöründeki komut satırı betikleriyle çalıştırılır. Betikler modele göre
+klasörlenmiştir: veri, pilot, base ve sohbet (SFT). Her betik yalnızca `mozaik.cli` içindeki ortak
+kodu çağıran birkaç satırlık bir dosyadır; pilot, base ve SFT **aynı eğitim, değerlendirme ve üretim
+koduyla** çalışır, farkı yalnızca yapılandırma dosyası belirler ([yapilandirma.md](../egitim/yapilandirma.md)).
+
+```
+scripts/
+├── data/    prepare_data.py               veri indirme ve işleme (pilot, full, sft)
+├── pilot/   train.py  evaluate.py  generate.py      Mozaik-20M · configs/pilot.toml
+├── base/    train.py  evaluate.py  generate.py      Mozaik-300M · configs/mozaik-300m-base.toml
+└── sft/     train.py  evaluate.py  chat.py          Mozaik-300M sohbet · configs/mozaik-300m-sft.toml
+```
 
 ## Genel akış
 
 ```
-data/prepare_data.py → train/train.py --config <base>.toml → train/train.py --config <sft>.toml → eval/ → inference/
-      (veri)                     (ön eğitim)                          (sohbet eğitimi)         (ölçüm)   (kullanım)
+data/prepare_data.py --target pilot → pilot/train.py → pilot/evaluate.py → pilot/generate.py
+data/prepare_data.py --target full  → base/train.py  → base/evaluate.py  → base/generate.py
+data/prepare_data.py --target sft   → sft/train.py (base modelden) → sft/evaluate.py → sft/chat.py
 ```
 
-```
-scripts/
-├── data/        prepare_data.py
-├── train/       train.py
-├── pilot/       lr_sweep.py, evaluate_pilot.py
-├── eval/        evaluate.py
-└── inference/   generate.py, chat.py, benchmark.py
-```
-
-| Betik | Görev | Kod aşaması | Belge |
-|---|---|---:|---|
-| `data/prepare_data.py` | Veriyi indirir, temizler, bayt dosyalarına yazar | 2 | [veri.md](../tasarim/veri.md) |
-| `train/train.py` | Her eğitim: pilot, ön eğitim, SFT; `configs/*.toml` ile | 4 | [yapilandirma.md](../egitim/yapilandirma.md) |
-| `pilot/lr_sweep.py` | Öğrenme oranı denemesi | 7 | [pilot.md](../egitim/pilot.md) |
-| `pilot/evaluate_pilot.py` | Pilot değerlendirmesi ve raporu | 7 | [pilot.md](../egitim/pilot.md) |
-| `eval/evaluate.py` | BPB, testler, sohbet seti, hız, rapor | 6 | [degerlendirme.md](degerlendirme.md) |
-| `inference/generate.py` | Metin tamamlama | 5 | [cikarim.md](cikarim.md) |
-| `inference/chat.py` | Etkileşimli sohbet | 5 | [cikarim.md](cikarim.md) |
-| `inference/benchmark.py` | Hassasiyetlere göre hız ve bellek | 5 | [cikarim.md](cikarim.md) |
+| Betik | Görev | Belge |
+|---|---|---|
+| `data/prepare_data.py` | Veriyi akışla indirir, temizler, tekrarları ayıklar, bayt dosyalarına yazar | [veri.md](../tasarim/veri.md) |
+| `pilot/train.py` | Pilot eğitimi; `--lr-sweep` ile öğrenme oranı denemesi | [pilot.md](../egitim/pilot.md) |
+| `pilot/evaluate.py` | Pilot değerlendirmesi: BPB, testler, örnek metinler, hız, rapor | [degerlendirme.md](degerlendirme.md) |
+| `pilot/generate.py` | Pilot ile metin tamamlama; istemi biz yazarız | [cikarim.md](cikarim.md) |
+| `base/train.py` | Mozaik-300M ön eğitimi (`torchrun` ile 15 × T4) | [egitim.md](../egitim/egitim.md) |
+| `base/evaluate.py` | Base model değerlendirmesi | [degerlendirme.md](degerlendirme.md) |
+| `base/generate.py` | Base model ile metin tamamlama | [cikarim.md](cikarim.md) |
+| `sft/train.py` | Sohbet eğitimi; base modelden başlar | [egitim.md](../egitim/egitim.md) |
+| `sft/evaluate.py` | Sohbet modeli değerlendirmesi: SFT BPB, testler, 50 soruluk sohbet seti, hız | [degerlendirme.md](degerlendirme.md) |
+| `sft/chat.py` | Sohbet modeliyle etkileşimli konuşma | [cikarim.md](cikarim.md) |
 
 ## Ortak kurallar
 
-- Her betikte `--help` çalışır; ayarlar `argparse` ile komut satırından verilir.
-- Uzun süren her işlem **tqdm** ile yüzde, miktar, hız ve **kalan süre** gösterir
+- Her betikte `--help` çalışır; ayarlar `argparse` ile verilir.
+- **Uzun süren her işlem tqdm ile kalan süreyi gösterir:** veri hazırlama (kaynak ve bayt), eğitim
+  (adım), BPB ölçümü (kaynak ve batch), testler (soru), örnek üretimi (istem), hız ölçümü
   ([gelistirme.md](../gelistirme/gelistirme.md#betikler-ve-ilerleme-göstergesi)).
-- Varsayılan ayarlar belgelerdeki değerlerdir; komut satırından yalnızca değişenler verilir.
-- Betikler kaldığı yerden devam edebilir: veri hazırlama tamamlanan kaynakları atlar, eğitim
-  `--resume` ile son checkpoint'ten sürer.
+- **Kayıt yerleri argümanla verilir**, böylece Colab'da Drive bağlanıp oraya yazılabilir:
+  veri için `--data-dir`, checkpoint'ler için `--checkpoint-dir`.
+- Kaldığı yerden devam: veri hazırlama tamamlanan kaynakları atlar, eğitim son checkpoint'ten sürer.
 
-### Ortak seçenekler
-
-| Seçenek | Varsayılan | Anlamı |
+| Ortak seçenek | Varsayılan | Anlamı |
 |---|---|---|
-| `--device` | `auto` (CUDA varsa GPU, yoksa CPU) | Çalışılacak cihaz |
-| `--seed` | `42` | Rastgelelik tohumu; sonuçlar tekrarlanabilir |
+| `--device` | `auto` (CUDA varsa GPU) | Çalışılacak cihaz |
+| `--seed` | `42` | Rastgelelik tohumu |
 | `--quiet` | kapalı | İlerleme çubuklarını kapatır |
 
-## `prepare_data.py`
+## `data/prepare_data.py`
 
-Kaynakları akışla okur, temizler ve `uint8` bayt dosyalarına + `uint64` dizin dosyalarına yazar.
+Kaynakları Hugging Face'ten **akışla indirir** (önce tamamını diske indirmez), temizler, tekrarları
+ayıklar ve `uint8` bayt + `uint64` dizin dosyalarına yazar. Pilot ve full karışımları
+**%50 Türkçe, %50 İngilizcedir**.
 
 ```bash
-# Pilot data (~2 GB, same mix)
-python scripts/data/prepare_data.py --target pilot --out data/pilot/
-
-# Full data (~24.4 GB unique)
-python scripts/data/prepare_data.py --target full --out data/full/
-
-# Selected sources only
-python scripts/data/prepare_data.py --target full --sources fineweb2_hq_tr,havadis --out data/full/
-
-# SFT data
-python scripts/data/prepare_data.py --target sft --out data/sft/
+python scripts/data/prepare_data.py --target pilot                     # → data/pilot (~2 GB)
+python scripts/data/prepare_data.py --target full                      # → data/full (~26.7 GB görülen)
+python scripts/data/prepare_data.py --target sft                       # → data/sft
+python scripts/data/prepare_data.py --target pilot --data-dir /content/drive/MyDrive/mozaik/data/pilot
 ```
 
 | Seçenek | Anlamı |
 |---|---|
-| `--target` | `pilot`, `full` ya da `sft` (boyutlar ve kaynaklar [veri.md](../tasarim/veri.md)'den) |
+| `--target` | `pilot`, `full` ya da `sft` ([veri.md](../tasarim/veri.md)) |
+| `--data-dir` | **Verinin yazılacağı klasör** (varsayılan `data/<target>`); ör. Drive |
 | `--sources` | Virgülle ayrılmış kaynak adları; boşsa hepsi |
-| `--out` | Çıktı klasörü |
 | `--validation-bytes` | Kaynak başına ayrılan doğrulama metni (varsayılan 1 MB) |
 | `--no-near-dedup` | Yalnızca tam tekrar ayıklama (daha hızlı, daha az bellek) |
-| `--identity-count` | SFT için üretilecek kimlik konuşması sayısı (varsayılan 1.500) |
-
-**Çıktı:**
+| `--identity-count` | SFT için kimlik konuşması sayısı (varsayılan 1.500) |
 
 ```
-data/full/
-├── fineweb2_hq_tr.bin       # uint8 baytlar
-├── fineweb2_hq_tr.idx       # uint64 belge sınırları
+data/pilot/
+├── fineweb2_hq_tr.bin / .idx   # train: baytlar ve belge sınırları
 ├── ...
-├── validation/              # her kaynaktan ~1 MB
-└── report.json               # kaynak başına belge, bayt, elenen oranı
+├── validation/                 # val: her kaynaktan ~1 MB
+└── report.json                 # kaynak başına dil, belge, bayt, görülecek bayt
 ```
 
-İlerleme: dış çubuk kaynakları, iç çubuk hedef bayt sayısına göre baytları sayar.
+SFT'de: `train.jsonl`, `validation.jsonl`, `report.json`.
 
-## `train/train.py`
+## Eğitim: `pilot/train.py`, `base/train.py`, `sft/train.py`
 
-Bütün eğitimler (pilot, ön eğitim, SFT) bu tek betikle ve aynı altyapıyla çalışır. Hangi modelin
-nasıl eğitileceğini `--config` ile verilen dosya belirler
-([yapilandirma.md](../egitim/yapilandirma.md)). Tek GPU'da `python`, çok GPU'da `torchrun` ile
-çalışır.
+Üçü de aynı eğitim kodunu kullanır; ayarlar kendi yapılandırma dosyasından gelir.
 
 ```bash
-# Pilot (single T4 / L4)
-python scripts/train/train.py --config configs/pilot.toml
+python scripts/pilot/train.py --data-dir data/pilot --checkpoint-dir checkpoints/pilot
+python scripts/pilot/train.py --lr-sweep 7.5e-4,1.5e-3,3e-3            # learning-rate sweep
 
-# Pretraining (15 T4, e.g. 4 nodes)
-torchrun --nnodes=4 --nproc_per_node=4 --rdzv_endpoint=<ana_makine>:29500 \
-    scripts/train/train.py --config configs/mozaik-300m-base.toml
+torchrun --nnodes=4 --nproc_per_node=4 --rdzv_endpoint=<ana_makine>:29500 scripts/base/train.py
 
-# Chat fine-tuning (SFT)
-torchrun ... scripts/train/train.py --config configs/mozaik-300m-sft.toml
-
-# Override a value from the config, start from a given checkpoint
-python scripts/train/train.py --config configs/pilot.toml --lr 3e-3 --out checkpoints/pilot-lr3
-python scripts/train/train.py --config configs/mozaik-300m-base.toml --resume checkpoints/base/last.pt
+torchrun ... scripts/sft/train.py --base checkpoints/base/mozaik-300m-base.pt
 ```
-
-Komut satırı seçenekleri dosyadaki değerleri ezer:
 
 | Seçenek | Anlamı |
 |---|---|
-| `--config` | Yapılandırma dosyası (zorunlu), ör. `configs/pilot.toml` |
-| `--data` / `--out` | Veri ve checkpoint klasörü |
-| `--no-resume` | Var olan checkpoint'ten devam etmeden baştan başla |
+| `--checkpoint-dir` | **Checkpoint'lerin, kayıtların ve modelin yazılacağı klasör**; ör. Drive |
+| `--data-dir` | Eğitim verisi klasörü |
+| `--config` | Başka bir yapılandırma dosyası (varsayılan: betiğin kendi dosyası) |
+| `--base` | Yalnızca SFT: başlangıç base modeli |
+| `--resume` / `--no-resume` | Belirli checkpoint'ten devam / baştan başla (varsayılan: en son checkpoint'ten) |
+| `--steps`, `--epochs`, `--lr`, `--warmup` | Dosyadaki değerleri ezer (`--epochs` yalnızca SFT) |
+| `--seq-len`, `--micro-batch`, `--grad-accum` | Dizi uzunluğu ve batch |
+| `--sample-every`, `--eval-every`, `--ckpt-minutes` | Örnek, doğrulama ve checkpoint aralıkları |
+| `--precision`, `--compile` | `auto` (L4/A100: bf16, T4: fp16), `torch.compile` |
 | `--no-plot` | Sonda `curves.png` çizme |
-| `--device`, `--seed`, `--quiet` | Ortak seçenekler |
-| `--init` | SFT için başlangıç checkpoint'i |
-| `--resume` | Yarıda kalan eğitimi sürdürmek için checkpoint ya da `auto` (çıktı klasöründeki en son) |
-| `--steps` | Optimizer adımı (dosyada `"auto"` ise veri raporundan; SFT'de turdan) |
-| `--epochs` | SFT tur sayısı |
-| `--lr`, `--warmup`, `--seq-len`, `--micro-batch`, `--grad-accum` | Varsayılanları ezmek için |
-| `--eval-every` | Doğrulama BPB sıklığı |
-| `--precision` | `auto` (L4/A100: bf16, T4: fp16, CPU: fp32), `fp32`, `fp16`, `bf16` |
-| `--compile` | `torch.compile` ile eğitim |
-| `--sample-every` | Ara örnek çıktı sıklığı (dosyalarda: pilot 250, base 1.000, SFT 200 adım) |
+| `--lr-sweep`, `--sweep-steps` | Yalnızca pilot: kısa denemelerle öğrenme oranı seçimi (varsayılan 2.000 adım) |
 
-**Çıktı:**
+**Ekranda canlı olarak:**
 
 ```
-checkpoints/base/
-├── step_001000.pt ...        # her 30 dakikada ve aşama sonunda
-├── last.pt                    # devam için en son checkpoint
-├── mozaik-300m-base.pt       # eğitim sonu
-├── samples.jsonl            # ara örnek çıktılar (adım, istem, çıktı)
-└── log.jsonl               # kayıp, BPB, öğrenme oranı, hız
+eğitim:  41%|████      | 3200/7800 [18:02<25:56, 2.96adım/s, kayıp=0.951, bpb=1.372, val_bpb=1.405, lr=1.5e-03]
+doğrulama BPB (adım 3000): TR 1.398 · EN 1.412 · toplam 1.405
 ```
 
-Ekranda: ilerleme çubuğu (adım, kayıp, öğrenme oranı, kalan süre) ve aralıklı örnek çıktılar.
+- `bpb`: o adımdaki eğitim BPB'si (kayıp ÷ ln 2), `val_bpb`: son doğrulama BPB'si.
+- Doğrulama satırı `eval_every` adımda bir dil bazında yazılır; kaynak bazındaki ayrıntı `log.jsonl`'da.
+- `sample_every` adımda bir sabit Türkçe ve İngilizce istemlerle örnek metinler.
 
-## `generate.py`
+**Çıktı** (`--checkpoint-dir` altında):
 
-Metin tamamlama; base model için.
+```
+checkpoints/pilot/
+├── mozaik-20m-base.pt     # final model (SFT: mozaik-300m-chat.pt)
+├── last.pt                # en son tam checkpoint (devam için)
+├── step_XXXXXX.pt         # son 3 adım checkpoint'i
+├── log.jsonl              # adım, kayıp, bpb, lr, hız; doğrulama BPB'si (kaynak ve dil)
+├── samples.jsonl          # ara örnek metinler
+├── curves.png             # eğitim BPB ve TR / EN / toplam doğrulama BPB grafiği
+└── lr_sweep/              # yalnızca --lr-sweep: denemeler ve lr_sweep.md
+```
+
+## Değerlendirme: `pilot/evaluate.py`, `base/evaluate.py`, `sft/evaluate.py`
+
+Eğitilmiş modeli `--checkpoint-dir` (ya da doğrudan `--checkpoint`) ile bulur, ölçer ve Türkçe
+Markdown rapor yazar.
 
 ```bash
-python scripts/inference/generate.py --checkpoint checkpoints/base/mozaik-300m-base.pt \
-    --prompt "Bir varmış bir yokmuş," --max-bytes 300 --temperature 0.8
-
-# Prompts from file, batched generation
-python scripts/inference/generate.py --checkpoint ... --prompt-file prompts.txt --out generations.jsonl
+python scripts/pilot/evaluate.py --checkpoint-dir checkpoints/pilot --data-dir data/pilot
+python scripts/base/evaluate.py
+python scripts/sft/evaluate.py
 ```
+
+| | pilot / base | sft |
+|---|---|---|
+| BPB | Kaynak, dil (TR/EN) ve toplam | Sohbet doğrulama setinde, asistan cevapları |
+| Testler | ARC-TR, HellaSwag-TR, PIQA-TR, Belebele TR/EN | Aynı testler, sohbet şablonuyla |
+| Üretim | Sabit istemlerle örnek metinler | 50 soruluk sohbet seti (`<rapor>_chat.jsonl`) |
+| Hız | Bayt/s, ilk bayt, bellek | Aynı |
+| Rapor | `reports/pilot.md`, `reports/base.md` (+ `.json`) | `reports/sft.md` (+ `.json`) |
+
+| Seçenek | Anlamı |
+|---|---|
+| `--checkpoint-dir` / `--checkpoint` | Modelin bulunduğu klasör / model dosyası |
+| `--data-dir` | BPB için veri (varsayılan: yapılandırmadaki) |
+| `--tasks`, `--limit` | Testler (boş: atla) ve test başına soru (pilotta 200) |
+| `--report` | Rapor yolu |
+| `--skip-chat` | Yalnızca SFT: sohbet setini atla |
+| `--seq-len`, `--batch-size`, `--precision` | Ölçüm ayarları |
+
+Testlerin verisi indirilemezse değerlendirme onları atlar, raporu yine yazar. Ayrıntılar:
+[degerlendirme.md](degerlendirme.md).
+
+## Üretim: `pilot/generate.py`, `base/generate.py`
+
+Metin tamamlama: **istemi biz yazarız**, model devam ettirir.
+
+```bash
+python scripts/pilot/generate.py                                   # interactive: type prompts
+python scripts/pilot/generate.py --prompt "Bir varmış bir yokmuş,"
+python scripts/base/generate.py --prompt-file prompts.txt --out generations.jsonl
+```
+
+İstem verilmezse etkileşimli çalışır: `İstem:` satırına yazılan her metin akışlı olarak tamamlanır;
+boş satır ya da `/quit` çıkar.
 
 | Seçenek | Varsayılan | Anlamı |
 |---|---|---|
-| `--prompt` / `--prompt-file` | — | Tek istem ya da satır başına bir istem |
-| `--max-bytes` | 512 | Üretilecek en fazla bayt |
+| `--checkpoint-dir` / `--checkpoint` | yapılandırmadaki | Model klasörü / dosyası |
+| `--prompt` / `--prompt-file` | — | Tek istem ya da satır başına bir istem (tqdm ile) |
+| `--max-bytes` | 300 | Üretilecek en fazla bayt |
 | `--temperature`, `--top-p`, `--top-k`, `--repetition-penalty` | 0,7 / 0,9 / 0 / 1,1 | Örnekleme ([cikarim.md](cikarim.md#8-örnekleme)) |
 | `--precision` | `auto` | `fp32`, `fp16`, `bf16`, `int8` (yalnızca CPU) |
-| `--device`, `--seed` | `auto`, `42` | Ortak seçenekler |
 | `--out` | — | `--prompt-file` sonuçlarının JSONL dosyası |
 
-Çıktı akışlı yazılır (UTF-8 karakterleri yarım görünmez); sonunda bayt/saniye raporlanır.
-
-## `chat.py`
-
-Etkileşimli sohbet; SFT model için.
+## Sohbet: `sft/chat.py`
 
 ```bash
-python scripts/inference/chat.py --checkpoint checkpoints/sft/mozaik-300m-chat.pt
+python scripts/sft/chat.py
+python scripts/sft/chat.py --checkpoint-dir /content/drive/MyDrive/mozaik/checkpoints/sft
 ```
 
 ```
 Sen: Merhaba! Bana kısa bir masal anlatır mısın?
 Mozaik: Bir varmış bir yokmuş, ...
-Sen: /clear
 ```
 
 | Komut | Anlamı |
@@ -190,66 +208,15 @@ Sen: /clear
 
 Bağlam 16.384 baytı aşarsa en eski mesajlar konuşmadan çıkarılır.
 
-## `evaluate.py`
-
-```bash
-python scripts/eval/evaluate.py bpb   --checkpoint ... --data data/full/
-python scripts/eval/evaluate.py tasks --checkpoint ... --tasks arc_tr,hellaswag_tr,piqa_tr,belebele_tr,belebele_en --limit 500
-python scripts/eval/evaluate.py chat  --checkpoint checkpoints/sft/mozaik-300m-chat.pt
-python scripts/eval/evaluate.py speed --checkpoint ...
-python scripts/eval/evaluate.py all   --checkpoint ... --data data/full/ --report reports/mozaik-300m.md
-```
-
-| Alt komut | Çıktı |
-|---|---|
-| `bpb` | Dil ve kaynak bazında BPB tablosu |
-| `tasks` | Doğruluk ve rastgele tahmin seviyesi |
-| `chat` | `eval_outputs/chat_<checkpoint>.jsonl` (50 soru) |
-| `speed` | Bayt/saniye, ilk bayta kadar süre, bellek |
-| `all` | Hepsini çalıştırır; `--report` verilirse Markdown rapor yazar |
-
-Diğer seçenekler: `--limit` (test başına en fazla soru), `--chat-model` (testleri sohbet şablonuyla puanla),
-`--seq-len`, `--batch-size`, `--precision`, `--out` (JSON çıktıları, varsayılan `eval_outputs/`).
-
-Ayrıntılar: [degerlendirme.md](degerlendirme.md).
-
-## Pilot betikleri
-
-```bash
-python scripts/pilot/lr_sweep.py --config configs/pilot.toml --lrs 7.5e-4,1.5e-3,3e-3 --steps 2000
-python scripts/train/train.py --config configs/pilot.toml --lr 1.5e-3
-python scripts/pilot/evaluate_pilot.py --checkpoint checkpoints/pilot/mozaik-20m-base.pt --data data/pilot
-```
-
-| Seçenek | Betik | Anlamı |
-|---|---|---|
-| `--config` | `lr_sweep.py` | Başlangıç yapılandırması (varsayılan `configs/pilot.toml`) |
-| `--lrs`, `--steps`, `--warmup` | `lr_sweep.py` | Denenecek oranlar ve deneme başına adım |
-| `--tasks`, `--limit` | `evaluate_pilot.py` | Testler (boş bırakılırsa atlanır) ve test başına soru |
-| `--report` | `evaluate_pilot.py` | Rapor yolu (varsayılan `reports/mozaik-20m.md`) |
-
-Çıktılar: `checkpoints/pilot/` (checkpoint'ler, `log.jsonl`, `samples.jsonl`, `curves.png`),
-`checkpoints/lr_sweep/lr_sweep.md`, `reports/mozaik-20m.md` ve aynı adlı `.json`.
-Testler indirilemezse değerlendirme onları atlayıp raporu yine yazar.
-
-## `inference/benchmark.py`
-
-```bash
-python scripts/inference/benchmark.py --checkpoint checkpoints/pilot/mozaik-20m-base.pt --precisions fp32,auto,int8
-```
-
-GPU'da fp32 ve fp16/bf16 (`auto`), CPU'da float32 ve int8 için bayt/saniye, ilk bayta kadar süre,
-önbellek ve ağırlık belleğini Markdown tablosu olarak yazar.
-
 ## Test
 
-`tests/test_scripts.py` bütün betikleri küçük bir sahte veriyle, `mozaik-tiny` modeliyle CPU'da uçtan uca
-çalıştırır: base eğitimi → üretim → BPB → SFT → sohbet → hız ve rapor.
-
-Betikler paket kurulmadan da çalışır (`src/` yolunu kendileri ekler); yine de `pip install -e .` önerilir.
+`tests/test_scripts.py` bütün betikleri sahte veriyle, `configs/tiny.toml` modeliyle CPU'da uçtan uca
+çalıştırır: pilot (eğitim, öğrenme oranı denemesi, üretim, değerlendirme), base ve SFT (eğitim,
+sohbet, değerlendirme). `tests/test_docs.py`, belgelerde geçen her betik ve yapılandırma dosyasının
+var olduğunu denetler.
 
 ## Yeni betik eklerken
 
-1. Mantığı `src/mozaik/<alan>/` altına yaz ve test et; betik yalnızca argümanları okuyup paketi çağırır.
-2. `--help`, ortak seçenekler ve tqdm ilerlemesi zorunlu.
+1. Mantığı `src/mozaik/` altına (komutlar için `mozaik.cli`) yaz ve test et; betik yalnızca onu çağırır.
+2. `--help`, ortak seçenekler, kayıt yeri seçenekleri ve tqdm ilerlemesi zorunlu.
 3. Bu belgeye ve `scripts/README.md`'ye ekle.

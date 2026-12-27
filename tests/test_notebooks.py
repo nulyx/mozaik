@@ -35,5 +35,6 @@ def test_notebook(path):
 
 def test_notebook_uses_the_shared_training_script():
     text = (ROOT / "notebooks" / "pilot_train.ipynb").read_text(encoding="utf-8")
-    assert "scripts/train/train.py --config configs/pilot.toml" in text
+    assert "scripts/pilot/train.py --data-dir" in text and "--checkpoint-dir" in text
+    assert "scripts/data/prepare_data.py --target pilot --data-dir" in text
     assert "git -C" in text and "pull" in text

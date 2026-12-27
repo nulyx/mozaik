@@ -67,3 +67,14 @@ def test_prepare_sft(tmp_path):
     rows = read_jsonl(tmp_path / "train.jsonl") + read_jsonl(tmp_path / "validation.jsonl")
     assert report["sources"]["aya_tr"]["conversations"] == 10_000
     assert len(rows) == 10_000 + 4_000 + 20
+
+
+def test_pilot_and_full_mixtures_are_half_turkish_half_english():
+    from mozaik.data.sources import SOURCES
+
+    for target in ("pilot", "full"):
+        seen = {"tr": 0, "en": 0}
+        for s in SOURCES:
+            seen[s.lang] += s.target_bytes(target) * s.epochs_for(target)
+        share = seen["tr"] / (seen["tr"] + seen["en"])
+        assert 0.48 <= share <= 0.52, (target, share)

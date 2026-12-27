@@ -180,6 +180,33 @@ def _sft_batches(cfg: TrainConfig, d: Dist, dataset) -> Iterator[tuple[np.ndarra
         epoch += 1
 
 
+LN2 = math.log(2)
+
+
+def summarize_validation(results: dict, langs: dict[str, str]) -> dict[str, float]:
+    """Byte-weighted BPB per language (``langs``: source -> language) and in total."""
+    groups: dict[str, list[float]] = {}
+    for name, r in results.items():
+        for key in (langs.get(name), "total"):
+            if key:
+                g = groups.setdefault(key, [0.0, 0.0])
+                g[0] += r["loss"] * r["bytes"]
+                g[1] += r["bytes"]
+    out = {k: (v[0] / v[1] if v[1] else 0.0) / LN2 for k, v in groups.items() if k != "total"}
+    total = groups.get("total", [0.0, 0.0])
+    out["total"] = (total[0] / total[1] if total[1] else 0.0) / LN2
+    return out
+
+
+def validation_languages(cfg: TrainConfig) -> dict[str, str]:
+    """Source -> language from ``<data>/report.json`` (empty for SFT or without a report)."""
+    report = Path(cfg.data) / "report.json"
+    if cfg.stage == "sft" or not report.exists():
+        return {}
+    sources = json.loads(report.read_text(encoding="utf-8")).get("sources", {})
+    return {k: v["lang"] for k, v in sources.items() if isinstance(v, dict) and "lang" in v}
+
+
 def _validation_sets(cfg: TrainConfig):
     """Per-source validation sequences (base) or the SFT validation set."""
     data = Path(cfg.data)
@@ -256,6 +283,7 @@ class Trainer:
             self.total_steps = cfg.steps
             self.batches = _pretrain_batches(cfg, self.d)
         self.validation = _validation_sets(cfg) if self.d.main else {}
+        self.val_langs = validation_languages(cfg)
         self._log_file = self.out / "log.jsonl"
         self._samples_file = self.out / "samples.jsonl"
 
@@ -264,6 +292,19 @@ class Trainer:
     def _log(self, msg: str) -> None:
         if self.d.main and not self.cfg.quiet:
             tqdm.write(msg)
+
+    def _report_validation(self, results: dict) -> float:
+        """Log validation BPB per language and in total; returns the total."""
+        summary = summarize_validation(results, self.val_langs)
+        self._write_jsonl(
+            self._log_file, {"step": self.step, "validation": results, "summary": summary}
+        )
+        order = {"tr": 0, "en": 1}
+        langs = sorted((k for k in summary if k != "total"), key=lambda k: (order.get(k, 2), k))
+        parts = [f"{k.upper()} {summary[k]:.3f}" for k in langs]
+        parts.append(f"toplam {summary['total']:.3f}")
+        self._log(f"doğrulama BPB (adım {self.step}): " + " · ".join(parts))
+        return summary["total"]
 
     def _write_jsonl(self, path: Path, row: dict) -> None:
         if self.d.main:
@@ -360,6 +401,9 @@ class Trainer:
         t0 = time.time()
         history = []
         loss_value = float("nan")
+        val_bpb = None
+        last_eval = -1
+        results: dict = {}
         while self.step < self.total_steps:
             lr = self.lr_at(self.step)
             for group in self.optimizer.param_groups:
@@ -388,13 +432,18 @@ class Trainer:
             loss_value = total_loss
             history.append(loss_value)
             bar.update(1)
-            bar.set_postfix(kayıp=f"{loss_value:.3f}", lr=f"{lr:.1e}")
+            postfix = {"kayıp": f"{loss_value:.3f}", "bpb": f"{loss_value / LN2:.3f}"}
+            if val_bpb is not None:
+                postfix["val_bpb"] = f"{val_bpb:.3f}"
+            postfix["lr"] = f"{lr:.1e}"
+            bar.set_postfix(postfix)
 
             if self.step % cfg.log_every == 0 or self.step == self.total_steps:
                 elapsed = max(time.time() - t0, 1e-9)
                 row = {
                     "step": self.step,
                     "loss": loss_value,
+                    "bpb": loss_value / LN2,
                     "lr": lr,
                     "grad_norm": grad_norm,
                     "bytes_per_s": tokens_since * self.d.world / elapsed,
@@ -406,9 +455,9 @@ class Trainer:
                 self.samples()
             if cfg.eval_every and self.step % cfg.eval_every == 0 and self.validation:
                 results = self.evaluate()
-                self._write_jsonl(self._log_file, {"step": self.step, "validation": results})
-                summary = " · ".join(f"{k} {v['bpb']:.3f}" for k, v in results.items())
-                self._log(f"doğrulama BPB (adım {self.step}): {summary}")
+                val_bpb = self._report_validation(results)
+                last_eval = self.step
+                bar.set_postfix({**postfix, "val_bpb": f"{val_bpb:.3f}"})
             minutes = (time.time() - last_ckpt) / 60
             if (
                 cfg.ckpt_every_steps and self.step % cfg.ckpt_every_steps == 0
@@ -416,11 +465,11 @@ class Trainer:
                 self.save()
                 last_ckpt = time.time()
         bar.close()
-        if cfg.sample_every:
+        if cfg.sample_every and self.step % cfg.sample_every:
             self.samples()
-        results = self.evaluate() if self.validation else {}
-        if results:
-            self._write_jsonl(self._log_file, {"step": self.step, "validation": results})
+        if self.validation and last_eval != self.step:
+            results = self.evaluate()
+            self._report_validation(results)
         self.save(final=True)
         if self.d.world > 1:
             dist.barrier()

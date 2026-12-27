@@ -159,10 +159,19 @@ def score_choices(
     return scores
 
 
-def evaluate_items(model, items: Iterable[MCItem], device="cpu", chat: bool = False) -> dict:
+def evaluate_items(
+    model,
+    items: Iterable[MCItem],
+    device="cpu",
+    chat: bool = False,
+    desc: str = "test",
+    quiet: bool = True,
+) -> dict:
+    from tqdm.auto import tqdm
+
     items = list(items)
     correct = 0
-    for item in items:
+    for item in tqdm(items, desc=desc, unit="soru", disable=quiet):
         scores = score_choices(model, item.context, item.choices, device, chat)
         correct += int(int(np.argmax(scores)) == item.label)
     n = len(items)
@@ -171,14 +180,20 @@ def evaluate_items(model, items: Iterable[MCItem], device="cpu", chat: bool = Fa
 
 
 def evaluate_tasks(
-    model, names: list[str], limit: int | None = None, device="cpu", chat: bool = False
+    model,
+    names: list[str],
+    limit: int | None = None,
+    device="cpu",
+    chat: bool = False,
+    quiet: bool = False,
 ) -> dict:
     model.eval()
     results = {}
     for name in names:
         task = TASKS[name]
+        items = load_items(task, limit)
         results[name] = {
             "lang": task.lang,
-            **evaluate_items(model, load_items(task, limit), device, chat),
+            **evaluate_items(model, items, device, chat, desc=name, quiet=quiet),
         }
     return results

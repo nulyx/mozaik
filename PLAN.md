@@ -68,12 +68,12 @@ Her aşama kendi testleriyle biter. Sürüm, aşama tamamlanınca yükseltilir.
 | 1 | Bayt girdisi: `encode`/`decode`, özel tokenler, sohbet şablonu, blok hizalaması | `src/mozaik/tokenizer/` | 0.2.0 | Kayıpsızlık ve hizalama testleri geçer | ✅ |
 | 2 | Veri hattı: akışla okuma, temizlik, tekrar ayıklama, `uint8` dosyalar + dizin, veri yükleyici | `src/mozaik/data/`, `scripts/data/prepare_data.py` | 0.3.0 | ~2 GB pilot verisi hazır | 🟡 kod hazır, veri hazırlanacak |
 | 3 | Model: katmanlar, iki aşamalı encoder, global transformer, iki aşamalı decoder | `src/mozaik/model/` | 0.4.0 | Şekil, parametre ve nedensellik testleri geçer | ✅ |
-| 4 | Eğitim döngüsü: DDP, fp16 + GradScaler, WSD, checkpoint, tqdm, ara örnek çıktılar | `src/mozaik/train/`, `scripts/train/train.py`, `configs/` | 0.5.0 | Tek GPU'da minik eğitimde kayıp düşer; checkpoint'ten devam çalışır | ✅ CPU'da doğrulandı |
-| 5 | Çıkarım: KV ve konvolüsyon önbelleği, örnekleme, akışlı UTF-8, sohbet | `src/mozaik/inference/`, `scripts/inference/generate.py`, `scripts/inference/chat.py` | 0.6.0 | Önbellekli üretim = önbelleksiz forward; pilot model metin üretir | 🟡 eşdeğerlik ✅, pilot bekleniyor |
-| 6 | Değerlendirme: dil ve kaynak bazında BPB, TR/EN testler, sohbet seti | `src/mozaik/eval/`, `scripts/eval/evaluate.py` | 0.7.0 | Pilot modeli uçtan uca değerlendirilir | 🟡 kod hazır, pilot bekleniyor |
-| 7 | Pilot (Mozaik-20M, bayt + 16×): uçtan uca deneme, ara örnek çıktılar, öğrenme oranı denemesi | `configs/pilot.toml`, `notebooks/pilot_train.ipynb`, `scripts/pilot/` (tek T4 / L4) | 0.7.4 | [docs/pilot.md](docs/egitim/pilot.md) kontrol listesi tamam | 🟡 betikler hazır, çalıştırılacak |
-| 8 | Tam veri ve ön eğitim (Mozaik-300M, ~26,7B bayt, 15 T4) | `data/`, `train/` | 0.8.0 | Eğitim biter, BPB raporlanır | ⬜ |
-| 9 | SFT: sohbet verisi, kimlik seti, sohbet eğitimi | `data/`, `train/` | 0.9.0 | İki dilde sohbet örnekleri | ⬜ |
+| 4 | Eğitim döngüsü: DDP, fp16 + GradScaler, WSD, checkpoint, tqdm, ara örnek çıktılar | `src/mozaik/train/`, `scripts/{pilot,base,sft}/train.py`, `configs/` | 0.5.0 | Tek GPU'da minik eğitimde kayıp düşer; checkpoint'ten devam çalışır | ✅ CPU'da doğrulandı |
+| 5 | Çıkarım: KV ve konvolüsyon önbelleği, örnekleme, akışlı UTF-8, sohbet | `src/mozaik/inference/`, `scripts/{pilot,base}/generate.py`, `scripts/sft/chat.py` | 0.6.0 | Önbellekli üretim = önbelleksiz forward; pilot model metin üretir | 🟡 eşdeğerlik ✅, pilot bekleniyor |
+| 6 | Değerlendirme: dil ve kaynak bazında BPB, TR/EN testler, sohbet seti | `src/mozaik/eval/`, `scripts/{pilot,base,sft}/evaluate.py` | 0.7.0 | Pilot modeli uçtan uca değerlendirilir | 🟡 kod hazır, pilot bekleniyor |
+| 7 | Pilot (Mozaik-20M, bayt + 16×): uçtan uca deneme, ara örnek çıktılar, öğrenme oranı denemesi | `configs/pilot.toml`, `notebooks/pilot_train.ipynb`, `scripts/pilot/` (tek T4 / L4) | 0.8.0 | [docs/pilot.md](docs/egitim/pilot.md) kontrol listesi tamam | 🟡 betikler hazır, çalıştırılacak |
+| 8 | Tam veri ve ön eğitim (Mozaik-300M, ~26,7B bayt, 15 T4) | `configs/mozaik-300m-base.toml`, `scripts/base/` | 0.9.0 | Eğitim biter, BPB raporlanır | ⬜ |
+| 9 | SFT: sohbet verisi, kimlik seti, sohbet eğitimi | `configs/mozaik-300m-sft.toml`, `scripts/sft/` | 0.10.0 | İki dilde sohbet örnekleri | ⬜ |
 | 10 | Yayın: model kartı, `ATTRIBUTION.md`, Hugging Face, demo | kök dizin | 1.0.0 | Model yayında | ⬜ |
 
 - 3. ve 4. aşamalar 2. aşamayla paralel yürüyebilir (model sahte veriyle test edilir).

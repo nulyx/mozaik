@@ -1,5 +1,5 @@
 # Mozaik-300M pretraining: ~26.7B bytes, 50 % Turkish / 50 % English, 15 x T4 (docs/egitim/egitim.md).
-# Run with: torchrun --nproc_per_node=... scripts/train/train.py --config configs/mozaik-300m-base.toml
+# Run with: torchrun --nproc_per_node=... scripts/base/train.py
 name = "mozaik-300m"
 description = "Mozaik-300M ön eğitimi, 15 × T4"
 

@@ -26,6 +26,7 @@ def write_report(
     chat: list[dict] | None = None,
     speed: dict | None = None,
     chat_examples: int = 6,
+    samples: list[dict] | None = None,
 ) -> Path:
     lines = [
         f"# Değerlendirme raporu: {model_name}",
@@ -69,6 +70,12 @@ def write_report(
         ]
         if speed.get("peak_gpu_mb"):
             lines.append(f"| En yüksek GPU belleği | {speed['peak_gpu_mb']:.0f} MB |")
+        lines.append("")
+    if samples:
+        lines += ["## Örnek metinler", "", "İstem **kalın**, devamı modelin.", ""]
+        for row in samples:
+            text = row["output"].replace("\n", " ⏎ ")
+            lines.append(f"- [{row['lang'].upper()}] **{row['prompt']}**{text}")
         lines.append("")
     if chat:
         lines += ["## Sohbet örnekleri", ""]
