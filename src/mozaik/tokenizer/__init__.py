@@ -1,1 +1,1 @@
-"""Bayt girdisi: UTF-8 kodlama ve çözme, özel tokenler, sohbet şablonu."""
+"""Byte input: UTF-8 encoding and decoding, special tokens, chat template."""

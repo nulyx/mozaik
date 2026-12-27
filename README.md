@@ -99,11 +99,11 @@ flowchart LR
 ## ⚡ Kullanım
 
 ```bash
-# Metin tamamlama
-python scripts/uret.py --checkpoint checkpoints/base/mozaik-300m-base.pt --istem "Bir varmış bir yokmuş,"
+# Text completion
+python scripts/generate.py --checkpoint checkpoints/base/mozaik-300m-base.pt --prompt "Bir varmış bir yokmuş,"
 
-# Sohbet
-python scripts/sohbet.py --checkpoint checkpoints/sft/mozaik-300m-sohbet.pt
+# Chat
+python scripts/chat.py --checkpoint checkpoints/sft/mozaik-300m-chat.pt
 ```
 
 KV önbelleği yalnızca bloklar için tutulduğundan tam bağlamda bile ~25 MB'tır.
@@ -152,13 +152,13 @@ mozaik/
 ```bash
 git clone https://github.com/nulyx/mozaik
 cd mozaik
-pip install -e ".[dev]"          # geliştirme
-pip install -e ".[dev,train]"    # eğitim (PyTorch ile)
+pip install -e ".[dev]"          # development
+pip install -e ".[dev,train]"    # training (with PyTorch)
 ```
 
 ```bash
 ruff check . && ruff format --check .   # lint
-pytest                                  # testler
+pytest                                  # tests
 ```
 
 🛠️ Geliştirme rehberi: [docs/gelistirme.md](docs/gelistirme.md) · 🤖 Ajan kuralları: [AGENTS.md](AGENTS.md)

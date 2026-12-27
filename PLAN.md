@@ -66,11 +66,11 @@ Her aşama kendi testleriyle biter. Sürüm, aşama tamamlanınca yükseltilir.
 | # | Aşama | Konum | Sürüm | Bitti sayılması için | Durum |
 |---:|---|---|---|---|:-:|
 | 1 | Bayt girdisi: `encode`/`decode`, özel tokenler, sohbet şablonu, blok hizalaması | `src/mozaik/tokenizer/` | 0.2.0 | Kayıpsızlık ve hizalama testleri geçer | ⬜ |
-| 2 | Veri hattı: akışla okuma, temizlik, tekrar ayıklama, `uint8` dosyalar + dizin, veri yükleyici | `src/mozaik/data/`, `scripts/veri_hazirla.py` | 0.3.0 | ~2 GB pilot verisi hazır | ⬜ |
+| 2 | Veri hattı: akışla okuma, temizlik, tekrar ayıklama, `uint8` dosyalar + dizin, veri yükleyici | `src/mozaik/data/`, `scripts/prepare_data.py` | 0.3.0 | ~2 GB pilot verisi hazır | ⬜ |
 | 3 | Model: katmanlar, iki aşamalı encoder, global transformer, iki aşamalı decoder | `src/mozaik/model/` | 0.4.0 | Şekil, parametre ve nedensellik testleri geçer | ⬜ |
-| 4 | Eğitim döngüsü: DDP, fp16 + GradScaler, WSD, checkpoint, tqdm, ara örnek çıktılar | `src/mozaik/train/`, `scripts/egit.py` | 0.5.0 | Tek GPU'da minik eğitimde kayıp düşer; checkpoint'ten devam çalışır | ⬜ |
-| 5 | Çıkarım: KV ve konvolüsyon önbelleği, örnekleme, akışlı UTF-8, sohbet | `src/mozaik/inference/`, `scripts/uret.py`, `scripts/sohbet.py` | 0.6.0 | Önbellekli üretim = önbelleksiz forward; pilot model metin üretir | ⬜ |
-| 6 | Değerlendirme: dil ve kaynak bazında BPB, TR/EN testler, sohbet seti | `src/mozaik/eval/`, `scripts/degerlendir.py` | 0.7.0 | Pilot modeli uçtan uca değerlendirilir | ⬜ |
+| 4 | Eğitim döngüsü: DDP, fp16 + GradScaler, WSD, checkpoint, tqdm, ara örnek çıktılar | `src/mozaik/train/`, `scripts/train.py` | 0.5.0 | Tek GPU'da minik eğitimde kayıp düşer; checkpoint'ten devam çalışır | ⬜ |
+| 5 | Çıkarım: KV ve konvolüsyon önbelleği, örnekleme, akışlı UTF-8, sohbet | `src/mozaik/inference/`, `scripts/generate.py`, `scripts/chat.py` | 0.6.0 | Önbellekli üretim = önbelleksiz forward; pilot model metin üretir | ⬜ |
+| 6 | Değerlendirme: dil ve kaynak bazında BPB, TR/EN testler, sohbet seti | `src/mozaik/eval/`, `scripts/evaluate.py` | 0.7.0 | Pilot modeli uçtan uca değerlendirilir | ⬜ |
 | 7 | Pilot (Mozaik-20M, bayt + 16×): uçtan uca deneme, ara örnek çıktılar, öğrenme oranı denemesi | `notebooks/`, `docs/pilot.md` | — | [docs/pilot.md](docs/pilot.md) kontrol listesi tamam | ⬜ |
 | 8 | Tam veri ve ön eğitim (Mozaik-300M, ~26,7B bayt, 15 T4) | `data/`, `train/` | 0.8.0 | Eğitim biter, BPB raporlanır | ⬜ |
 | 9 | SFT: sohbet verisi, kimlik seti, sohbet eğitimi | `data/`, `train/` | 0.9.0 | İki dilde sohbet örnekleri | ⬜ |

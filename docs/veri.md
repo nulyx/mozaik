@@ -93,8 +93,8 @@ from datasets import load_dataset
 
 ds = load_dataset("epfml/FineWeb2-HQ", "tur_Latn", split="train", streaming=True, columns=["text"])
 ds = ds.shuffle(seed=42, buffer_size=10_000)
-for ornek in ds:
-    ...  # temizle, baytlara çevir, dosyaya yaz; hedef boyuta ulaşınca dur
+for example in ds:
+    ...  # clean, convert to bytes, write shard; stop at target size
 ```
 
 ### Temizlik

@@ -1,1 +1,1 @@
-"""Eğitim döngüsü, checkpoint kaydetme ve devam ettirme."""
+"""Training loop: DDP, mixed precision, checkpointing, periodic sample generation."""

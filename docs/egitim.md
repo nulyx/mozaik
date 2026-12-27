@@ -51,15 +51,15 @@ Modele dili öğreten ana eğitim. Girdi, [veri.md](veri.md)'deki karışımdan 
 ### Çalıştırma
 
 ```bash
-# Tek GPU (pilot)
-python scripts/egit.py --asama base --model mozaik-20m --veri veri/pilot/
+# Single GPU (pilot)
+python scripts/train.py --stage base --model mozaik-20m --data data/pilot/
 
-# 15 T4 (ör. 4 makine; GPU sayısı makineye göre)
+# 15 T4 (e.g. 4 nodes; GPUs per node vary)
 torchrun --nnodes=4 --nproc_per_node=4 --rdzv_endpoint=<ana_makine>:29500 \
-    scripts/egit.py --asama base --model mozaik-300m --veri veri/tam/ --cikti checkpoints/base/
+    scripts/train.py --stage base --model mozaik-300m --data data/full/ --out checkpoints/base/
 
-# Kaldığı yerden devam
-python scripts/egit.py ... --devam checkpoints/base/son.pt
+# Resume from checkpoint
+python scripts/train.py ... --resume checkpoints/base/last.pt
 ```
 
 ### Akış
@@ -80,7 +80,7 @@ Base modeli soru-cevap ve sohbet formatına alıştırır. Girdi, [veri.md](veri
 |---|---|
 | Başlangıç | `mozaik-300m-base.pt` |
 | Veri | ~50 bin konuşma, sohbet şablonunda ([tokenizer.md](tokenizer.md#sohbet-şablonu)) |
-| Kayıp | Yalnızca asistan mesajlarının baytları ve `<\|son\|>` |
+| Kayıp | Yalnızca asistan mesajlarının baytları ve `<\|end\|>` |
 | Tur | 2–3 |
 | Öğrenme oranı | Tepe 2e-5, 100 adım ısınma, kosinüs azalma |
 | Global batch | ~64 konuşma |
@@ -89,16 +89,16 @@ Base modeli soru-cevap ve sohbet formatına alıştırır. Girdi, [veri.md](veri
 ### Çalıştırma
 
 ```bash
-torchrun ... scripts/egit.py --asama sft --model mozaik-300m \
-    --baslangic checkpoints/base/mozaik-300m-base.pt \
-    --veri veri/sft/ --cikti checkpoints/sft/
+torchrun ... scripts/train.py --stage sft --model mozaik-300m \
+    --init checkpoints/base/mozaik-300m-base.pt \
+    --data data/sft/ --out checkpoints/sft/
 ```
 
 ### Akış
 
-1. Her mesaj sonu `<|son|>` ve blok sınırına hizalanır; asistan yanıtı yeni bir blokla başlar.
+1. Her mesaj sonu `<|end|>` ve blok sınırına hizalanır; asistan yanıtı yeni bir blokla başlar.
 2. Kullanıcı ve sistem mesajlarının hedefleri maskelenir.
-3. Sonuç: `checkpoints/sft/mozaik-300m-sohbet.pt`.
+3. Sonuç: `checkpoints/sft/mozaik-300m-chat.pt`.
 4. Aşırı ezberlemeyi izlemek için ayrılmış ~1.000 konuşmalık doğrulama kümesinde kayıp takip edilir.
 
 ## 3. Ara örnek çıktılar
@@ -112,7 +112,7 @@ modelin nasıl geliştiği kayıp sayısının ötesinde gözle de izlenir.
 | İstemler | Sabit 6 istem: 3 TR, 3 EN, metin başlangıcı | Sabit 6 soru: 3 TR, 3 EN, sohbet şablonunda |
 | Örnekleme | Sıcaklık 0,8, top-p 0,95, en fazla 256 bayt | Sıcaklık 0,7, top-p 0,9, en fazla 512 bayt |
 
-Örnek istemler (`src/mozaik/train/ornekler.py` içinde sabit):
+Örnek istemler (`src/mozaik/train/samples.py` içinde sabit):
 
 ```
 base:  "Türkiye'nin en kalabalık şehri"   "The history of mathematics"
@@ -123,16 +123,16 @@ sft:   "Fotosentez nedir? Kısaca anlat."  "What is the capital of France?"
 
 - Örnekler yalnızca ana süreçte (rank 0) üretilir; diğer GPU'lar beklemez.
 - Çıktı terminalde tqdm çubuğunu bozmadan (`tqdm.write`) gösterilir ve
-  `checkpoints/<asama>/ornekler.jsonl` dosyasına adım numarasıyla eklenir.
+  `checkpoints/<asama>/samples.jsonl` dosyasına adım numarasıyla eklenir.
 - Aynı istemler aynı tohum (seed) ile üretilir; adımlar arası karşılaştırma kolaylaşır.
 
 Örnek görünüm:
 
 ```
-──── adım 12000 · kayıp 0,94 · BPB 1,21 ────
+──── step 12000 · loss 0.94 · BPB 1.21 ────
 [TR] Türkiye'nin en kalabalık şehri İstanbul'dur. Şehir, Asya ile Avrupa arasında…
 [EN] Once upon a time, there was a little fox who lived near the river…
-eğitim:  44%|████▍     | 12000/27161 [2:41:10<3:24:02, 1,24 adım/s, kayıp=0,94, lr=6e-4]
+train:  44%|████▍     | 12000/27161 [2:41:10<3:24:02, 1.24step/s, loss=0.94, lr=6e-4]
 ```
 
 ## Süre

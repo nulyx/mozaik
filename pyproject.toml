@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "mozaik"
 version = "0.1.0"
-description = "Sıfırdan eğitilen, bayt tabanlı, hiyerarşik, iki dilli (Türkçe-İngilizce) bir dil modeli"
+description = "A byte-level, hierarchical, bilingual (Turkish-English) language model trained from scratch"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"

@@ -1,1 +1,1 @@
-"""Çıkarım: önbellekli üretim (KV ve konvolüsyon durumu), örnekleme, akışlı UTF-8 çözme, sohbet."""
+"""Inference: cached generation (KV and conv state), sampling, streaming UTF-8 decoding, chat."""

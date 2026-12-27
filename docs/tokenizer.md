@@ -20,21 +20,21 @@ birimleri (harf, hece, kelime parçası) modelin iki aşamalı CNN encoder'ı ke
 | 256 | `<pad>` | Blok doldurma; kaybı maskelenir |
 | 257 | `<bos>` | Belge başı |
 | 258 | `<eos>` | Belge sonu |
-| 259 | `<\|sistem\|>` | Sohbet: sistem mesajı |
-| 260 | `<\|kullanici\|>` | Sohbet: kullanıcı mesajı |
-| 261 | `<\|asistan\|>` | Sohbet: asistan mesajı |
-| 262 | `<\|son\|>` | Sohbet: mesaj sonu |
+| 259 | `<\|system\|>` | Sohbet: sistem mesajı |
+| 260 | `<\|user\|>` | Sohbet: kullanıcı mesajı |
+| 261 | `<\|assistant\|>` | Sohbet: asistan mesajı |
+| 262 | `<\|end\|>` | Sohbet: mesaj sonu |
 | 263–271 | Ayrılmış | İleride kullanım için |
 
 ## Kodlama ve çözme
 
 ```python
-def encode(metin: str) -> list[int]:
-    return list(metin.encode("utf-8"))
+def encode(text: str) -> list[int]:
+    return list(text.encode("utf-8"))
 
 
-def decode(idler: list[int]) -> str:
-    return bytes(i for i in idler if i < 256).decode("utf-8", errors="replace")
+def decode(ids: list[int]) -> str:
+    return bytes(i for i in ids if i < 256).decode("utf-8", errors="replace")
 ```
 
 - **Normalleştirme yok:** Unicode NFC ve boşluk temizliği veri hattında (`mozaik.data`) yapılır.
@@ -56,7 +56,7 @@ Ortalama: Türkçe kelime ~6,8 bayt, İngilizce kelime ~6 bayt (boşluk dahil).
 
 Model 16 baytlık bloklarla çalışır.
 
-- Belge sonu (`<eos>`) ya da mesaj sonu (`<|son|>`) blok ortasına gelirse bloğun kalanı
+- Belge sonu (`<eos>`) ya da mesaj sonu (`<|end|>`) blok ortasına gelirse bloğun kalanı
   `<pad>` ile 16'nın katına tamamlanır. `<pad>` hedeflerinin kaybı maskelenir.
 - Her belge ve her sohbet mesajı yeni bir blokla başlar. Ortalama kayıp: belge başına ~7,5 bayt.
 - Çok baytlı bir karakterin blok sınırında bölünmesi sorun değildir: encoder komşu bloğu görür,
@@ -65,14 +65,14 @@ Model 16 baytlık bloklarla çalışır.
 ## Sohbet şablonu
 
 ```
-<|sistem|>Sen Mozaik'sin ...<|son|>
-<|kullanici|>Merhaba!<|son|>
-<|asistan|>Merhaba, nasıl yardımcı olabilirim?<|son|>
+<|system|>Sen Mozaik'sin ...<|end|>
+<|user|>Merhaba!<|end|>
+<|assistant|>Merhaba, nasıl yardımcı olabilirim?<|end|>
 ```
 
-- Her `<|son|>` tokeninden sonra blok `<pad>` ile 16'nın katına tamamlanır. Böylece asistan
+- Her `<|end|>` tokeninden sonra blok `<pad>` ile 16'nın katına tamamlanır. Böylece asistan
   yanıtı her zaman yeni bir blokla başlar.
-- SFT'de kayıp yalnızca asistan mesajlarının baytlarında (ve onların `<|son|>`'unda) hesaplanır.
+- SFT'de kayıp yalnızca asistan mesajlarının baytlarında (ve onların `<|end|>`'unda) hesaplanır.
 
 ## Saklama
 
@@ -84,15 +84,15 @@ kadardır. Modele giren diziler `uint16`'dır.
 
 ```
 src/mozaik/tokenizer/
-├── sabitler.py     # özel token id'leri, sözlük boyutu (272), blok boyutu (16)
-├── bayt.py         # encode, decode
-└── sohbet.py       # sohbet şablonu, mesaj hizalaması, kayıp maskesi
+├── constants.py        # özel token id'leri, sözlük boyutu (272), blok boyutu (16)
+├── byte_codec.py       # encode, decode
+└── chat_template.py    # sohbet şablonu, mesaj hizalaması, kayıp maskesi
 ```
 
 ## Testler
 
 ```
 tests/tokenizer/
-├── test_bayt.py     # kayıpsızlık: Türkçe, İngilizce, emoji, kod, rastgele Unicode
-└── test_sohbet.py   # şablon, 16'nın katına hizalama, maske yalnızca asistan mesajlarında
+├── test_byte_codec.py     # kayıpsızlık: Türkçe, İngilizce, emoji, kod, rastgele Unicode
+└── test_chat_template.py  # şablon, 16'nın katına hizalama, maske yalnızca asistan mesajlarında
 ```

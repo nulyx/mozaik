@@ -1,1 +1,1 @@
-"""Değerlendirme: bayt başına bit (BPB), Türkçe testler, hız ölçümleri."""
+"""Evaluation: bits per byte (BPB), Turkish and English benchmarks, chat samples."""

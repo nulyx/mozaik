@@ -17,6 +17,8 @@ Mozaik üzerinde çalışan ajanlar için kurallar.
 6. **Modüler yapı:** Her sorumluluk kendi alt paketinde (`src/mozaik/<alan>/`) ve kendi
    belgesinde olsun.
 7. **Bu dosya:** AGENTS.md'yi kısa ve net tut. Ayrıntılar `docs/`'a gider.
+8. **Dil:** `.md` belgeleri ve raporlar **Türkçe**; kod, dosya ve modül adları, betik seçenekleri,
+   değişken adları, docstring'ler ve kod yorumları **İngilizce**. Commit mesajları Türkçe.
 
 ## Komutlar
 

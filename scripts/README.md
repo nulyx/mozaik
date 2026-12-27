@@ -13,11 +13,11 @@ Tüm betiklerin seçenekleri, örnekleri ve çıktıları: **[docs/betikler.md](
 
 | Betik | Aşama | Görev |
 |---|---:|---|
-| `veri_hazirla.py` | 2 | Kaynakları akışla okur, temizler, `uint8` bayt dosyalarına ve dizine yazar |
-| `egit.py` | 4 | Ön eğitim ve SFT (`torchrun` ile çok GPU) |
-| `uret.py` | 5 | Metin tamamlama (base model) |
-| `sohbet.py` | 5 | Etkileşimli sohbet (SFT model) |
-| `degerlendir.py` | 6 | BPB, Türkçe ve İngilizce testler, sohbet seti |
+| `prepare_data.py` | 2 | Kaynakları akışla okur, temizler, `uint8` bayt dosyalarına ve dizine yazar |
+| `train.py` | 4 | Ön eğitim ve SFT (`torchrun` ile çok GPU) |
+| `generate.py` | 5 | Metin tamamlama (base model) |
+| `chat.py` | 5 | Etkileşimli sohbet (SFT model) |
+| `evaluate.py` | 6 | BPB, Türkçe ve İngilizce testler, sohbet seti |
 
 ## Kurallar
 

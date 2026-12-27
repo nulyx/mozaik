@@ -1,25 +1,25 @@
 # Çıkarım (Inference)
 
 Eğitilmiş Mozaik ile metin üretmek ve sohbet etmek. Kod: `src/mozaik/inference/` ·
-Betikler: `scripts/uret.py`, `scripts/sohbet.py`
+Betikler: `scripts/generate.py`, `scripts/chat.py`
 
 ## Kullanım
 
 ```bash
-# Metin tamamlama (base model)
-python scripts/uret.py --checkpoint checkpoints/base/mozaik-300m-base.pt \
-    --istem "Bir varmış bir yokmuş," --en-fazla 300 --sicaklik 0.8
+# Text completion (base model)
+python scripts/generate.py --checkpoint checkpoints/base/mozaik-300m-base.pt \
+    --prompt "Bir varmış bir yokmuş," --max-bytes 300 --temperature 0.8
 
-# Etkileşimli sohbet (SFT model)
-python scripts/sohbet.py --checkpoint checkpoints/sft/mozaik-300m-sohbet.pt
+# Interactive chat (SFT model)
+python scripts/chat.py --checkpoint checkpoints/sft/mozaik-300m-chat.pt
 ```
 
 ```python
-from mozaik.inference import Uretici
+from mozaik.inference import Generator
 
-uretici = Uretici.yukle("checkpoints/sft/mozaik-300m-sohbet.pt", cihaz="cuda")
-for parca in uretici.sohbet([{"rol": "kullanici", "icerik": "Merhaba!"}], akis=True):
-    print(parca, end="", flush=True)
+generator = Generator.load("checkpoints/sft/mozaik-300m-chat.pt", device="cuda")
+for chunk in generator.chat([{"role": "user", "content": "Merhaba!"}], stream=True):
+    print(chunk, end="", flush=True)
 ```
 
 ## Üretim döngüsü
@@ -39,7 +39,7 @@ Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır
 3. Decoder 1 ile bir bayt örnekle → çıktıya ekle → konvolüsyon durumunu güncelle.
 4. Birim dolduysa: Encoder 2 + Decoder 2'yi bir adım ilerlet.
    Blok dolduysa: global transformer'ı bir adım ilerlet (KV önbelleğine 1 blok eklenir).
-5. <eos> ya da <|son|> gelene veya üst sınıra ulaşana kadar 3'e dön.
+5. <eos> ya da <|end|> gelene veya üst sınıra ulaşana kadar 3'e dön.
 ```
 
 ## Optimizasyonlar
@@ -105,7 +105,7 @@ Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır
 | `top_k` | 0 (kapalı) | 272'lik sözlükte genelde gerekmez |
 | `tekrar_cezasi` | 1,1 | Son ~256 bayta uygulanır; bayt düzeyinde düşük tutulmalı |
 | `en_fazla` | 512 bayt | Üst sınır |
-| Durma | `<eos>`, `<\|son\|>` | Sohbette `<\|son\|>` |
+| Durma | `<eos>`, `<\|end\|>` | Sohbette `<\|end\|>` |
 
 ### Gelecek optimizasyonlar (ertelendi)
 
@@ -126,17 +126,17 @@ Gerçek sayılar [degerlendirme.md](degerlendirme.md)'deki hız ölçümleriyle 
 
 ```
 src/mozaik/inference/
-├── onbellek.py     # KV önbelleği ve konvolüsyon durum önbelleği (statik boyutlu)
-├── ornekleme.py    # sıcaklık, top-p, top-k, tekrar cezası, UTF-8 maskesi
-├── cozucu.py       # artımlı UTF-8 çözme
-├── uretici.py      # Uretici: yükleme, ön doldurma, adım adım üretim, akış
-├── sohbet.py       # sohbet şablonu, çok turlu konuşma
-└── niceleme.py     # int8 / int4 ağırlık niceleme
+├── cache.py          # KV önbelleği ve konvolüsyon durum önbelleği (statik boyutlu)
+├── sampling.py       # sıcaklık, top-p, top-k, tekrar cezası, UTF-8 maskesi
+├── utf8_decoder.py   # artımlı UTF-8 çözme
+├── generator.py      # Generator: yükleme, ön doldurma, adım adım üretim, akış
+├── chat.py           # sohbet şablonu, çok turlu konuşma
+└── quantization.py   # int8 / int4 ağırlık niceleme
 ```
 
 ```
 tests/inference/
-├── test_onbellek.py   # önbellekli üretim = önbelleksiz forward (aynı logit'ler)
-├── test_ornekleme.py  # sıcaklık 0'da belirlenimci çıktı
-└── test_cozucu.py     # yarım UTF-8 karakterleri doğru birleşir
+├── test_cache.py          # önbellekli üretim = önbelleksiz forward (aynı logit'ler)
+├── test_sampling.py       # sıcaklık 0'da belirlenimci çıktı
+└── test_utf8_decoder.py   # yarım UTF-8 karakterleri doğru birleşir
 ```

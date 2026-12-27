@@ -1,1 +1,1 @@
-"""Veri hattı: akışla okuma, temizleme, bayt parçalarına yazma ve 16 baytlık blok hizalaması."""
+"""Data pipeline: streaming, cleaning, byte shards and 16-byte block alignment."""

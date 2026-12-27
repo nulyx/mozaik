@@ -5,8 +5,8 @@
 ```bash
 git clone https://github.com/nulyx/mozaik
 cd mozaik
-pip install -e ".[dev]"          # geliştirme araçları
-pip install -e ".[dev,train]"    # eğitim için PyTorch ve datasets ile
+pip install -e ".[dev]"          # dev tools
+pip install -e ".[dev,train]"    # with PyTorch and datasets for training
 ```
 
 ## Test ve lint
@@ -24,7 +24,7 @@ Commit atmadan önce üçü de geçmelidir.
 Proje `scripts/` klasöründeki betiklerle çalıştırılır:
 
 ```bash
-python scripts/veri_hazirla.py --help
+python scripts/prepare_data.py --help
 ```
 
 Tüm betiklerin ayrıntıları: [betikler.md](betikler.md). Betikler yalnızca `mozaik` paketini çağıran ince sarmalayıcılardır; mantık `src/mozaik/` altında
@@ -43,14 +43,14 @@ Kurallar:
 
 - Toplam biliniyorsa `total=` verilir, böylece kalan süre hesaplanır. Akışla okunan veride
   toplam, hedef boyut (ör. hedef bayt sayısı) olarak verilir.
-- Birim anlamlı seçilir: `unit="bayt"`, `unit="belge"`, `unit="adım"`; büyük sayılar için
+- Birim anlamlı seçilir: `unit="B"`, `unit="doc"`, `unit="step"`; büyük sayılar için
   `unit_scale=True`.
 - İç içe işlemlerde (ör. kaynak → belge) dış çubuk kaynakları, iç çubuk belgeleri sayar
   (`position=`, `leave=False`).
 - Çok süreçli işlerde ilerleme tek bir ana çubukta toplanır.
 - Eğitimde çubuk yalnızca ana süreçte (rank 0) gösterilir; adım, kayıp ve öğrenme oranı
   `set_postfix` ile çubuğa yazılır.
-- Çıktı bir dosyaya yönlendirildiğinde (`--sessiz` ya da terminal değilse) çubuk kapatılır,
+- Çıktı bir dosyaya yönlendirildiğinde (`--quiet` ya da terminal değilse) çubuk kapatılır,
   ilerleme belirli aralıklarla tek satır olarak yazılır.
 
 ## Sürümleme

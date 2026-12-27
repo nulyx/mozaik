@@ -1,7 +1,7 @@
 # Değerlendirme
 
 Mozaik'in ne kadar iyi olduğunu ölçmek: dil modelleme kalitesi, testler ve sohbet örnekleri.
-Kod: `src/mozaik/eval/` · Betik: `scripts/degerlendir.py`
+Kod: `src/mozaik/eval/` · Betik: `scripts/evaluate.py`
 
 ## Ölçütler
 
@@ -15,7 +15,7 @@ Kod: `src/mozaik/eval/` · Betik: `scripts/degerlendir.py`
 ### BPB
 
 ```
-BPB = toplam kayıp (nat) / (ln 2 × bayt sayısı)
+BPB = total_loss_nats / (ln(2) * num_bytes)
 ```
 
 - Tokenizer'dan bağımsızdır; ileride Mozaik başka modellerle karşılaştırılmak istenirse adil bir ölçüt olur.
@@ -23,7 +23,7 @@ BPB = toplam kayıp (nat) / (ln 2 × bayt sayısı)
 - Rapor: **dil bazında** (TR / EN) ve **kaynak bazında** (haber, forum, Vikipedi…).
 - `<pad>` baytları sayılmaz.
 
-### Çoktan seçmeli testler
+### Multiple-choice benchmarks
 
 | Test | Dil | Ölçtüğü |
 |---|---|---|
@@ -39,34 +39,34 @@ BPB = toplam kayıp (nat) / (ln 2 × bayt sayısı)
 - Rastgele tahmin seviyesi raporla birlikte verilir (ör. 4 seçenekte %25). 300M bir model
   bazı testlerde bu seviyeye yakın kalabilir.
 
-### Sohbet örnekleri
+### Chat samples
 
 - Sabit ~50 soruluk set: 25 TR, 25 EN. Günlük sohbet, bilgi, yazma, çeviri, "bilmiyorum" demesi
   gereken sorular ve kullanıcının dilinde cevap verme.
-- Cevaplar `degerlendirme/sohbet/<checkpoint>.jsonl` dosyasına yazılır, elle incelenir.
+- Cevaplar `eval_outputs/chat/<checkpoint>.jsonl` dosyasına yazılır, elle incelenir.
 - İki checkpoint'in cevapları yan yana karşılaştırılabilir.
 
 ## Çalıştırma
 
 ```bash
-# Doğrulama BPB'si (dil ve kaynak bazında)
-python scripts/degerlendir.py bpb --checkpoint checkpoints/base/mozaik-300m-base.pt --veri veri/dogrulama/
+# Validation BPB (per language and source)
+python scripts/evaluate.py bpb --checkpoint checkpoints/base/mozaik-300m-base.pt --data data/full/validation/
 
-# Çoktan seçmeli testler
-python scripts/degerlendir.py testler --checkpoint ... --testler arc_tr,hellaswag_tr,piqa_tr,belebele
+# Multiple-choice benchmarks
+python scripts/evaluate.py tasks --checkpoint ... --tasks arc_tr,hellaswag_tr,piqa_tr,belebele
 
-# Sohbet örnekleri
-python scripts/degerlendir.py sohbet --checkpoint checkpoints/sft/mozaik-300m-sohbet.pt
+# Chat samples
+python scripts/evaluate.py chat --checkpoint checkpoints/sft/mozaik-300m-chat.pt
 
-# Hepsi, tek rapor
-python scripts/degerlendir.py hepsi --checkpoint ... --rapor raporlar/mozaik-300m.md
+# Everything, single report
+python scripts/evaluate.py all --checkpoint ... --report reports/mozaik-300m.md
 ```
 
 Her komut tqdm ile ilerleme ve kalan süreyi gösterir.
 
 ## Rapor
 
-`raporlar/<model>.md` dosyasına yazılır ve model kartının temelini oluşturur:
+`reports/<model>.md` dosyasına yazılır ve model kartının temelini oluşturur:
 
 | Bölüm | İçerik |
 |---|---|

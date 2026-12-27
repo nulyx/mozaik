@@ -1,1 +1,1 @@
-"""Mozaik mimarisi: bayt gömmesi, iki aşamalı encoder, global transformer, yerel decoder."""
+"""Mozaik architecture: byte embedding, two-stage encoder, global transformer, local decoder."""

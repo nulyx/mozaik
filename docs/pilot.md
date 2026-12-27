@@ -54,7 +54,7 @@ tam verinin bir alt kümesidir; tam veri hazırlanırken yeniden kullanılır.
 | Süre | 1 T4: ~45–60 dakika · 15 T4: ~5 dakika |
 
 ```bash
-python scripts/egit.py --asama base --model mozaik-20m --veri veri/pilot/ --cikti checkpoints/pilot/
+python scripts/train.py --stage base --model mozaik-20m --data data/pilot/ --out checkpoints/pilot/
 ```
 
 ## Ara örnek çıktılar
@@ -68,7 +68,7 @@ ve aynı tohum kullanılır ([egitim.md](egitim.md#3-ara-örnek-çıktılar)):
 ```
 
 - Sıcaklık 0,8, top-p 0,95, en fazla 256 bayt.
-- Terminalde `tqdm.write` ile gösterilir, `checkpoints/pilot/ornekler.jsonl` dosyasına yazılır.
+- Terminalde `tqdm.write` ile gösterilir, `checkpoints/pilot/samples.jsonl` dosyasına yazılır.
 
 Pilot küçük olduğu için örnekler şu sırayla gelişmeli; bu, modelin öğrendiğinin gözle görülen kanıtıdır:
 
@@ -89,7 +89,7 @@ Pilot ancak bunların hepsi sağlanınca başarılı sayılır:
 - [ ] Türkçe ve İngilizce BPB ayrı ayrı raporlanıyor
 - [ ] Ara örnek çıktılar yukarıdaki sırayla gelişiyor; dil istemle uyumlu
 - [ ] Checkpoint'ten devam etme aynı kayıp eğrisini sürdürüyor
-- [ ] Çıkarım çalışıyor: `scripts/uret.py` metin üretiyor, Türkçe harfler bozulmuyor
+- [ ] Çıkarım çalışıyor: `scripts/generate.py` metin üretiyor, Türkçe harfler bozulmuyor
 - [ ] Ölçümler kaydedildi: T4 başına bayt/saniye, bellek, GradScaler davranışı
 
 ## Öğrenme oranı denemesi
@@ -108,4 +108,4 @@ referans olur (büyük modellerde genelde daha düşük oran gerekir; 300M için
 | Bellek yetmiyor | Bayt düzeyinde gradient checkpointing açılır |
 
 Sonuçlar (BPB eğrileri, örnek çıktılar, hız, bellek, seçilen öğrenme oranı) `DEVLOG.md`'ye ve
-`raporlar/mozaik-20m.md` dosyasına yazılır.
+`reports/mozaik-20m.md` dosyasına yazılır.

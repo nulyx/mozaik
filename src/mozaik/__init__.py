@@ -1,4 +1,4 @@
-"""Mozaik: bayt tabanlı, hiyerarşik, iki dilli (Türkçe-İngilizce) bir dil modeli."""
+"""Mozaik: a byte-level, hierarchical, bilingual (Turkish-English) language model."""
 
 __version__ = "0.1.0"
 

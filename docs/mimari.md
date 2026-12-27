@@ -74,7 +74,7 @@ Donanım ve eğitim ayarları: [egitim.md](egitim.md).
 Encoder ve decoder katmanları ConvNeXt benzeri, ön normalizasyonlu iki alt bloktan oluşur:
 
 ```
-x = x + DWConv_causal(RMSNorm(x))    # derinlemesine (depthwise) nedensel konvolüsyon
+x = x + CausalDWConv(RMSNorm(x))     # depthwise causal convolution
 x = x + SwiGLU(RMSNorm(x))
 ```
 
@@ -83,11 +83,11 @@ Nedensel konvolüsyon yalnızca sola dolgu yapar; her pozisyon kendisini ve önc
 ### 1. Encoder (iki aşama)
 
 ```
-x  = E[bayt]                                  # (B, 16384, 384)
-x  = Encoder1(x)                              # 2 katman, çekirdek 7
-u  = RMSNorm(W1 @ x.reshape(B, 4096, 4*384))  # 4× → (B, 4096, 640)   "birimler"
-u  = Encoder2(u)                              # 2 katman, çekirdek 5
-b  = RMSNorm(W2 @ u.reshape(B, 1024, 4*640))  # 4× → (B, 1024, 1024)  "bloklar"
+x = E[byte_ids]                               # (B, 16384, 384)
+x = encoder1(x)                               # 2 layers, kernel 7
+u = rms_norm(W1 @ x.reshape(B, 4096, 4*384))  # 4x -> (B, 4096, 640)   "units"
+u = encoder2(u)                               # 2 layers, kernel 5
+b = rms_norm(W2 @ u.reshape(B, 1024, 4*640))  # 4x -> (B, 1024, 1024)  "blocks"
 ```
 
 Küçültme, 4 komşu vektörün uç uca eklenip doğrusal katmandan geçmesidir (çekirdeği ve adımı 4
@@ -106,7 +106,7 @@ Llama tarzı standart decoder (hece tasarımıyla aynı):
   (Turing) otomatik olarak bellek dostu attention çekirdeği
 
 ```
-h = GlobalTransformer(b)                      # (B, 1024, 1024)
+h = global_transformer(b)                     # (B, 1024, 1024)
 ```
 
 ### 3. Bir blok kaydırma
@@ -115,7 +115,7 @@ Global transformer'ın blok `j` çıktısı blok 0..`j`'yi görmüştür; **blok
 için kullanılır. Çıktı bir blok sağa kaydırılır, ilk bloğa öğrenilen bir başlangıç vektörü konur:
 
 ```
-ozet = concat([s_baslangic], h[:, :-1])       # (B, 1024, 1024)
+summary = concat([s_start], h[:, :-1])        # (B, 1024, 1024)
 ```
 
 ### 4. Decoder 2 (birim düzeyi)
@@ -123,10 +123,10 @@ ozet = concat([s_baslangic], h[:, :-1])       # (B, 1024, 1024)
 Blok `j`'nin `k`. biriminin (k ∈ 0..3) girdisi:
 
 ```
-g2[j, k] = u_enc[önceki birim]                # encoder'dan, bir birim kaydırılmış
-         + W_ozet @ ozet[j]                   # blok özeti (4 birime aynı vektör)
-         + P2[k]                              # bloktaki birim konumu
-y2 = Decoder2(g2)                             # 2 katman, çekirdek 5  → (B, 4096, 640)
+g2[j, k] = u_enc[prev_unit]                   # from the encoder, shifted by one unit
+         + W_summary @ summary[j]             # block summary (same vector for all 4 units)
+         + P2[k]                              # unit position within the block
+y2 = decoder2(g2)                             # 2 layers, kernel 5 -> (B, 4096, 640)
 ```
 
 "Önceki birim", encoder'ın gerçek baytlardan ürettiği bir önceki birim vektörüdür (Encoder 2
@@ -137,11 +137,11 @@ y2 = Decoder2(g2)                             # 2 katman, çekirdek 5  → (B, 4
 Birim `m`'nin `i`. baytının (i ∈ 0..3) girdisi:
 
 ```
-g1[m, i] = E[önceki bayt]                     # bir bayt kaydırılmış gerçek bayt
-         + W_birim @ y2[m]                    # birim bağlamı (4 bayta aynı vektör)
-         + P1[i]                              # birimdeki bayt konumu
-y1 = Decoder1(g1)                             # 3 katman, çekirdek 7
-logit = RMSNorm(y1) @ E.T                     # (B, 16384, 272)
+g1[m, i] = E[prev_byte]                       # true previous byte, shifted by one
+         + W_unit @ y2[m]                     # unit context (same vector for all 4 bytes)
+         + P1[i]                              # byte position within the unit
+y1 = decoder1(g1)                             # 3 layers, kernel 7
+logits = rms_norm(y1) @ E.T                   # (B, 16384, 272)
 ```
 
 Konvolüsyonlar birim ve blok sınırlarında durmaz, tüm dizi üzerinde kayar. Decoder 1'in 3
@@ -172,7 +172,7 @@ pozisyonların logit'lerini **hiç** değiştirmemelidir. Bu test her mimari de�
 ## Kayıp ve başlatma
 
 ```
-kayip = cross_entropy(logit, hedef, ignore_index=PAD)
+loss = cross_entropy(logits, targets, ignore_index=PAD)
 ```
 
 - Kayıp ve RMSNorm fp32'de hesaplanır.
@@ -188,7 +188,7 @@ optimizasyonlar: [cikarim.md](cikarim.md).
 1. İstemi baytlara çevir. Tam blokları encoder → global'den geçir.
 2. Son tam bloğun çıktısı = mevcut bloğun özeti.
 3. Decoder 2 ile mevcut birimin bağlamını hesapla.
-4. Decoder 1 ile birimin baytlarını tek tek üret. <eos> ya da <|son|> gelirse dur.
+4. Decoder 1 ile birimin baytlarını tek tek üret. <eos> ya da <|end|> gelirse dur.
 5. Birim dolunca encoder'dan geçir; 4 birim (bir blok) dolunca global'i 1 adım ilerlet.
 ```
 
@@ -199,7 +199,7 @@ optimizasyonlar: [cikarim.md](cikarim.md).
 | Decoder 1 | Her baytta |
 
 Yarım blok ya da birim için `<pad>` gerekmez; decoder zaten bayt bayt çalışır. Sohbette istem
-`<|son|>` ve blok sınırıyla biter, asistan yanıtı yeni bir blokla başlar.
+`<|end|>` ve blok sınırıyla biter, asistan yanıtı yeni bir blokla başlar.
 
 ## Pilot (Mozaik-20M)
 
@@ -216,19 +216,19 @@ Ana ölçüt **bayt başına bit (BPB)**, dil ve kaynak bazında.
 
 ```
 src/mozaik/model/
-├── yapilandirma.py   # MozaikConfig (dataclass), 300M ve 20M hazır ayarlar
-├── katmanlar.py      # RMSNorm, SwiGLU, DWConvCausal, RoPE, Attention
-├── encoder.py        # BaytEncoder: gömme + iki aşama + küçültmeler
+├── config.py         # MozaikConfig (dataclass), 300M ve 20M hazır ayarlar
+├── layers.py         # RMSNorm, SwiGLU, CausalDWConv, RoPE, Attention
+├── encoder.py        # ByteEncoder: gömme + iki aşama + küçültmeler
 ├── global_model.py   # GlobalTransformer
-├── decoder.py        # YerelDecoder: birim düzeyi + bayt düzeyi
-└── mozaik.py         # MozaikModel: forward, kayıp
+├── decoder.py        # LocalDecoder: birim düzeyi + bayt düzeyi
+└── model.py          # MozaikModel: forward, kayıp
 ```
 
 Önbellekli üretim `src/mozaik/inference/` altındadır (bkz. [cikarim.md](cikarim.md)).
 
 ```
 tests/model/
-├── test_sekiller.py      # her parçanın tensör şekilleri
-├── test_nedensellik.py   # gelecek değişince geçmiş logit'ler aynı kalmalı
-└── test_parametre.py     # parametre sayısı bu belgedeki tabloyla uyumlu
+├── test_shapes.py         # her parçanın tensör şekilleri
+├── test_causality.py      # gelecek değişince geçmiş logit'ler aynı kalmalı
+└── test_params.py         # parametre sayısı bu belgedeki tabloyla uyumlu
 ```
