@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from mozaik.cli import PROFILES, Profile, resolve_config
@@ -126,7 +127,11 @@ def _run(cfg, plot: bool) -> dict:
 
             total = summarize_validation(val, trainer.val_langs)["total"]
             print(f"doğrulama BPB (toplam): {total:.3f}")
-        curves = plot_curves(cfg.out) if plot else None
+        try:
+            curves = plot_curves(cfg.out) if plot else None
+        except Exception as exc:  # a plotting problem must never fail a finished training
+            curves = None
+            print(f"uyarı: grafik çizilemedi ({type(exc).__name__}: {exc})", file=sys.stderr)
         if curves:
             print(f"grafikler: {curves}")
     return result

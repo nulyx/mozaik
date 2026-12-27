@@ -37,18 +37,21 @@ def plot_curves(out_dir: str | Path, path: str | Path | None = None) -> Path | N
     axes[0].plot(steps, [r.get("bpb", r["loss"] / LN2) for r in train_rows], linewidth=0.8)
     axes[0].set_title("Eğitim BPB")
     if val_rows:
-        if all("summary" in r for r in val_rows):
+        # Rows can differ (e.g. a run continued in a folder of an earlier run with other
+        # languages), so every series takes the rows that have it.
+        if any("summary" in r for r in val_rows):
+            rows = [r for r in val_rows if "summary" in r]
+            keys = list(dict.fromkeys(k for r in rows for k in r["summary"]))
             series = {
-                k: [(r["step"], r["summary"][k]) for r in val_rows] for k in val_rows[-1]["summary"]
+                k: [(r["step"], r["summary"][k]) for r in rows if k in r["summary"]] for k in keys
             }
         else:
+            keys = list(dict.fromkeys(k for r in val_rows for k in r["validation"]))
             series = {
-                name: [
-                    (r["step"], r["validation"][name]["bpb"])
-                    for r in val_rows
-                    if name in r["validation"]
+                k: [
+                    (r["step"], r["validation"][k]["bpb"]) for r in val_rows if k in r["validation"]
                 ]
-                for name in val_rows[-1]["validation"]
+                for k in keys
             }
         for name, pts in series.items():
             label = "toplam" if name == "total" else name.upper() if len(name) == 2 else name

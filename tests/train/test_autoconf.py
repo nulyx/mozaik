@@ -32,3 +32,20 @@ def test_log_helpers(tmp_path):
     assert mean_bpb({}) == 0.0
     path = plot_curves(tmp_path)
     assert path is None or path.exists()
+
+
+def test_plot_curves_with_rows_from_two_runs(tmp_path):
+    """A Turkish-only run followed by a TR+EN run in the same folder (first Colab pilot)."""
+    rows = [
+        {"step": 1, "loss": 3.0},
+        {"step": 1000, "validation": {"a": {"bpb": 2.0}}, "summary": {"tr": 2.0, "total": 2.0}},
+        {
+            "step": 3000,
+            "validation": {"a": {"bpb": 2.6}, "b": {"bpb": 2.4}},
+            "summary": {"tr": 2.6, "en": 2.4, "total": 2.5},
+        },
+        {"step": 4000, "validation": {"b": {"bpb": 2.3}}},
+    ]
+    (tmp_path / "log.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    path = plot_curves(tmp_path)
+    assert path is None or path.exists()

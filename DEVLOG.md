@@ -288,5 +288,10 @@
 - Kurulum hücresi artık `src/`'yi `sys.path`'e ekliyor ve oturumda önceden yüklenmiş `mozaik`
   modüllerini atıyor (git pull sonrası eski kod da kullanılmıyor).
 
+### Grafik: karışık log (v0.8.7)
+- Colab'da ikinci pilot bitince `plot_curves` `KeyError: 'en'` verdi: aynı checkpoint klasöründe
+  önceki (yalnızca TR) eğitimin doğrulama satırları da vardı. Grafik artık satırlar arasında farklı
+  dilleri kaldırıyor; çizim hatası eğitimi başarısız saymıyor (uyarı yazılıyor).
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.
