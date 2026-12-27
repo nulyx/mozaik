@@ -11,7 +11,7 @@
 <br>
 
 ![Durum](https://img.shields.io/badge/durum-geliştirme-orange?style=for-the-badge)
-![Sürüm](https://img.shields.io/badge/sürüm-0.7.0-blue?style=for-the-badge)
+![Sürüm](https://img.shields.io/badge/sürüm-0.7.1-blue?style=for-the-badge)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
 ![Lisans](https://img.shields.io/badge/lisans-Apache_2.0-green?style=for-the-badge)
@@ -99,6 +99,12 @@ flowchart LR
 ## ⚡ Kullanım
 
 ```bash
+# Data, training, evaluation
+python scripts/prepare_data.py --target pilot --out data/pilot
+python scripts/train.py --stage base --model mozaik-20m --data data/pilot --out checkpoints/pilot --steps 8000
+python scripts/evaluate.py all --checkpoint checkpoints/pilot/mozaik-20m-base.pt --data data/pilot \
+    --report reports/mozaik-20m.md
+
 # Text completion
 python scripts/generate.py --checkpoint checkpoints/base/mozaik-300m-base.pt --prompt "Bir varmış bir yokmuş,"
 
@@ -108,7 +114,14 @@ python scripts/chat.py --checkpoint checkpoints/sft/mozaik-300m-chat.pt
 
 KV önbelleği yalnızca bloklar için tutulduğundan tam bağlamda bile ~25 MB'tır.
 
-▶️ Tüm betikler: [docs/betikler.md](docs/betikler.md)
+▶️ Tüm betikler: [docs/betikler.md](docs/betikler.md) · 📓 Colab: [docs/notebooklar.md](docs/notebooklar.md)
+
+```python
+from mozaik.inference import Generator
+
+gen = Generator.load("checkpoints/pilot/mozaik-20m-base.pt")
+print(gen.complete("Bir varmış bir yokmuş,", max_bytes=200))
+```
 
 ---
 
@@ -117,8 +130,8 @@ KV önbelleği yalnızca bloklar için tutulduğundan tam bağlamda bile ~25 MB'
 | | Aşama | Durum |
 |:-:|:--|:-:|
 | 0️⃣ | Tasarım: veri, girdi, mimari, eğitim | ✅ |
-| 1️⃣ | Kod: bayt girdisi, veri hattı, model, eğitim | 🔜 |
-| 2️⃣ | [Pilot](docs/pilot.md) (Mozaik-20M, bayt + 16×, ~2 GB, Colab T4 / L4) | ⏳ |
+| 1️⃣ | Kod: bayt girdisi, veri hattı, model, eğitim, çıkarım, değerlendirme, betikler, notebook'lar | ✅ |
+| 2️⃣ | [Pilot](docs/pilot.md) (Mozaik-20M, bayt + 16×, ~2 GB, Colab T4 / L4) | 🔜 |
 | 3️⃣ | Ön eğitim: Mozaik-300M | ⏳ |
 | 4️⃣ | Sohbet eğitimi (SFT) | ⏳ |
 | 5️⃣ | Karşılaştırma ve rapor | ⏳ |

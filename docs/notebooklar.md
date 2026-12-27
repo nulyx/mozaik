@@ -60,15 +60,23 @@ precision = "bf16" if major >= 8 else "fp16"  # L4 (sm_89) -> bf16, T4 (sm_75) -
 
 `02_pilot_train.ipynb`:
 
-1. **Kurulum:** GPU kontrolü, Drive bağlama, paketi kurma.
+1. **Kurulum:** Drive bağlama, repoyu klonlama ve paketi kurma, GPU kontrolü.
    ```python
-   from google.colab import drive
+   from google.colab import drive, userdata
 
    drive.mount("/content/drive")
-   !pip install -q "mozaik[train] @ git+https://github.com/nulyx/mozaik"
+   try:
+       url = f"https://{userdata.get('GITHUB_TOKEN')}@github.com/nulyx/mozaik"
+   except Exception:  # no secret: the repository is public
+       url = "https://github.com/nulyx/mozaik"
+   !test -d /content/mozaik || git clone -q {url} /content/mozaik
+   !pip install -q -e "/content/mozaik[train]"
    ```
-2. **Ayarlar:** Tek bir hücrede (Colab form alanları): model `mozaik-20m`, öğrenme oranı, adım sayısı,
-   örnek aralığı (varsayılan 250 adım), checkpoint klasörü (Drive).
+   Repo özel olduğu sürece Colab'ın **🔑 Secrets** bölümüne `GITHUB_TOKEN` adıyla, yalnızca bu repoyu
+   okuyabilen bir token eklenir. Repo klonlandığı için testler de Colab'da çalıştırılabilir.
+2. **Ayarlar:** Tek bir hücrede (Colab form alanları): veri ve checkpoint klasörü (Drive), öğrenme
+   oranı, örnek aralığı (varsayılan 250 adım), doğrulama aralığı. Mikro batch GPU'ya göre seçilir
+   (T4: 4 × 4, L4: 8 × 2; ikisi de adım başına ~256 KB). Adım sayısı veri raporundan hesaplanır.
 3. **Veri:** `01_pilot_data.ipynb`'nin Drive'a yazdığı ~2 GB pilot verisi okunur. Hızlı okuma için
    önce Colab'ın yerel diskine kopyalanır.
 4. **Eğitim:** `mozaik.train` çağrılır. Hücre çıktısında:
@@ -76,7 +84,8 @@ precision = "bf16" if major >= 8 else "fp16"  # L4 (sm_89) -> bf16, T4 (sm_75) -
    - **her 250 adımda** sabit Türkçe ve İngilizce istemlerle örnek çıktılar,
    - her 1.000 adımda doğrulama BPB'si.
 5. **Kaydetme:** Checkpoint'ler 15 dakikada bir ve her 1.000 adımda Drive'a yazılır.
-6. **Devam:** Oturum koparsa notebook yeniden çalıştırılır; son checkpoint otomatik bulunur.
+6. **Devam:** Oturum koparsa notebook yeniden çalıştırılır; son checkpoint otomatik bulunur
+   (`resume="auto"`).
 7. **Grafikler:** Eğitim sonunda kayıp ve BPB eğrileri çizilir, örnek çıktılar tablo olarak gösterilir.
 
 ## Colab'a özel notlar
@@ -87,6 +96,12 @@ precision = "bf16" if major >= 8 else "fp16"  # L4 (sm_89) -> bf16, T4 (sm_75) -
   ücretsiz 15 GB'a sığar.
 - **Birim tüketimi:** T4 ve L4, Colab'ın en ucuz GPU'ları arasındadır; pilot birkaç birim tutar.
 - **Sabit tohum:** Aynı ayarlarla tekrar çalıştırıldığında aynı sonuçlar alınır.
+
+## Test
+
+`tests/test_notebooks.py` her notebook'un geçerli olduğunu, çıktılarının temizlendiğini ve kod
+hücrelerinin derlendiğini denetler. Notebook'lardaki çağrılar `tests/test_scripts.py`'deki uçtan uca
+testle aynı paket fonksiyonlarını kullanır.
 
 ## Klasör yapısı
 

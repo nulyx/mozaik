@@ -171,5 +171,14 @@
 - Uçtan uca test: tüm betikler küçük modelle CPU'da sırayla çalışıyor.
 - `docs/betikler.md` gerçek seçeneklere göre düzeltildi (uygulanmayan `--workers`, `--log`, üretimde `--compile` kaldırıldı).
 
-**Sonraki adım**
-- Betikler ve Colab notebook'ları; ardından pilot.
+### Notebook'lar (v0.7.1)
+- 7 Colab notebook'u: `01_pilot_data`, `02_pilot_train`, `03_pilot_lr_sweep`, `04_pilot_eval`,
+  `inference_generate`, `inference_chat`, `inference_benchmark`. Açıklamalar Türkçe, kod İngilizce.
+- Kurulum hücresi repoyu klonlar (özel repo için Colab Secrets'taki `GITHUB_TOKEN`) ve paketi kurar;
+  GPU'ya göre hassasiyet (T4: fp16, L4: bf16) ve mikro batch seçilir; checkpoint'ler Drive'a yazılır.
+- Kod hücreleri `mozaik-tiny` ile yerelde çalıştırılarak paket API'siyle uyumu denetlendi;
+  `tests/test_notebooks.py` biçimi, temiz çıktıları ve derlenebilirliği denetler.
+- Bütün kod aşamaları (1–6) ve pilot araçları tamam: 132 test.
+
+**Sonraki adım**: Colab'da `01_pilot_data` → `03_pilot_lr_sweep` → `02_pilot_train` → `04_pilot_eval`;
+sonuçlar `docs/pilot.md` kontrol listesine işlenecek.
