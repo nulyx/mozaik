@@ -93,5 +93,8 @@
 - Hece tasarımı `docs/hece-tokenizer.md`'de pilot karşılaştırma modeli olarak korundu.
 - Kod aşamaları bayt planına göre yeniden düzenlendi (sözlük aşaması kalktı, karşılaştırma modelleri eklendi).
 
+### Logo
+- `docs/assets/logo.svg` (karo ızgarasında "M" + yazı) ve `docs/assets/ikon.svg` (yalnızca karolar). README başlığına eklendi; açık ve koyu temada denendi.
+
 **Sonraki adım**
 - 1. kod aşaması: bayt girdisi (`encode`/`decode`, özel tokenler, sohbet şablonu, blok hizalaması).

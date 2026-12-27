@@ -89,6 +89,7 @@ mozaik/
 ├── scripts/         # komut satırı betikleri (çalıştırma noktası)
 ├── notebooks/       # Colab notebook'ları
 ├── docs/            # mimari ve tasarım belgeleri
+│   └── assets/      # logo ve görseller
 ├── PLAN.md          # plan ve aşamalar
 └── DEVLOG.md        # geliştirme günlüğü
 ```

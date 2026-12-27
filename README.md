@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🧩 Mozaik
+<img src="docs/assets/logo.svg" alt="Mozaik" width="460">
+
+<br>
 
 ### Baytları parça parça birleştiren iki dilli dil modeli
 
