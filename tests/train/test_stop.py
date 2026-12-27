@@ -146,3 +146,88 @@ def test_keystop_listens_to_a_piped_stdin(tmp_path):
     assert proc.stdout.readline().strip() == "stopped"
     proc.stdin.close()
     proc.wait(timeout=10)
+
+
+def _report(data, extra_bytes=0):
+    import json as _json
+
+    report = {
+        "sources": {
+            "tr_kaynak": {"lang": "tr", "bytes": 1000 + extra_bytes, "seen_bytes": 8192},
+            "en_kaynak": {"lang": "en", "bytes": 1000, "seen_bytes": 8192},
+        }
+    }
+    (data / "report.json").write_text(_json.dumps(report))
+
+
+def test_resume_refuses_a_checkpoint_trained_on_other_data(tmp_path, data, monkeypatch):
+    """The second Colab pilot silently continued the Turkish-only model on the new mixture."""
+    monkeypatch.setattr(
+        trainer_mod, "KeyStop", lambda enabled=True, fd=None: KeyStop(enabled=False)
+    )
+    _report(data)
+    trainer_mod.Trainer(_cfg(tmp_path, data, steps=6)).train()
+
+    _report(data, extra_bytes=500)  # the data changed
+    with pytest.raises(trainer_mod.ResumeError, match="başka bir veriyle"):
+        trainer_mod.Trainer(_cfg(tmp_path, data, steps=12))
+
+    # Same data: resuming is fine.
+    _report(data)
+    result = trainer_mod.Trainer(_cfg(tmp_path, data, steps=12)).train()
+    assert result["step"] == 12
+
+
+def test_fresh_start_archives_the_previous_run(tmp_path, data, monkeypatch):
+    monkeypatch.setattr(
+        trainer_mod, "KeyStop", lambda enabled=True, fd=None: KeyStop(enabled=False)
+    )
+    out = tmp_path / "ckpt"
+    trainer_mod.Trainer(_cfg(tmp_path, data, steps=6)).train()
+    assert (out / "mozaik-tiny-base.pt").exists() and (out / "log.jsonl").exists()
+
+    cfg = _cfg(tmp_path, data, steps=4)
+    cfg.resume = None  # --no-resume
+    t = trainer_mod.Trainer(cfg)
+    assert t.step == 0
+    previous = list(out.glob("previous-*"))
+    assert len(previous) == 1
+    assert (previous[0] / "last.pt").exists() and (previous[0] / "mozaik-tiny-base.pt").exists()
+    assert not (out / "log.jsonl").exists() and not (out / "last.pt").exists()
+    t.train()
+    import json as _json
+
+    steps = [_json.loads(line)["step"] for line in (out / "log.jsonl").read_text().splitlines()]
+    assert max(steps) == 4  # only the new run
+
+
+def test_resume_trims_log_rows_after_the_checkpoint(tmp_path, data, monkeypatch):
+    import json as _json
+
+    monkeypatch.setattr(
+        trainer_mod, "KeyStop", lambda enabled=True, fd=None: KeyStop(enabled=False)
+    )
+    out = tmp_path / "ckpt"
+    cfg = _cfg(tmp_path, data, steps=10)
+    cfg.ckpt_every_steps = 5
+    cfg.log_every = 1
+    t = trainer_mod.Trainer(cfg)
+    real = t.lr_at
+
+    def lr_at(step):  # crash in step 8 (no checkpoint after step 5)
+        if step == 7:
+            raise RuntimeError("runtime died")
+        return real(step)
+
+    monkeypatch.setattr(t, "lr_at", lr_at)
+    with pytest.raises(RuntimeError):
+        t.train()
+    (out / "last.pt").unlink()
+    (out / "step_000007.pt").unlink(missing_ok=True)
+    rows = [_json.loads(line)["step"] for line in (out / "log.jsonl").read_text().splitlines()]
+    assert max(rows) == 7
+
+    t2 = trainer_mod.Trainer(_cfg(tmp_path, data, steps=10))  # resumes from step_000005.pt
+    assert t2.step == 5
+    rows = [_json.loads(line)["step"] for line in (out / "log.jsonl").read_text().splitlines()]
+    assert max(rows) == 5

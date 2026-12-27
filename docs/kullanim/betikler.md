@@ -173,6 +173,16 @@ yazılmaz; `evaluate.py` ve `generate.py` `--checkpoint-dir` ile çağrılırsa 
 Çok GPU'lu eğitimde `q` isteği bütün süreçlere iletilir. Notebook çekirdeğinde (`%run`) klavye
 betiğe ulaşmadığı için orada `q` yerine ■ kullanılır.
 
+**Yanlış checkpoint'ten devam etmeye karşı:**
+
+- Her checkpoint, eğitildiği verinin özetini (`report.json`'dan) taşır. Klasördeki checkpoint başka
+  bir veriyle eğitildiyse eğitim devam etmez, açık bir hata verir. Yeni bir `--checkpoint-dir`
+  ya da `--no-resume` gerekir.
+- `--no-resume` ile sıfırdan başlarken klasördeki eski eğitimin dosyaları silinmez,
+  `previous-<tarih>/` alt klasörüne taşınır. Böylece kayıtlar karışmaz.
+- Devam ederken `log.jsonl` ve `samples.jsonl`'daki, checkpoint adımından sonraki satırlar silinir;
+  o adımlar yeniden eğitildiği için iki kez yazılmazlar.
+
 **Çıktı** (`--checkpoint-dir` altında):
 
 ```

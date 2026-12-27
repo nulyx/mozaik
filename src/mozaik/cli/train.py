@@ -106,7 +106,12 @@ def _run(cfg, plot: bool) -> dict:
 
     if cfg.stage == "sft" and cfg.init and not Path(cfg.init).exists() and cfg.resume is None:
         raise SystemExit(f"base model bulunamadı: {cfg.init} (--base ile verin)")
-    trainer = Trainer(cfg)
+    from mozaik.train.trainer import ResumeError
+
+    try:
+        trainer = Trainer(cfg)
+    except ResumeError as exc:
+        raise SystemExit(f"HATA: {exc}") from None
     if trainer.d.main:
         print(
             f"{cfg.model} · {cfg.stage} · {trainer.total_steps} adım · mikro batch {cfg.micro_batch} × "

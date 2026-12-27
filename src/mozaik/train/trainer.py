@@ -199,6 +199,61 @@ def summarize_validation(results: dict, langs: dict[str, str]) -> dict[str, floa
     return out
 
 
+class ResumeError(RuntimeError):
+    """The checkpoint to resume from does not belong to this run."""
+
+
+def data_fingerprint(cfg: TrainConfig) -> str | None:
+    """A short hash of ``<data>/report.json`` (sources and sizes), or None without a report."""
+    import hashlib
+
+    report = Path(cfg.data) / "report.json"
+    if not report.exists():
+        return None
+    data = json.loads(report.read_text(encoding="utf-8"))
+    sources = {
+        name: {k: v.get(k) for k in ("bytes", "conversations", "lang") if k in v}
+        for name, v in sorted(data.get("sources", {}).items())
+        if isinstance(v, dict)
+    }
+    key = {"sources": sources, "train": data.get("train"), "target": data.get("target")}
+    return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def trim_log(path: Path, step: int) -> None:
+    """Drop rows written after ``step`` (they are trained again after resuming)."""
+    if not path.exists():
+        return
+    keep = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            if json.loads(line).get("step", 0) <= step:
+                keep.append(line)
+        except json.JSONDecodeError:
+            continue
+    path.write_text("".join(f"{line}\n" for line in keep), encoding="utf-8")
+
+
+RUN_FILES = ("last.pt", "log.jsonl", "samples.jsonl", "curves.png")
+
+
+def archive_previous_run(out: Path) -> Path | None:
+    """Move the files of an earlier run in ``out`` to ``out/previous-<time>/`` (nothing is deleted)."""
+    files = [out / n for n in RUN_FILES if (out / n).exists()]
+    files += (
+        sorted(out.glob("step_*.pt"))
+        + sorted(out.glob("*-base.pt"))
+        + sorted(out.glob("*-chat.pt"))
+    )
+    if not files:
+        return None
+    target = out / time.strftime("previous-%Y%m%d-%H%M%S")
+    target.mkdir(parents=True, exist_ok=True)
+    for f in files:
+        f.rename(target / f.name)
+    return target
+
+
 def validation_languages(cfg: TrainConfig) -> dict[str, str]:
     """Source -> language from ``<data>/report.json`` (empty for SFT or without a report)."""
     report = Path(cfg.data) / "report.json"
@@ -254,13 +309,27 @@ class Trainer:
         self.scaler = torch.amp.GradScaler(self.device.type, enabled=self.dtype == torch.float16)
         self.step = 0
 
+        self.data_fingerprint = data_fingerprint(cfg)
         resume = latest_checkpoint(self.out) if cfg.resume == "auto" else cfg.resume
+        self._resumed = bool(resume)
         if resume:
             state = load_checkpoint(
                 resume, self.model, self.optimizer, self.scaler, map_location=self.device
             )
+            previous = (state.get("extra") or {}).get("data_fingerprint")
+            if previous and self.data_fingerprint and previous != self.data_fingerprint:
+                raise ResumeError(
+                    f"{resume} başka bir veriyle eğitilmiş bir modele ait; bu veriyle devam "
+                    "edilemez. Sıfırdan başlamak için yeni bir checkpoint klasörü verin "
+                    "(--checkpoint-dir) ya da --no-resume kullanın (eski eğitim previous-… "
+                    "klasörüne taşınır)."
+                )
             self.step = int(state["step"])
             self._log(f"devam: {resume} (adım {self.step})")
+            if previous is None:
+                self._log(
+                    "uyarı: bu checkpoint veri bilgisi taşımıyor (eski sürüm); aynı veriyle devam ettiğinizden emin olun"
+                )
 
         self.train_model = self.model
         if cfg.compile:
@@ -287,6 +356,14 @@ class Trainer:
         self.val_langs = validation_languages(cfg)
         self._log_file = self.out / "log.jsonl"
         self._samples_file = self.out / "samples.jsonl"
+        if self.d.main:
+            if self._resumed:
+                for path in (self._log_file, self._samples_file):
+                    trim_log(path, self.step)
+            else:
+                archived = archive_previous_run(self.out)
+                if archived:
+                    self._log(f"önceki eğitim taşındı: {archived}")
 
     # ---- utilities ----
 
@@ -364,6 +441,7 @@ class Trainer:
         if not self.d.main:
             return
         cfg_dict = asdict(self.cfg)
+        extra = {"data_fingerprint": self.data_fingerprint, "total_steps": self.total_steps}
         path = save_checkpoint(
             self.out / f"step_{self.step:06d}.pt",
             self.model,
@@ -371,9 +449,16 @@ class Trainer:
             self.scaler,
             self.step,
             cfg_dict,
+            extra,
         )
         save_checkpoint(
-            self.out / "last.pt", self.model, self.optimizer, self.scaler, self.step, cfg_dict
+            self.out / "last.pt",
+            self.model,
+            self.optimizer,
+            self.scaler,
+            self.step,
+            cfg_dict,
+            extra,
         )
         prune_checkpoints(self.out, self.cfg.keep_checkpoints)
         if final:

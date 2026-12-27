@@ -293,5 +293,14 @@
   önceki (yalnızca TR) eğitimin doğrulama satırları da vardı. Grafik artık satırlar arasında farklı
   dilleri kaldırıyor; çizim hatası eğitimi başarısız saymıyor (uyarı yazılıyor).
 
+### Yanlış checkpoint'ten devam koruması (v0.8.8)
+- İkinci Colab pilotu, checkpoint klasörü temizlenmediği için ilk (yalnızca TR, 4 kaynak) modelden
+  devam etmişti; sonuçları temiz değil, pilot yeni klasörle tekrarlanacak.
+- Checkpoint'ler verinin özetini (`report.json`) taşıyor; farklı veriyle devam reddediliyor
+  (`ResumeError`, betikte açık mesaj). `--no-resume` eski eğitimi `previous-<tarih>/`'e taşıyor.
+  Devamda `log.jsonl`/`samples.jsonl` checkpoint adımına kesiliyor (tekrar eden satırlar yok).
+- Colab'da hata satırında yeni kod görünüp eski kod çalışıyorsa çekirdek eski modülü tutuyordur:
+  kurulum hücresi (v0.8.6+) ya da oturumu yeniden başlatmak çözer.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

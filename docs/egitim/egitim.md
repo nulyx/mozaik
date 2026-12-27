@@ -131,7 +131,8 @@ sft:   "Fotosentez nedir? Kısaca anlat."  "What is the capital of France?"
 
 Üç eğitimde de terminalde **`q`** (Colab'da ■, terminalde Ctrl+C) o ana kadarki son tamamlanan adımın
 checkpoint'ini (`last.pt`, `step_XXXXXX.pt`) kaydedip eğitimi kapatır. Aynı komut yeniden
-çalıştırılınca kaldığı yerden devam eder (`resume = "auto"`). Çok GPU'da `q` isteği her adımda bütün
+çalıştırılınca kaldığı yerden devam eder (`resume = "auto"`). Checkpoint başka bir veriyle eğitildiyse
+devam edilmez; `--no-resume` ile sıfırdan başlanınca eski eğitim `previous-<tarih>/` klasörüne taşınır. Çok GPU'da `q` isteği her adımda bütün
 süreçlerle paylaşılır, böylece hepsi aynı adımda durur. Kod: `src/mozaik/train/stop.py`.
 
 ## 5. Canlı BPB
