@@ -3,8 +3,8 @@
 ## Kurulum
 
 ```bash
-git clone https://github.com/nulyx/seslem
-cd seslem
+git clone https://github.com/nulyx/mozaik
+cd mozaik
 pip install -e ".[dev]"          # geliştirme araçları
 pip install -e ".[dev,train]"    # eğitim için PyTorch ve datasets ile
 ```
@@ -27,7 +27,7 @@ Proje `scripts/` klasöründeki betiklerle çalıştırılır:
 python scripts/veri_hazirla.py --help
 ```
 
-Betikler yalnızca `seslem` paketini çağıran ince sarmalayıcılardır; mantık `src/seslem/` altında
+Betikler yalnızca `mozaik` paketini çağıran ince sarmalayıcılardır; mantık `src/mozaik/` altında
 kalır, böylece test edilebilir.
 
 **Uzun süren her işlem tqdm ile ilerleme gösterir.** Çubuk şunları göstermelidir:
@@ -35,15 +35,15 @@ kalır, böylece test edilebilir.
 | Bilgi | Örnek |
 |---|---|
 | Yüzde ve çubuk | `62%|██████▏   |` |
-| İşlenen / toplam | `3,1B/5,0B hece` |
+| İşlenen / toplam | `3,1G/5,0G bayt` |
 | Geçen ve kalan süre | `[12:04<07:23]` |
-| Hız | `4,3M hece/s` |
+| Hız | `9,1M bayt/s` |
 
 Kurallar:
 
 - Toplam biliniyorsa `total=` verilir, böylece kalan süre hesaplanır. Akışla okunan veride
-  toplam, hedef boyut (ör. hedef hece sayısı) olarak verilir.
-- Birim anlamlı seçilir: `unit="hece"`, `unit="belge"`, `unit="adım"`; büyük sayılar için
+  toplam, hedef boyut (ör. hedef bayt sayısı) olarak verilir.
+- Birim anlamlı seçilir: `unit="bayt"`, `unit="belge"`, `unit="adım"`; büyük sayılar için
   `unit_scale=True`.
 - İç içe işlemlerde (ör. kaynak → belge) dış çubuk kaynakları, iç çubuk belgeleri sayar
   (`position=`, `leave=False`).
@@ -63,7 +63,7 @@ Anlamsal sürümleme kullanılır:
 Sürüm iki yerde tutulur ve aynı olmalıdır (bir test bunu kontrol eder):
 
 - `pyproject.toml` → `[project] version`
-- `src/seslem/__init__.py` → `__version__`
+- `src/mozaik/__init__.py` → `__version__`
 
 ## Bağımlılıklar
 
@@ -78,11 +78,11 @@ Sürüm iki yerde tutulur ve aynı olmalıdır (bir test bunu kontrol eder):
 ## Proje yapısı
 
 ```
-seslem/
-├── src/seslem/
-│   ├── tokenizer/   # heceleme, sözlük, harf ve bayt yedeği
-│   ├── data/        # indirme, temizleme, tokenize etme, blok hizalaması
-│   ├── model/       # CNN encoder, global transformer, yerel decoder
+mozaik/
+├── src/mozaik/
+│   ├── tokenizer/   # bayt girdisi, özel tokenler, sohbet şablonu
+│   ├── data/        # indirme, temizleme, bayt dosyaları, blok hizalaması
+│   ├── model/       # iki aşamalı encoder, global transformer, iki aşamalı decoder
 │   ├── train/       # eğitim döngüsü, checkpoint'ler
 │   └── eval/        # BPB ve Türkçe testler
 ├── tests/           # pytest testleri (paket yapısını izler)
@@ -97,7 +97,7 @@ seslem/
 
 1. Doğrudan `main`'de çalışın. Riskli deneyler için ayrı bir branch açıp iş bitince `main`'e
    merge edin ve branch'i silin.
-2. Kodu ilgili alt pakete (`src/seslem/<alan>/`) ekleyin; testini `tests/` altına yazın.
+2. Kodu ilgili alt pakete (`src/mozaik/<alan>/`) ekleyin; testini `tests/` altına yazın.
 3. Davranış değiştiyse `docs/` ve gerekirse `README.md`'yi güncelleyin.
 4. Önemli kararları `DEVLOG.md`'ye yazın, `PLAN.md`'deki aşamayı işaretleyin.
 5. Test ve lint geçince commit atıp pushlayın.

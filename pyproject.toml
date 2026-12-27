@@ -3,14 +3,14 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "seslem"
+name = "mozaik"
 version = "0.1.0"
-description = "Sıfırdan eğitilen, hece tabanlı, hiyerarşik bir Türkçe dil modeli"
+description = "Sıfırdan eğitilen, bayt tabanlı, hiyerarşik, iki dilli (Türkçe-İngilizce) bir dil modeli"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
 authors = [{ name = "nulyx" }]
-keywords = ["türkçe", "dil modeli", "llm", "hece", "tokenizer", "transformer"]
+keywords = ["türkçe", "english", "dil modeli", "llm", "bayt", "hiyerarşik", "transformer"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Natural Language :: Turkish",
@@ -31,10 +31,10 @@ dev = [
 ]
 
 [project.urls]
-Repository = "https://github.com/nulyx/seslem"
+Repository = "https://github.com/nulyx/mozaik"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/seslem"]
+packages = ["src/mozaik"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

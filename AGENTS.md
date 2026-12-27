@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Seslem üzerinde çalışan ajanlar için kurallar.
+Mozaik üzerinde çalışan ajanlar için kurallar.
 
 ## Kurallar
 
@@ -10,11 +10,11 @@ Seslem üzerinde çalışan ajanlar için kurallar.
 3. **Test ve lint:** Kod değişince `ruff check .`, `ruff format --check .` ve `pytest` çalıştır;
    commit'ten önce hepsi geçmeli. Yeni koda test yaz.
 4. **Sürüm:** `pyproject.toml` sürümünü anlamsal sürümlemeyle güncelle (özellik → minor,
-   düzeltme → patch); `src/seslem/__init__.py` içindeki `__version__` ile aynı tut.
+   düzeltme → patch); `src/mozaik/__init__.py` içindeki `__version__` ile aynı tut.
    Yeni bağımlılığı `pyproject.toml`'a ekle.
 5. **Belgeler:** Davranış, mimari ya da kullanım değişince `docs/` ve gerekirse `README.md`'yi
    güncelle. Kararları `DEVLOG.md`'ye tarihiyle yaz, aşamaları `PLAN.md`'de işaretle.
-6. **Modüler yapı:** Her sorumluluk kendi alt paketinde (`src/seslem/<alan>/`) ve kendi
+6. **Modüler yapı:** Her sorumluluk kendi alt paketinde (`src/mozaik/<alan>/`) ve kendi
    belgesinde olsun.
 7. **Bu dosya:** AGENTS.md'yi kısa ve net tut. Ayrıntılar `docs/`'a gider.
 
@@ -27,8 +27,9 @@ ruff check . && ruff format --check . && pytest
 
 ## Tasarım ilkeleri
 
-- Tokenizer kayıpsız: `decode(encode(metin)) == metin`.
-- Nedensellik: hiçbir bileşen tahmin edeceği heceleri görmez.
-- Bloklar 8 hece; belgeler ve sohbet mesajları blok sınırında başlar.
+- Girdi UTF-8 baytları, kayıpsız: `decode(encode(metin)) == metin`.
+- Nedensellik: hiçbir bileşen tahmin edeceği baytları görmez.
+- Bloklar 16 bayt (4 × 4); belgeler ve sohbet mesajları blok sınırında başlar.
+- Uzun süren işlemler tqdm ile ilerleme ve kalan süre gösterir.
 
 Proje yapısı ve geliştirme akışı: [docs/gelistirme.md](docs/gelistirme.md)

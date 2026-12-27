@@ -1,7 +1,7 @@
 # scripts
 
-Projeyi çalıştırmak için komut satırı betikleri. Betikler yalnızca `seslem` paketini çağıran
-ince sarmalayıcılardır; asıl mantık `src/seslem/` altındadır.
+Projeyi çalıştırmak için komut satırı betikleri. Betikler yalnızca `mozaik` paketini çağıran
+ince sarmalayıcılardır; asıl mantık `src/mozaik/` altındadır.
 
 ```bash
 python scripts/<betik>.py --help
@@ -11,10 +11,10 @@ python scripts/<betik>.py --help
 
 | Betik | Aşama | Görev |
 |---|---:|---|
-| `sozluk_olustur.py` | 2 | Örnek veriden dil tablolarını ve hece sözlüğünü çıkarır, kapsama raporu yazar |
-| `veri_hazirla.py` | 3 | Kaynakları akışla okur, temizler, tokenize eder, `uint16` parçalara yazar |
-| `egit.py` | 5 | Ön eğitim ve SFT (`torchrun` ile çok GPU) |
-| `degerlendir.py` | 6 | BPB, Türkçe ve İngilizce testler, örnek üretim |
+| `veri_hazirla.py` | 2 | Kaynakları akışla okur, temizler, `uint8` bayt dosyalarına ve dizine yazar |
+| `egit.py` | 4 | Ön eğitim ve SFT (`torchrun` ile çok GPU) |
+| `degerlendir.py` | 5 | BPB, Türkçe ve İngilizce testler, örnek üretim |
+| `hece_sozluk.py` | 6 | Karşılaştırma modeli için hece sözlüğü (isteğe bağlı) |
 
 ## Kurallar
 

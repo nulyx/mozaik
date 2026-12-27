@@ -80,5 +80,18 @@
 - Proje `scripts/` klasöründeki betiklerle çalıştırılacak; betikler paketi çağıran ince sarmalayıcılar.
 - Kural: uzun süren her işlem tqdm ile yüzde, miktar, hız ve kalan süre gösterecek (`docs/gelistirme.md`).
 
+### Karar: proje adı Mozaik, girdi UTF-8 baytları
+- Ad Seslem → **Mozaik** (repo `nulyx/mozaik`, paket `mozaik`). Yukarıdaki kayıtlar önceki adı kullanır.
+- Hece tokenizer yerine **bayt girdisi**: sözlük 272 (256 bayt + özel tokenler). Gerekçe: iki dilli modelde
+  İngilizce heceleme zayıf ve karmaşıktı; bayt iki dile eşit davranıyor, tokenizer tamamen ortadan kalkıyor,
+  bayt + hiyerarşik sıkıştırma MegaByte ve BLT ile gösterildi.
+- Sıkıştırma **16× (4 × 4, iki aşamalı)**: bayt → birim (~hece) → blok (~2,3 kelime). Global transformer aynı kaldı.
+- Mozaik-300M = 294,90M, bayt başına ~27M işlem; Mozaik-20M = 22,73M.
+- Bütçe ~13,5 milyar bayt (parametre başına ~46 bayt ≈ 20 hece ≈ 11 BPE). %70 TR / %30 EN, artık bayt olarak.
+  TR ~7,85 GB benzersiz (+tekrarlar), EN ~4 GB. Diskte `uint8` + dizin, ~11,9 GB.
+- Ön eğitim 15 T4'te ~3–4 saat, ~13,7 bin adım, global batch ~1M bayt.
+- Hece tasarımı `docs/hece-tokenizer.md`'de pilot karşılaştırma modeli olarak korundu.
+- Kod aşamaları bayt planına göre yeniden düzenlendi (sözlük aşaması kalktı, karşılaştırma modelleri eklendi).
+
 **Sonraki adım**
-- 1. kod aşaması, tokenizer: heceleme kuralları, sözlük, harf ve bayt yedeği, kayıpsız geri kurma testleri.
+- 1. kod aşaması: bayt girdisi (`encode`/`decode`, özel tokenler, sohbet şablonu, blok hizalaması).

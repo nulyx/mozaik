@@ -1,10 +1,10 @@
 <div align="center">
 
-# 🔤 Seslem
+# 🧩 Mozaik
 
-### Hece hece düşünen iki dilli dil modeli
+### Baytları parça parça birleştiren iki dilli dil modeli
 
-*Sıfırdan eğitilen, hece tabanlı, hiyerarşik bir Türkçe–İngilizce LLM*
+*Sıfırdan eğitilen, bayt tabanlı, hiyerarşik bir Türkçe–İngilizce LLM*
 
 <br>
 
@@ -14,27 +14,28 @@
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
 ![Lisans](https://img.shields.io/badge/lisans-Apache_2.0-green?style=for-the-badge)
 
-![Parametre](https://img.shields.io/badge/parametre-~300M-8A2BE2?style=flat-square)
-![Bağlam](https://img.shields.io/badge/bağlam-8.192_hece-ff69b4?style=flat-square)
-![Sıkıştırma](https://img.shields.io/badge/sıkıştırma-8×-00bcd4?style=flat-square)
+![Parametre](https://img.shields.io/badge/parametre-~295M-8A2BE2?style=flat-square)
+![Girdi](https://img.shields.io/badge/girdi-UTF--8_bayt-455a64?style=flat-square)
+![Bağlam](https://img.shields.io/badge/bağlam-16K_bayt-ff69b4?style=flat-square)
+![Sıkıştırma](https://img.shields.io/badge/sıkıştırma-4×4%3D16×-00bcd4?style=flat-square)
 ![Dil](https://img.shields.io/badge/dil-🇹🇷_Türkçe_%2B_🇬🇧_English-e30a17?style=flat-square)
-![Veri](https://img.shields.io/badge/veri-~6B_hece-ffa000?style=flat-square)
+![Veri](https://img.shields.io/badge/veri-~13,5B_bayt-ffa000?style=flat-square)
 ![Donanım](https://img.shields.io/badge/donanım-15×T4-76B900?style=flat-square&logo=nvidia&logoColor=white)
 
 </div>
 
 ---
 
-## ✨ Seslem nedir?
+## ✨ Mozaik nedir?
 
-**Seslem**, TDK sözlüğünde *hece* anlamına gelir. Bu proje, metni hecelere ayırarak çalışan,
-**sıfırdan eğitilen** ve **Türkçe (%70) ile İngilizce (%30)** konuşan bir dil modelidir.
+**Mozaik**, küçük parçalardan büyük bir resim oluşturur. Bu model de metni en küçük
+parçalarından, **UTF-8 baytlarından** okur ve onları adım adım birleştirerek anlam kurar.
+**Sıfırdan eğitilir** ve **Türkçe (%70) ile İngilizce (%30)** konuşur.
 
-Çoğu dil modeli metni istatistiksel parçalara (BPE) böler. Seslem ise metni **hecelere** ayırır,
-ardından her 8 heceyi tek bir bloğa sıkıştırarak büyük modelin **8 kat daha kısa** bir dizi
-üzerinde çalışmasını sağlar.
+Çoğu dil modeli metni bir tokenizer'la parçalara böler. Mozaik'in tokenizer'ı yoktur: baytlar
+iki aşamada **16 kat** sıkıştırılır, böylece büyük model kısa bir blok dizisi üzerinde çalışır.
 
-> 💡 **Sonuç:** ~300M parametrelik kapasite, ~55M'lik bir modelin işlem maliyetiyle eğitilir.
+> 💡 **Sonuç:** ~295M parametrelik kapasite, bayt başına yalnızca ~27M işlemle eğitilir.
 
 ---
 
@@ -42,53 +43,52 @@ ardından her 8 heceyi tek bir bloğa sıkıştırarak büyük modelin **8 kat d
 
 ```mermaid
 flowchart LR
-    A["📝 Metin"] --> B["🔤 Hece<br/>tokenizer"]
-    B --> C["🧩 Hece<br/>gömmesi"]
-    C --> D["🗜️ Nedensel CNN<br/>8 hece → 1 blok"]
-    D --> E["🧠 Global<br/>Transformer<br/>~270M"]
-    E --> F["🔓 Yerel<br/>decoder"]
-    F --> G["✍️ Sonraki<br/>heceler"]
+    A["📝 Metin"] --> B["🔢 UTF-8<br/>baytları"]
+    B --> C["🗜️ Encoder 1<br/>bayt → 4×"]
+    C --> D["🗜️ Encoder 2<br/>birim → 4×"]
+    D --> E["🧠 Global<br/>Transformer<br/>~271M"]
+    E --> F["🔓 Decoder 2<br/>birim"]
+    F --> G["🔓 Decoder 1<br/>bayt"]
+    G --> H["✍️ Sonraki<br/>baytlar"]
 
     classDef girdi fill:#e3f2fd,stroke:#1976d2,color:#0d47a1
     classDef sikistir fill:#fff3e0,stroke:#f57c00,color:#e65100
     classDef cekirdek fill:#f3e5f5,stroke:#7b1fa2,color:#4a148c
     classDef cikti fill:#e8f5e9,stroke:#388e3c,color:#1b5e20
 
-    class A,B,C girdi
-    class D sikistir
+    class A,B girdi
+    class C,D sikistir
     class E cekirdek
-    class F,G cikti
+    class F,G,H cikti
 ```
+
+| Düzey | Birim | Kabaca | Bağlamda |
+|:--|:--|:--|--:|
+| 🔢 **Bayt** | 1 bayt | harf | 16.384 |
+| 🧩 **Birim** | 4 bayt | hece, kelime parçası | 4.096 |
+| 🧱 **Blok** | 16 bayt | ~2,3 kelime | 1.024 |
 
 | Parça | Görev | Parametre |
 |:--|:--|--:|
-| 🔤 **Hece tokenizer** | Metni hecelere böler; bilinmeyeni harf ve bayta düşürür | — |
-| 🗜️ **CNN encoder** | Heceleri gömer, her 8 heceyi tek bir blok vektörüne sıkıştırır | ~13M |
+| 🗜️ **Encoder** | Baytları iki aşamada bloklara sıkıştırır | ~13M |
 | 🧠 **Global transformer** | 1.024 blok üzerinde asıl düşünmeyi yapar | ~271M |
-| 🔓 **Yerel decoder** | Blok özetinden heceleri tek tek üretir | ~10M |
+| 🔓 **Yerel decoder** | Blokları önce birimlere, sonra baytlara açar | ~11M |
 
 📖 Ayrıntılar: [docs/mimari.md](docs/mimari.md) · 🏋️ Eğitim: [docs/egitim.md](docs/egitim.md)
 
 ---
 
-## 🔤 Hece tokenizer
+## 🔢 Bayt girdisi
 
 ```
-"Bugün hava çok güzel"
-   ↓
-⟨B⟩ bu · gün · ▁ha · va · ▁çok · ▁gü · zel
-
-"It is a beautiful day"
-   ↓
-⟨B:en⟩ it · ▁is · ▁a · ▁beau · ti · ful · ▁day
+"Çiçek"  →  C3 87 · 69 · C3 A7 · 65 · 6B     (5 harf, 7 bayt)
+"Hello"  →  48 · 65 · 6C · 6C · 6F           (5 harf, 5 bayt)
 ```
 
-- ✅ **İki dilli:** Dil kelime düzeyinde seçilir; Türkçe kural tabanlı, İngilizce heceleme kalıplarıyla hecelenir
+- ✅ **Tokenizer yok:** 256 bayt + birkaç özel token (sözlük 272)
 - ✅ **Kayıpsız:** `decode(encode(metin)) == metin`
-- ✅ **Bilinmeyen token yok:** Sözlükte olmayan hece → harfler → UTF-8 baytları
-- ✅ **Rakamlar tek tek:** `2026` → `2 · 0 · 2 · 6`
-- ✅ **Büyük harf işareti:** `Ankara` → `⟨B⟩ an · ka · ra`
-- ✅ **Boşluk öneki:** Kelimeden önceki boşluk `▁` olarak heceye eklenir
+- ✅ **Evrensel:** Türkçe, İngilizce, emoji, kod; bilinmeyen token yok
+- ✅ **İki dile eşit:** Dil seçimi, heceleme ya da sözlük kararı gerekmez
 
 📖 Ayrıntılar: [docs/tokenizer.md](docs/tokenizer.md) · 📚 Veri setleri: [docs/veri.md](docs/veri.md)
 
@@ -98,13 +98,13 @@ flowchart LR
 
 | | Aşama | Durum |
 |:-:|:--|:-:|
-| 1️⃣ | Veri hattı ve hece tokenizer | 🔜 |
-| 2️⃣ | Pilot (20M): sözlük boyutu, 4× / 8× sıkıştırma | ⏳ |
-| 3️⃣ | Temel model: hece + standart transformer | ⏳ |
-| 4️⃣ | Hiyerarşik Seslem-300M | ⏳ |
-| 5️⃣ | Sohbet eğitimi (SFT) | ⏳ |
-| 6️⃣ | Karşılaştırma ve rapor | ⏳ |
-| 7️⃣ | Hugging Face'te yayın ve demo | ⏳ |
+| 0️⃣ | Tasarım: veri, girdi, mimari, eğitim | ✅ |
+| 1️⃣ | Kod: bayt girdisi, veri hattı, model, eğitim | 🔜 |
+| 2️⃣ | Pilot (20M): 8× / 16× / 32×, hece ve BPE karşılaştırması | ⏳ |
+| 3️⃣ | Ön eğitim: Mozaik-300M | ⏳ |
+| 4️⃣ | Sohbet eğitimi (SFT) | ⏳ |
+| 5️⃣ | Karşılaştırma ve rapor | ⏳ |
+| 6️⃣ | Hugging Face'te yayın ve demo | ⏳ |
 
 📋 Tam plan: [PLAN.md](PLAN.md) · 📓 Günlük: [DEVLOG.md](DEVLOG.md)
 
@@ -113,9 +113,9 @@ flowchart LR
 ## 📁 Proje yapısı
 
 ```
-seslem/
-├── 📦 src/seslem/
-│   ├── tokenizer/   🔤 heceleme, sözlük, yedekler
+mozaik/
+├── 📦 src/mozaik/
+│   ├── tokenizer/   🔢 bayt girdisi, sohbet şablonu
 │   ├── data/        📚 veri hattı, blok hizalaması
 │   ├── model/       🧠 encoder, transformer, decoder
 │   ├── train/       🏋️ eğitim döngüsü
@@ -131,8 +131,8 @@ seslem/
 ## 🚀 Kurulum
 
 ```bash
-git clone https://github.com/nulyx/seslem
-cd seslem
+git clone https://github.com/nulyx/mozaik
+cd mozaik
 pip install -e ".[dev]"          # geliştirme
 pip install -e ".[dev,train]"    # eğitim (PyTorch ile)
 ```
@@ -148,14 +148,15 @@ pytest                                  # testler
 
 ## 🙏 Teşekkür
 
-- **HeceTokenizer** (Gulgonul, 2026): Türkçe için hece tabanlı tokenizasyon üzerine öncü çalışma.
-- **MegaByte** ve **Byte Latent Transformer** (Meta): Hiyerarşik, blok tabanlı model fikri.
-- **FineWeb2** (Hugging Face): Türkçe ön eğitim verisi.
+- **MegaByte** ve **Byte Latent Transformer** (Meta): Bayt tabanlı, hiyerarşik model fikri.
+- **Hourglass Transformer**: Kademeli sıkıştırma.
+- **HeceTokenizer** (Gulgonul, 2026): Türkçe hece tabanlı tokenizasyon; karşılaştırma modelimizin ilham kaynağı.
+- **FineWeb2, FineWeb-Edu** (Hugging Face) ve **turkish-nlp-suite**: Ön eğitim verisi.
 
 ---
 
 <div align="center">
 
-**Apache 2.0** ile lisanslanmıştır · 🇹🇷 🇬🇧 hece hece
+**Apache 2.0** ile lisanslanmıştır · 🇹🇷 🇬🇧 parça parça, bayt bayt
 
 </div>

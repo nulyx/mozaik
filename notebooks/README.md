@@ -1,3 +1,3 @@
 # notebooks
 
-Colab notebook'ları. Notebook'lar yalnızca `seslem` paketini çağırır; mantık `src/seslem/` altında tutulur.
+Colab notebook'ları. Notebook'lar yalnızca `mozaik` paketini çağırır; mantık `src/mozaik/` altında tutulur.

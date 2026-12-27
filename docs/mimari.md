@@ -1,223 +1,226 @@
-# Seslem Mimarisi
+# Mozaik Mimarisi
 
-Seslem, Türkçe ve İngilizce heceler üzerinde çalışan **hiyerarşik** bir dil modelidir. Küçük yerel ağlar heceleri
-işler, büyük global transformer ise 8 hecelik bloklar üzerinde çalışır.
+Mozaik, UTF-8 baytları üzerinde çalışan **hiyerarşik** bir dil modelidir. Baytlar iki aşamada
+16 kat sıkıştırılır, büyük global transformer bu bloklar üzerinde çalışır, ardından iki aşamalı
+bir yerel decoder blokları tekrar baytlara açar.
 
 ```mermaid
 flowchart LR
-    T["Heceler<br/>(B, 8192)"] --> E["Hece gömmesi<br/>(B, 8192, 512)"]
-    E --> ENC["Encoder<br/>causal CNN ×3"]
-    ENC --> DS["8× küçültme<br/>(B, 1024, 1024)"]
-    DS --> G["Global transformer<br/>24 katman"]
-    G --> K["1 blok kaydır"]
-    K --> DEC["Yerel decoder<br/>causal CNN ×4"]
-    E -. "önceki hece" .-> DEC
-    DEC --> L["Hece olasılıkları<br/>(B, 8192, 8192)"]
+    T["Baytlar<br/>(B, 16384)"] --> E["Bayt gömmesi<br/>d=384"]
+    E --> E1["Encoder 1<br/>bayt düzeyi"]
+    E1 --> S1["4× küçültme<br/>(B, 4096, 640)"]
+    S1 --> E2["Encoder 2<br/>birim düzeyi"]
+    E2 --> S2["4× küçültme<br/>(B, 1024, 1024)"]
+    S2 --> G["Global transformer<br/>24 katman"]
+    G --> D2["Decoder 2<br/>birim düzeyi"]
+    D2 --> D1["Decoder 1<br/>bayt düzeyi"]
+    D1 --> L["Bayt olasılıkları<br/>(B, 16384, 272)"]
 ```
+
+Üç çözünürlük düzeyi vardır:
+
+| Düzey | Birim | Uzunluk (bağlam) | Kabaca |
+|---|---|---:|---|
+| Bayt | 1 bayt | 16.384 | Harf |
+| Birim | 4 bayt | 4.096 | Hece ya da kısa kelime parçası |
+| Blok | 16 bayt | 1.024 | ~2,3 Türkçe kelime |
 
 ## Yapılandırmalar
 
-| Ayar | Seslem-300M | Seslem-20M (pilot) |
+| Ayar | Mozaik-300M | Mozaik-20M (pilot) |
 |---|---:|---:|
-| Sözlük (`V`) | 8.192 (iki dilli) | 8.192 (4.096 denenecek) |
-| Blok boyutu (`blok`) | 8 | 8 (4 denenecek) |
-| Bağlam (hece / blok) | 8.192 / 1.024 | 8.192 / 1.024 |
-| Yerel boyut (`d_yerel`) | 512 | 256 |
-| Global boyut (`d_global`) | 1.024 | 512 |
-| Encoder katmanı | 3 | 2 |
+| Sözlük (`V`) | 272 | 272 |
+| Bağlam (bayt / blok) | 16.384 / 1.024 | 16.384 / 1.024 |
+| Sıkıştırma | 4 × 4 = 16 | 4 × 4 = 16 (8 ve 32 denenecek) |
+| Bayt boyutu (`d1`) | 384 | 192 |
+| Birim boyutu (`d2`) | 640 | 320 |
+| Global boyut (`dg`) | 1.024 | 512 |
+| Encoder 1 / Encoder 2 katmanı | 2 / 2 | 2 / 2 |
 | Global katman | 24 | 6 |
 | Global head / KV head | 16 / 4 | 8 / 2 |
 | Global MLP (SwiGLU) | 2.816 | 1.408 |
-| Decoder katmanı | 4 | 2 |
-| Yerel MLP (SwiGLU) | 1.536 | 768 |
-| Konvolüsyon çekirdeği | 5 | 5 |
+| Decoder 2 / Decoder 1 katmanı | 2 / 3 | 2 / 2 |
+| Bayt MLP / Birim MLP | 1.024 / 1.792 | 512 / 896 |
+| Konvolüsyon çekirdeği (bayt / birim) | 7 / 5 | 7 / 5 |
 
 ### Parametre sayıları
 
-| Parça | Seslem-300M | Seslem-20M |
+| Parça | Mozaik-300M | Mozaik-20M |
 |---|---:|---:|
-| Hece gömmesi | 4,19M | 2,10M |
-| Encoder (katmanlar + küçültme) | 11,28M | 2,23M |
+| Bayt gömmesi | 0,10M | 0,05M |
+| Encoder (iki aşama + küçültmeler) | 12,86M | 3,22M |
 | Global transformer | 270,59M | 16,92M |
-| Yerel decoder | 9,98M | 1,32M |
+| Yerel decoder (iki aşama) | 11,35M | 2,55M |
 | Çıkış katmanı | gömmeyle paylaşımlı | gömmeyle paylaşımlı |
-| **Toplam** | **296,04M** | **22,56M** |
+| **Toplam** | **294,90M** | **22,73M** |
 
 ### İşlem maliyeti
 
-Global transformer 8 hecede bir çalıştığı için hece başına işlem, parametre sayısından çok düşüktür:
-
-| | Seslem-300M | Seslem-20M |
+| | Mozaik-300M | Mozaik-20M |
 |---|---:|---:|
-| Hece başına çarpma-toplama | ~55M | ~6,7M |
-| Ana eğitim (~6 milyar hece, parametre başına 20) | 2,0×10¹⁸ FLOP | — |
-| Pilot (~120 milyon hece) | — | 4,8×10¹⁵ FLOP |
+| Bayt başına çarpma-toplama | ~27,2M | ~3,4M |
+| Ön eğitim (~13,5 milyar bayt) | 2,2×10¹⁸ FLOP | — |
+| Pilot (~250 milyon bayt) | — | 5,0×10¹⁵ FLOP |
 
-15 T4 ile (fp16, gerçekçi ~20 TFLOPS/kart) ana eğitim teorik olarak ~1,8 saat eder. Yerel katmanlar
-küçük matrislerle çalıştığı ve makineler arası iletişim zaman aldığı için gerçekçi tahmin
-**~2–3 saat**. Pilot birkaç T4'te dakikalar sürer. Donanım ve eğitim ayarları: [egitim.md](egitim.md).
-
-Hiperparametreler değişirse bu tablolar güncellenmeli; `tests/model/test_parametre.py` uyumu denetler.
+İşlemin ~%63'ü global transformer'da (16 baytta bir çalışır), kalanı yerel katmanlarda.
+15 T4 ile (fp16, gerçekçi ~20 TFLOPS/kart) ön eğitim teorik olarak ~2 saat eder. Bayt düzeyindeki
+katmanlar küçük matrislerle uzun diziler üzerinde çalıştığı için gerçekçi tahmin **~3–4 saat**.
+Donanım ve eğitim ayarları: [egitim.md](egitim.md).
 
 ## Parçalar
 
-Aşağıda `T` hece sayısı (8.192), `N = T / blok` blok sayısı (1.024).
+### Ortak katman
 
-### 1. Hece gömmesi
-
-`E: (V, d_yerel)`. Çıkış katmanıyla paylaşılır.
+Encoder ve decoder katmanları ConvNeXt benzeri, ön normalizasyonlu iki alt bloktan oluşur:
 
 ```
-x = E[token]                         # (B, T, d_yerel)
+x = x + DWConv_causal(RMSNorm(x))    # derinlemesine (depthwise) nedensel konvolüsyon
+x = x + SwiGLU(RMSNorm(x))
 ```
 
-### 2. Encoder
+Nedensel konvolüsyon yalnızca sola dolgu yapar; her pozisyon kendisini ve öncesini görür.
 
-Her katman ConvNeXt benzeri, ön normalizasyonlu iki alt bloktan oluşur:
-
-```
-x = x + DWConv_causal(RMSNorm(x))    # derinlemesine (depthwise) konvolüsyon, çekirdek 5
-x = x + SwiGLU(RMSNorm(x))           # d_yerel → 1536 → d_yerel
-```
-
-- **Nedensel konvolüsyon:** Yalnızca sola 4 dolgu. Her pozisyon kendisini ve önceki 4 heceyi görür.
-- **Derinlemesine konvolüsyon:** Kanal başına ayrı çekirdek; parametresi ve işlemi çok az.
-
-**8× küçültme:** Her bloğun 8 hece vektörü uç uca eklenip tek bir doğrusal katmandan geçer
-(çekirdeği ve adımı 8 olan bir konvolüsyonla aynı şey):
+### 1. Encoder (iki aşama)
 
 ```
-x = x.reshape(B, N, blok * d_yerel)  # (B, 1024, 4096)
-b = RMSNorm(W_kucult @ x)            # (B, 1024, d_global)
+x  = E[bayt]                                  # (B, 16384, 384)
+x  = Encoder1(x)                              # 2 katman, çekirdek 7
+u  = RMSNorm(W1 @ x.reshape(B, 4096, 4*384))  # 4× → (B, 4096, 640)   "birimler"
+u  = Encoder2(u)                              # 2 katman, çekirdek 5
+b  = RMSNorm(W2 @ u.reshape(B, 1024, 4*640))  # 4× → (B, 1024, 1024)  "bloklar"
 ```
 
-### 3. Global transformer
+Küçültme, 4 komşu vektörün uç uca eklenip doğrusal katmandan geçmesidir (çekirdeği ve adımı 4
+olan konvolüsyonla aynı şey). Kademeli sıkıştırma, tek adımda 16× küçültmeden daha kolay öğrenilir.
 
-Llama tarzı standart bir decoder:
+### 2. Global transformer
+
+Llama tarzı standart decoder (hece tasarımıyla aynı):
 
 - Ön normalizasyon (RMSNorm), bias yok
 - RoPE (θ = 10.000), 1.024 blok pozisyonu
 - GQA: 16 sorgu head'i, 4 KV head'i, head boyutu 64
-- QK-norm: sorgu ve anahtarlar RMSNorm'dan geçer (yüksek öğrenme oranında kararlılık)
+- QK-norm
 - SwiGLU MLP
-- `F.scaled_dot_product_attention(is_causal=True)`: Ampere ve sonrasında FlashAttention; T4'te (Turing)
-  otomatik olarak bellek dostu attention çekirdeği
+- `F.scaled_dot_product_attention(is_causal=True)`: Ampere ve sonrasında FlashAttention; T4'te
+  (Turing) otomatik olarak bellek dostu attention çekirdeği
 
 ```
-h = GlobalTransformer(b)             # (B, N, d_global)
+h = GlobalTransformer(b)                      # (B, 1024, 1024)
 ```
 
-### 4. Bir blok kaydırma
+### 3. Bir blok kaydırma
 
-Global transformer'ın blok `j` çıktısı, `j`. bloğa kadar olan her şeyi görmüştür. Bu yüzden
-**blok `j+1`'in hecelerini tahmin etmek** için kullanılır. Çıktı bir blok sağa kaydırılır,
-ilk bloğa öğrenilen bir başlangıç vektörü konur:
-
-```
-ozet = concat([s_baslangic], h[:, :-1])   # (B, N, d_global)
-```
-
-### 5. Yerel decoder
-
-Blok `j`'nin `i`. hecesinin girdisi üç şeyin toplamıdır:
+Global transformer'ın blok `j` çıktısı blok 0..`j`'yi görmüştür; **blok `j+1`'i tahmin etmek**
+için kullanılır. Çıktı bir blok sağa kaydırılır, ilk bloğa öğrenilen bir başlangıç vektörü konur:
 
 ```
-g[j, i] = E[önceki hece]             # bir adım kaydırılmış gerçek hece
-        + W_ozet @ ozet[j]           # blok özeti (8 pozisyona aynı vektör)
-        + P[i]                       # bloktaki konum, i ∈ 0..7
+ozet = concat([s_baslangic], h[:, :-1])       # (B, 1024, 1024)
 ```
 
-- "Önceki hece", `j*8 + i − 1` pozisyonundaki hecedir. `i = 0` için bu, önceki bloğun son hecesidir.
-  Dizinin ilk pozisyonu için `<bos>` kullanılır.
-- Öğrenilen bir upsample yoktur; blok özeti doğrudan eklenir (MegaByte benzeri).
+### 4. Decoder 2 (birim düzeyi)
 
-Ardından encoder'la aynı yapıda 4 katman ve çıkış:
+Blok `j`'nin `k`. biriminin (k ∈ 0..3) girdisi:
 
 ```
-y = DecoderKatmanlari(g)             # 4 × (DWConv_causal + SwiGLU), çekirdek 5
-logit = RMSNorm(y) @ E.T             # (B, T, V)
+g2[j, k] = u_enc[önceki birim]                # encoder'dan, bir birim kaydırılmış
+         + W_ozet @ ozet[j]                   # blok özeti (4 birime aynı vektör)
+         + P2[k]                              # bloktaki birim konumu
+y2 = Decoder2(g2)                             # 2 katman, çekirdek 5  → (B, 4096, 640)
 ```
 
-Konvolüsyonlar blok sınırında durmaz, tüm hece dizisi üzerinde kayar. 4 katman × çekirdek 5,
-her heceye **son 17 heceyi** görme imkânı verir. Önceki bloğun sonunu görerek blok
-sınırlarındaki kopukluğu kapatır.
+"Önceki birim", encoder'ın gerçek baytlardan ürettiği bir önceki birim vektörüdür (Encoder 2
+çıktısı). Böylece decoder, blok içinde önceki birimlerin ne olduğunu bilir.
+
+### 5. Decoder 1 (bayt düzeyi)
+
+Birim `m`'nin `i`. baytının (i ∈ 0..3) girdisi:
+
+```
+g1[m, i] = E[önceki bayt]                     # bir bayt kaydırılmış gerçek bayt
+         + W_birim @ y2[m]                    # birim bağlamı (4 bayta aynı vektör)
+         + P1[i]                              # birimdeki bayt konumu
+y1 = Decoder1(g1)                             # 3 katman, çekirdek 7
+logit = RMSNorm(y1) @ E.T                     # (B, 16384, 272)
+```
+
+Konvolüsyonlar birim ve blok sınırlarında durmaz, tüm dizi üzerinde kayar. Decoder 1'in 3
+katmanı × çekirdek 7, her bayta **son 19 baytı** görme imkânı verir; sınırlardaki kopukluğu kapatır.
+
+Öğrenilen bir upsample yoktur: üst düzeyin vektörü alt düzeyin her pozisyonuna doğrudan
+eklenir (MegaByte benzeri).
 
 ## Nedensellik
 
-Hiçbir bileşen tahmin edeceği heceyi görmez:
-
 | Bileşen | Gördüğü |
 |---|---|
-| Encoder (blok `j`) | Blok `j` ve öncesindeki heceler |
+| Encoder (blok `j`) | Blok `j` ve öncesindeki baytlar |
 | Global (blok `j` çıktısı) | Blok 0..`j` |
 | Kaydırılmış özet (blok `j`) | Blok 0..`j−1` |
-| Decoder (pozisyon `j*8+i`) | `j*8+i−1` ve öncesindeki heceler + blok 0..`j−1` özeti |
+| Decoder 2 (birim `m`) | Birim 0..`m−1` (encoder) + blok özeti |
+| Decoder 1 (bayt `t`) | Bayt 0..`t−1` + kendi biriminin Decoder 2 çıktısı |
 
-**Test:** Rastgele bir girdide `k` pozisyonundan sonraki heceleri değiştirmek, `k` ve öncesindeki
+**Test:** Rastgele bir girdide `t` pozisyonundan sonraki baytları değiştirmek, `t` ve öncesindeki
 pozisyonların logit'lerini **hiç** değiştirmemelidir. Bu test her mimari değişikliğinde çalışır.
 
 ## Blok hizalaması
 
-- Belge sonu (`<eos>`) ya da mesaj sonu (`<|son|>`) blok ortasına gelirse bloğun kalanı
-  `<pad>` ile doldurulur. `<pad>` hedeflerinin kaybı maskelenir.
-- Her belge ve her sohbet mesajı yeni bir blokla başlar.
-- Ön eğitim dizileri 8.192 hecelik parçalara paketlenir; parça uzunluğu her zaman 8'in katıdır.
-- Ortalama kayıp: belge başına ~3,5 `<pad>` hecesi.
+- Belge ya da mesaj sonu blok ortasına gelirse bloğun kalanı `<pad>` ile 16'nın katına tamamlanır;
+  `<pad>` hedeflerinin kaybı maskelenir. Her belge ve mesaj yeni bir blokla başlar.
+- Ön eğitim dizileri 16.384 baytlık parçalara paketlenir.
 
-## Kayıp
+## Kayıp ve başlatma
 
 ```
 kayip = cross_entropy(logit, hedef, ignore_index=PAD)
 ```
 
-SFT'de kullanıcı ve sistem mesajlarının hedefleri de maskelenir; yalnızca asistan mesajları öğrenilir.
-
-## Başlatma
-
-- Tüm ağırlıklar: normal dağılım, std 0,02
-- Artık (residual) dallarının çıkış projeksiyonları: std 0,02 / √(2 × katman sayısı)
-- RMSNorm ağırlıkları: 1
-- Başlangıç vektörü `s_baslangic`: std 0,02
+- Kayıp ve RMSNorm fp32'de hesaplanır.
+- Ağırlıklar: normal dağılım, std 0,02. Artık dallarının çıkış projeksiyonları: std 0,02 / √(2 × katman).
+- RMSNorm ağırlıkları 1; başlangıç vektörü std 0,02.
 
 ## Üretim
 
-Global transformer'a KV önbelleği, decoder konvolüsyonlarına durum önbelleği
-(katman başına son 4 aktivasyon) tutulur.
+Global transformer'a KV önbelleği, konvolüsyonlara durum önbelleği tutulur.
 
 ```
-1. İstemi heceye çevir. Tam blokları encoder → global'den geçir (KV önbelleği dolar).
+1. İstemi baytlara çevir. Tam blokları encoder → global'den geçir.
 2. Son tam bloğun çıktısı = mevcut bloğun özeti.
-3. Mevcut blokta bilinen heceler varsa (yarım blok), bunları decoder'a girdi olarak ver.
-4. Decoder ile bloğun kalan hecelerini tek tek üret.
-   <eos> ya da <|son|> gelirse dur.
-5. Blok dolunca encoder'dan geçir, global transformer'ı 1 adım ilerlet, 2'ye dön.
+3. Decoder 2 ile mevcut birimin bağlamını hesapla.
+4. Decoder 1 ile birimin baytlarını tek tek üret. <eos> ya da <|son|> gelirse dur.
+5. Birim dolunca encoder'dan geçir; 4 birim (bir blok) dolunca global'i 1 adım ilerlet.
 ```
 
-- Büyük model **8 hecede bir** çalışır; küçük decoder her hecede.
-- Yarım blok için `<pad>` gerekmez: decoder zaten hece hece çalışır.
-- Sohbette istem her zaman `<|son|>` ve blok sınırıyla biter, yani asistan yanıtı yeni bir blokla başlar.
+| Parça | Ne sıklıkla çalışır? |
+|---|---|
+| Global transformer | 16 baytta bir |
+| Decoder 2 | 4 baytta bir |
+| Decoder 1 | Her baytta |
+
+Yarım blok ya da birim için `<pad>` gerekmez; decoder zaten bayt bayt çalışır. Sohbette istem
+`<|son|>` ve blok sınırıyla biter, asistan yanıtı yeni bir blokla başlar.
 
 ## Karşılaştırma modelleri (pilot)
 
-Hiyerarşik yapının katkısını ölçmek için aynı tokenizer ve aynı veriyle iki standart transformer:
-
-| Model | Ayar | Eşit olan |
+| Model | Girdi | Açıklama |
 |---|---|---|
-| Temel-eşit-işlem | 4 katman, d=320 | Hece başına işlem (~6M) |
-| Temel-eşit-param | 6 katman, d=512 | Parametre sayısı (~21M) |
+| Mozaik-20M (16×) | Bayt | Ana aday |
+| Mozaik-20M (8×, 32×) | Bayt | Sıkıştırma oranı |
+| Hece-20M (8×) | Hece | Önceki tasarım: [hece-tokenizer.md](hece-tokenizer.md) |
+| BPE-20M | BPE | Standart transformer, eşit işlem bütçesi |
 
-Ana ölçüt: ayrılmış doğrulama kümesinde **bayt başına bit (BPB)**.
+Ana ölçüt **bayt başına bit (BPB)**; tokenizer'dan bağımsız olduğu için adil karşılaştırma sağlar.
 
 ## Modül yapısı
 
 ```
-src/seslem/model/
-├── yapilandirma.py   # SeslemConfig (dataclass), 300M ve 20M hazır ayarlar
+src/mozaik/model/
+├── yapilandirma.py   # MozaikConfig (dataclass), 300M ve 20M hazır ayarlar
 ├── katmanlar.py      # RMSNorm, SwiGLU, DWConvCausal, RoPE, Attention
-├── encoder.py        # HeceEncoder: gömme + katmanlar + 8× küçültme
+├── encoder.py        # BaytEncoder: gömme + iki aşama + küçültmeler
 ├── global_model.py   # GlobalTransformer
-├── decoder.py        # YerelDecoder
-├── seslem.py         # SeslemModel: forward, kayıp
+├── decoder.py        # YerelDecoder: birim düzeyi + bayt düzeyi
+├── mozaik.py         # MozaikModel: forward, kayıp
 └── uretim.py         # önbellekli üretim
 ```
 
