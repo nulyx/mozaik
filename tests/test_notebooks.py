@@ -49,3 +49,12 @@ def test_notebook_pulls_prepares_and_trains(name, target, script):
     assert f"%run {script} --data-dir" in text and "--checkpoint-dir" in text
     assert "!python scripts/" not in text  # plain-stream output breaks progress bars in Colab
     assert "Stop" in text  # how to stop and keep a checkpoint
+    # the kernel starts before `pip install -e`: the setup cell must put src/ on sys.path itself
+    code = "".join(
+        "".join(c["source"]) for c in json.loads(text)["cells"] if c["cell_type"] == "code"
+    )
+    setup = code.index("pip install")
+    assert code.index('sys.path.insert(0, f"{REPO}/src")') > setup
+    assert code.index('sys.path.insert(0, f"{REPO}/src")') < code.index(
+        "from mozaik.data.raw import"
+    )

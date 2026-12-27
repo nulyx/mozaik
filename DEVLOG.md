@@ -281,5 +281,12 @@
   kaynakta hata verip durur; yerel veri kopyası Drive'daki veri değişince yenilenir.
 - `docs/tasarim/veri.md`: kaynak kaynak pilot verisi tablosu (eğitim ve ham indirme miktarları).
 
+### Notebook: paket çekirdekte görünmüyordu (v0.8.6)
+- Colab'da veri hücresi `ModuleNotFoundError: No module named 'mozaik.data'` verdi. Çekirdek
+  `pip install -e`'den önce başladığı için paket yolu görünmüyor, `mozaik` adı repo klasörüne
+  (namespace) çözülüyordu. Betikler (`%run`) yolu kendileri eklediği için ilk denemede çıkmamıştı.
+- Kurulum hücresi artık `src/`'yi `sys.path`'e ekliyor ve oturumda önceden yüklenmiş `mozaik`
+  modüllerini atıyor (git pull sonrası eski kod da kullanılmıyor).
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.
