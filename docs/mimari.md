@@ -31,7 +31,7 @@ flowchart LR
 |---|---:|---:|
 | Sözlük (`V`) | 272 | 272 |
 | Bağlam (bayt / blok) | 16.384 / 1.024 | 16.384 / 1.024 |
-| Sıkıştırma | 4 × 4 = 16 | 4 × 4 = 16 (8 ve 32 denenecek) |
+| Sıkıştırma | 4 × 4 = 16 | 4 × 4 = 16 |
 | Bayt boyutu (`d1`) | 384 | 192 |
 | Birim boyutu (`d2`) | 640 | 320 |
 | Global boyut (`dg`) | 1.024 | 512 |
@@ -201,16 +201,16 @@ optimizasyonlar: [cikarim.md](cikarim.md).
 Yarım blok ya da birim için `<pad>` gerekmez; decoder zaten bayt bayt çalışır. Sohbette istem
 `<|son|>` ve blok sınırıyla biter, asistan yanıtı yeni bir blokla başlar.
 
-## Karşılaştırma modelleri (pilot)
+## Pilot (Mozaik-20M)
 
-| Model | Girdi | Açıklama |
-|---|---|---|
-| Mozaik-20M (16×) | Bayt | Ana aday |
-| Mozaik-20M (8×, 32×) | Bayt | Sıkıştırma oranı |
-| Hece-20M (8×) | Hece | Önceki tasarım: [hece-tokenizer.md](hece-tokenizer.md) |
-| BPE-20M | BPE | Standart transformer, eşit işlem bütçesi |
+Pilot, ana modelle **aynı mimariyi** (bayt + 16×) küçük ölçekte dener; başka model ya da
+sıkıştırma oranıyla karşılaştırma yapılmaz. Amaç:
 
-Ana ölçüt **bayt başına bit (BPB)**; tokenizer'dan bağımsız olduğu için adil karşılaştırma sağlar.
+- Kodun, veri hattının ve nedenselliğin doğru çalıştığını göstermek.
+- Kaybın ve BPB'nin düzgün düştüğünü, ara örnek çıktıların anlamlılaştığını görmek.
+- Bellek, hız ve hiperparametreleri (öğrenme oranı, batch) 300M'den önce ayarlamak.
+
+Ana ölçüt **bayt başına bit (BPB)**, dil ve kaynak bazında.
 
 ## Modül yapısı
 

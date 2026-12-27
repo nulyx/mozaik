@@ -15,8 +15,7 @@ python scripts/<betik>.py --help
 | `egit.py` | 4 | Ön eğitim ve SFT (`torchrun` ile çok GPU) |
 | `uret.py` | 5 | Metin tamamlama (base model) |
 | `sohbet.py` | 5 | Etkileşimli sohbet (SFT model) |
-| `degerlendir.py` | 5b | BPB, Türkçe ve İngilizce testler, sohbet seti |
-| `hece_sozluk.py` | 6 | Karşılaştırma modeli için hece sözlüğü (isteğe bağlı) |
+| `degerlendir.py` | 6 | BPB, Türkçe ve İngilizce testler, sohbet seti |
 
 ## Kurallar
 

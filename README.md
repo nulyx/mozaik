@@ -116,7 +116,7 @@ KV önbelleği yalnızca bloklar için tutulduğundan tam bağlamda bile ~25 MB'
 |:-:|:--|:-:|
 | 0️⃣ | Tasarım: veri, girdi, mimari, eğitim | ✅ |
 | 1️⃣ | Kod: bayt girdisi, veri hattı, model, eğitim | 🔜 |
-| 2️⃣ | Pilot (20M): 8× / 16× / 32×, hece ve BPE karşılaştırması | ⏳ |
+| 2️⃣ | Pilot (Mozaik-20M, bayt + 16×) | ⏳ |
 | 3️⃣ | Ön eğitim: Mozaik-300M | ⏳ |
 | 4️⃣ | Sohbet eğitimi (SFT) | ⏳ |
 | 5️⃣ | Karşılaştırma ve rapor | ⏳ |
@@ -167,7 +167,6 @@ pytest                                  # testler
 
 - **MegaByte** ve **Byte Latent Transformer** (Meta): Bayt tabanlı, hiyerarşik model fikri.
 - **Hourglass Transformer**: Kademeli sıkıştırma.
-- **HeceTokenizer** (Gulgonul, 2026): Türkçe hece tabanlı tokenizasyon; karşılaştırma modelimizin ilham kaynağı.
 - **FineWeb2, FineWeb-Edu** (Hugging Face) ve **turkish-nlp-suite**: Ön eğitim verisi.
 
 ---

@@ -11,7 +11,6 @@ birimleri (harf, hece, kelime parçası) modelin iki aşamalı CNN encoder'ı ke
   Bilinmeyen token kavramı yoktur.
 - **İki dile eşit:** Türkçe ve İngilizce aynı şekilde işlenir.
 
-Hece tabanlı tasarım pilotta karşılaştırma modeli olarak kalır: [hece-tokenizer.md](hece-tokenizer.md).
 
 ## Sözlük (272 token)
 

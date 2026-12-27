@@ -107,5 +107,10 @@
   (KV ve konvolüsyon önbelleği, ön doldurma, akışlı UTF-8, niceleme, CUDA graphs, örnekleme).
 - `docs/egitim.md`: base ve SFT nasıl yapılır; eğitim sırasında sabit istemlerle ara örnek çıktılar.
 
+### Karar: pilot yalnızca bayt + 16×
+- Pilotta hece ve BPE karşılaştırması ile 8×/32× denemeleri yapılmayacak; yalnızca Mozaik-20M (bayt + 16×)
+  uçtan uca denenecek: kod, veri hattı, nedensellik, BPB, örnek çıktılar, bellek ve hız.
+- `docs/hece-tokenizer.md` silindi (git geçmişinde duruyor). Karşılaştırma modelleri kod aşaması kaldırıldı.
+
 **Sonraki adım**
 - 1. kod aşaması: bayt girdisi (`encode`/`decode`, özel tokenler, sohbet şablonu, blok hizalaması).

@@ -9,9 +9,8 @@ Amaç: CV ve hobi için özgün, iki dilde basit düzeyde sohbet edebilen bir mo
 - Tokenizer yok: metin doğrudan baytlar olarak girer. Sözlük 272 (256 bayt + özel tokenler).
 - Kayıpsız ve evrensel: Türkçe, İngilizce, emoji, kod; bilinmeyen token yok.
 - Anlamlı birimleri (harf, hece, kelime parçası) iki aşamalı CNN encoder öğrenir.
-- Hece tabanlı tasarım pilotta karşılaştırma modeli olarak kalır.
 
-Ayrıntılar: [docs/tokenizer.md](docs/tokenizer.md) · Önceki tasarım: [docs/hece-tokenizer.md](docs/hece-tokenizer.md)
+Ayrıntılar: [docs/tokenizer.md](docs/tokenizer.md)
 
 ### Mimari: hiyerarşik, Mozaik-300M
 1. Bayt gömmesi (d=384)
@@ -54,7 +53,7 @@ Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 
 - [x] 0. Tasarım: veri setleri, girdi, mimari, eğitim (`docs/`)
 - [ ] 1. Kod: bayt girdisi, veri hattı, model, eğitim, değerlendirme
-- [ ] 2. Pilot (Mozaik-20M): 8× / 16× / 32×, hece ve BPE karşılaştırması
+- [ ] 2. Pilot (Mozaik-20M): yalnızca bayt + 16×, kod ve ayarların doğrulanması
 - [ ] 3. Ön eğitim (Mozaik-300M)
 - [ ] 4. SFT: iki dilli sohbet
 - [ ] 5. Karşılaştırma ve rapor: BPB, hız, testler, sohbet kalitesi
@@ -71,9 +70,8 @@ Her aşama kendi testleriyle biter. Sürüm, aşama tamamlanınca yükseltilir.
 | 3 | Model: katmanlar, iki aşamalı encoder, global transformer, iki aşamalı decoder | `src/mozaik/model/` | 0.4.0 | Şekil, parametre ve nedensellik testleri geçer | ⬜ |
 | 4 | Eğitim döngüsü: DDP, fp16 + GradScaler, WSD, checkpoint, tqdm, ara örnek çıktılar | `src/mozaik/train/`, `scripts/egit.py` | 0.5.0 | Tek GPU'da minik eğitimde kayıp düşer; checkpoint'ten devam çalışır | ⬜ |
 | 5 | Çıkarım: KV ve konvolüsyon önbelleği, örnekleme, akışlı UTF-8, sohbet | `src/mozaik/inference/`, `scripts/uret.py`, `scripts/sohbet.py` | 0.6.0 | Önbellekli üretim = önbelleksiz forward; pilot model metin üretir | ⬜ |
-| 5b | Değerlendirme: dil ve kaynak bazında BPB, TR/EN testler, sohbet seti | `src/mozaik/eval/`, `scripts/degerlendir.py` | 0.6.x | Pilot modeli uçtan uca değerlendirilir | ⬜ |
-| 6 | Karşılaştırma modelleri: hece tokenizer, BPE + standart transformer | `src/mozaik/` | 0.7.0 | Aynı veri hattıyla eğitilebilirler | ⬜ |
-| 7 | Pilot (Mozaik-20M): sıkıştırma oranı ve karşılaştırmalar | `notebooks/`, `docs/` | — | Ayarlar kesinleşir, sonuçlar DEVLOG'a yazılır | ⬜ |
+| 6 | Değerlendirme: dil ve kaynak bazında BPB, TR/EN testler, sohbet seti | `src/mozaik/eval/`, `scripts/degerlendir.py` | 0.7.0 | Pilot modeli uçtan uca değerlendirilir | ⬜ |
+| 7 | Pilot (Mozaik-20M, bayt + 16×): uçtan uca deneme | `notebooks/`, `docs/` | — | Kayıp ve BPB düşer, örnek çıktılar anlamlılaşır; ayarlar DEVLOG'a yazılır | ⬜ |
 | 8 | Tam veri ve ön eğitim (Mozaik-300M, ~26,7B bayt, 15 T4) | `data/`, `train/` | 0.8.0 | Eğitim biter, BPB raporlanır | ⬜ |
 | 9 | SFT: sohbet verisi, kimlik seti, sohbet eğitimi | `data/`, `train/` | 0.9.0 | İki dilde sohbet örnekleri | ⬜ |
 | 10 | Yayın: model kartı, `ATTRIBUTION.md`, Hugging Face, demo | kök dizin | 1.0.0 | Model yayında | ⬜ |
@@ -90,7 +88,6 @@ Her aşama kendi testleriyle biter. Sürüm, aşama tamamlanınca yükseltilir.
 - Difüzyon modeli
 
 ## Açık sorular
-- Sıkıştırma oranı: 16× (varsayılan) mı, 8× ya da 32× mı
 - Bayt düzeyinde aktivasyon belleği T4'e sığıyor mu (gerekirse gradient checkpointing)
 - Vikipedi, FinePDFs-Edu ve Wikisource'un gerçek Türkçe boyutları
 - Tokenize çıktı (~24,4 GB) nerede saklanacak (Drive'ın ücretsiz alanını aşıyor)

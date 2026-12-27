@@ -18,8 +18,7 @@ Kod: `src/mozaik/eval/` · Betik: `scripts/degerlendir.py`
 BPB = toplam kayıp (nat) / (ln 2 × bayt sayısı)
 ```
 
-- Tokenizer'dan bağımsızdır; Mozaik, hece ve BPE modellerini **adil** karşılaştırmayı sağlar.
-  BPE modeli için kayıp, token'ların kapsadığı bayt sayısına bölünür.
+- Tokenizer'dan bağımsızdır; ileride Mozaik başka modellerle karşılaştırılmak istenirse adil bir ölçüt olur.
 - [veri.md](veri.md)'de her kaynaktan ayrılan ~1 MB'lık doğrulama kümeleri üzerinde hesaplanır.
 - Rapor: **dil bazında** (TR / EN) ve **kaynak bazında** (haber, forum, Vikipedi…).
 - `<pad>` baytları sayılmaz.
@@ -38,7 +37,7 @@ BPB = toplam kayıp (nat) / (ln 2 × bayt sayısı)
 - **Yöntem (SFT):** Aynı log-olasılık yöntemi, sohbet şablonuyla.
 - 0-shot; isteğe bağlı 5-shot.
 - Rastgele tahmin seviyesi raporla birlikte verilir (ör. 4 seçenekte %25). 300M bir model
-  bazı testlerde bu seviyeye yakın kalabilir; asıl karşılaştırma pilot modellerle yapılır.
+  bazı testlerde bu seviyeye yakın kalabilir.
 
 ### Sohbet örnekleri
 
@@ -72,8 +71,8 @@ Her komut tqdm ile ilerleme ve kalan süreyi gösterir.
 | Bölüm | İçerik |
 |---|---|
 | BPB | Dil ve kaynak bazında tablo |
-| Testler | Doğruluk, rastgele seviye, karşılaştırma modelleri |
-| Pilot karşılaştırması | Mozaik (8× / 16× / 32×), hece, BPE: aynı veri ve bütçe |
+| Testler | Doğruluk, rastgele tahmin seviyesi |
+| Pilot | Mozaik-20M'in BPB'si ve örnek çıktıları; 300M ile karşılaştırma |
 | Sohbet | Seçilmiş iyi ve kötü örnekler |
 | Hız | Bayt/saniye, ilk bayta kadar süre, VRAM (T4 ve CPU) |
 
