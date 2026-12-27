@@ -1,6 +1,6 @@
 # Eğitim
 
-Mozaik-300M'nin donanımı, eğitim ayarları ve aşamaları.
+Mozaik-300M'nin donanımı, ön eğitim (base) ve sohbet eğitimi (instruct / SFT).
 
 ## Donanım: 15 × T4
 
@@ -15,10 +15,8 @@ Mozaik-300M'nin donanımı, eğitim ayarları ve aşamaları.
   gradyanlar paylaşılır. Model bölme (FSDP) gerekmez.
 - **GPU'lar aynı kümede olmalı.** DDP, her adımda ~600 MB'lık gradyan alışverişi yapar. GPU'lar
   ayrı Colab/Kaggle hesaplarındaysa birlikte eğitim yapılamaz; ancak ayrı ayrı deneyler koşturulabilir.
-- **Başlatma:** `torchrun --nnodes=<makine> --nproc_per_node=<gpu/makine> scripts/egit.py ...`
-- **Bellek notu:** Bayt düzeyindeki katmanlar 16.384 pozisyonda çalıştığı için aktivasyon belleği
-  hece tasarımından fazladır; gerekirse bayt düzeyinde aktivasyon yeniden hesaplama
-  (gradient checkpointing) açılır.
+- **Bellek notu:** Dizi başına aktivasyon ~3 GB (tahmin). Gerekirse yalnızca bayt düzeyindeki
+  katmanlarda aktivasyon yeniden hesaplama (gradient checkpointing) açılır.
 
 ### T4'e özel ayarlar
 
@@ -30,46 +28,128 @@ Mozaik-300M'nin donanımı, eğitim ayarları ve aşamaları.
 | Logit | Kayıp fp32'de hesaplanır | Sayısal kararlılık |
 | Derleme | `torch.compile` | Küçük katmanları birleştirir |
 
-## Eğitim ayarları (Mozaik-300M)
+## 1. Ön eğitim (base)
+
+Modele dili öğreten ana eğitim. Girdi, [veri.md](veri.md)'deki karışımdan gelen düz metin.
+
+### Ayarlar (Mozaik-300M)
 
 | Ayar | Değer |
 |---|---|
-| Dizi uzunluğu | 16.384 bayt (1.024 blok) |
+| Bağlam | 16.384 bayt = 1.024 blok (tüm eğitim boyunca) |
 | Mikro batch / GPU | 2 dizi (32.768 bayt) |
 | Gradyan biriktirme | 2 adım |
 | Global batch | 15 × 2 × 2 × 16.384 ≈ **~1M bayt** |
-| Toplam | ~13,5 milyar bayt (%70 TR, %30 EN) |
-| Adım sayısı | ~13,7 bin |
+| Toplam | ~26,7 milyar bayt (parametre başına ~90; %50 TR, %50 EN) |
+| Adım sayısı | ~27 bin |
 | Optimizer | AdamW (β₁ 0,9, β₂ 0,95, ε 1e-8), ağırlık azaltma 0,1 |
 | Öğrenme oranı | Tepe 6e-4 |
-| Program | WSD: 500 adım ısınma → sabit → son %10'da doğrusal azalma |
+| Program | WSD: 1.000 adım ısınma → sabit → son %10'da doğrusal azalma |
 | Gradyan kırpma | 1,0 |
 | Checkpoint | 30 dakikada bir + her aşama sonunda |
 
-Mikro batch, bellek ölçümüne göre ayarlanır; global batch ~1M baytta sabit tutulur
-(~2,3 Türkçe kelime/blok ile kabaca ~150 bin kelime).
+### Çalıştırma
 
-### Süre
+```bash
+# Tek GPU (pilot)
+python scripts/egit.py --asama base --model mozaik-20m --veri veri/pilot/
+
+# 15 T4 (ör. 4 makine; GPU sayısı makineye göre)
+torchrun --nnodes=4 --nproc_per_node=4 --rdzv_endpoint=<ana_makine>:29500 \
+    scripts/egit.py --asama base --model mozaik-300m --veri veri/tam/ --cikti checkpoints/base/
+
+# Kaldığı yerden devam
+python scripts/egit.py ... --devam checkpoints/base/son.pt
+```
+
+### Akış
+
+1. Veri yükleyici her dil ve kaynaktan, [veri.md](veri.md)'deki oranlarla örnekler. Belgeler
+   `<eos>` ile biter, 16'nın katına `<pad>` ile tamamlanır ve 16.384 baytlık dizilere paketlenir.
+2. **Soğuma:** WSD'nin son %10'unda yüksek kaliteli kaynakların payı artırılır, dil oranı korunur.
+3. Sonuç: `checkpoints/base/mozaik-300m-base.pt`. Bu model metni tamamlar, ama talimat izlemez.
+
+## 2. Sohbet eğitimi (instruct / SFT)
+
+Base modeli soru-cevap ve sohbet formatına alıştırır. Girdi, [veri.md](veri.md#4-sohbet-eğitimi-sft)'deki
+~50 bin konuşma (%50 TR, %50 EN) ve Mozaik kimlik seti.
+
+### Ayarlar
+
+| Ayar | Değer |
+|---|---|
+| Başlangıç | `mozaik-300m-base.pt` |
+| Veri | ~50 bin konuşma, sohbet şablonunda ([tokenizer.md](tokenizer.md#sohbet-şablonu)) |
+| Kayıp | Yalnızca asistan mesajlarının baytları ve `<\|son\|>` |
+| Tur | 2–3 |
+| Öğrenme oranı | Tepe 2e-5, 100 adım ısınma, kosinüs azalma |
+| Global batch | ~64 konuşma |
+| Dizi | Konuşma başına bir dizi; 16.384 baytı aşanlar elenir. Kısa konuşmalar paketlenebilir. |
+
+### Çalıştırma
+
+```bash
+torchrun ... scripts/egit.py --asama sft --model mozaik-300m \
+    --baslangic checkpoints/base/mozaik-300m-base.pt \
+    --veri veri/sft/ --cikti checkpoints/sft/
+```
+
+### Akış
+
+1. Her mesaj sonu `<|son|>` ve blok sınırına hizalanır; asistan yanıtı yeni bir blokla başlar.
+2. Kullanıcı ve sistem mesajlarının hedefleri maskelenir.
+3. Sonuç: `checkpoints/sft/mozaik-300m-sohbet.pt`.
+4. Aşırı ezberlemeyi izlemek için ayrılmış ~1.000 konuşmalık doğrulama kümesinde kayıp takip edilir.
+
+## 3. Ara örnek çıktılar
+
+Her iki eğitimde de model, eğitim sürerken **belirli aralıklarla örnek metin üretir.** Böylece
+modelin nasıl geliştiği kayıp sayısının ötesinde gözle de izlenir.
+
+| | Base | SFT |
+|---|---|---|
+| Sıklık | Her 1.000 adımda | Her 200 adımda ve her tur sonunda |
+| İstemler | Sabit 6 istem: 3 TR, 3 EN, metin başlangıcı | Sabit 6 soru: 3 TR, 3 EN, sohbet şablonunda |
+| Örnekleme | Sıcaklık 0,8, top-p 0,95, en fazla 256 bayt | Sıcaklık 0,7, top-p 0,9, en fazla 512 bayt |
+
+Örnek istemler (`src/mozaik/train/ornekler.py` içinde sabit):
+
+```
+base:  "Türkiye'nin en kalabalık şehri"   "The history of mathematics"
+       "Bir varmış bir yokmuş,"           "Once upon a time,"
+sft:   "Fotosentez nedir? Kısaca anlat."  "What is the capital of France?"
+       "Bana kısa bir şiir yaz."          "Translate to Turkish: Good morning!"
+```
+
+- Örnekler yalnızca ana süreçte (rank 0) üretilir; diğer GPU'lar beklemez.
+- Çıktı terminalde tqdm çubuğunu bozmadan (`tqdm.write`) gösterilir ve
+  `checkpoints/<asama>/ornekler.jsonl` dosyasına adım numarasıyla eklenir.
+- Aynı istemler aynı tohum (seed) ile üretilir; adımlar arası karşılaştırma kolaylaşır.
+
+Örnek görünüm:
+
+```
+──── adım 12000 · kayıp 0,94 · BPB 1,21 ────
+[TR] Türkiye'nin en kalabalık şehri İstanbul'dur. Şehir, Asya ile Avrupa arasında…
+[EN] Once upon a time, there was a little fox who lived near the river…
+eğitim:  44%|████▍     | 12000/27161 [2:41:10<3:24:02, 1,24 adım/s, kayıp=0,94, lr=6e-4]
+```
+
+## Süre
 
 | Aşama | Veri | Süre (15 T4) |
 |---|---:|---:|
 | Pilot (Mozaik-20M) | ~250 MB | dakikalar |
-| Ön eğitim (Mozaik-300M) | ~13,5 milyar bayt | **~3–4 saat** |
+| Ön eğitim (Mozaik-300M) | ~26,7 milyar bayt | **~6–8 saat** |
 | SFT | ~50 bin konuşma × 2–3 tur | < 30 dakika |
 
-## Aşamalar
-
-1. **Pilot (Mozaik-20M):** Kod, veri hattı ve nedensellik doğrulanır. Sıkıştırma oranı
-   (8× / 16× / 32×) ve karşılaştırma modelleri (hece, BPE) denenir.
-   Bkz. [mimari.md](mimari.md#karşılaştırma-modelleri-pilot).
-2. **Ön eğitim:** Karışım ve tur ağırlıkları [veri.md](veri.md)'de. Her batch ~%70 Türkçe,
-   ~%30 İngilizce. Son %10'da (soğuma) yüksek kaliteli kaynakların payı artırılır.
-3. **SFT:** Öğrenme oranı 2e-5, 2–3 tur, yalnızca asistan mesajlarında kayıp.
-4. **Değerlendirme:** Dil ve kaynak bazında BPB, Türkçe ve İngilizce testler, sohbet örnekleri.
+Ön eğitim: 4,35×10¹⁸ FLOP; ~300 TFLOPS ile teorik ~4 saat, bayt düzeyindeki küçük katmanların
+verimsizliğiyle gerçekçi ~6–8 saat.
 
 ## İzleme
 
 - Her adımda: kayıp, gradyan normu, öğrenme oranı, saniyedeki bayt, GradScaler ölçeği.
-- Her 1.000 adımda: kaynak ve dil bazında doğrulama BPB'si, iki dilde birkaç örnek üretim.
+- Her 1.000 adımda: dil ve kaynak bazında doğrulama BPB'si ve örnek çıktılar.
 - Kayıp birden düşerse nedensellik sızıntısından şüphelenilir ve test çalıştırılır.
 - İlerleme tqdm ile yalnızca ana süreçte gösterilir ([gelistirme.md](gelistirme.md#betikler-ve-ilerleme-göstergesi)).
+- Değerlendirme: [degerlendirme.md](degerlendirme.md). Eğitilen modeli kullanmak: [cikarim.md](cikarim.md).

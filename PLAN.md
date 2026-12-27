@@ -29,15 +29,22 @@ Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 - Üretimde yarım blok ve birim, yerel decoder tarafından tamamlanır.
 
 ### Eğitim
-- Bütçe: **~13,5 milyar bayt**, parametre başına ~46 bayt (≈ 20 hece ≈ 11 BPE tokeni).
-- Pay: **%70 Türkçe (~9,45B bayt), %30 İngilizce (~4,05B bayt).**
-- Veri: 20 kaynaktan ~11,85 GB benzersiz metin (TR 15 kaynak ~7,85 GB, EN 5 kaynak ~4 GB).
+- Bütçe: **parametre başına ~90 bayt → ~26,7 milyar bayt** (≈ 40 hece ≈ 20 BPE tokeni, Chinchilla).
+- Pay: **%50 Türkçe (~13,4B bayt), %50 İngilizce (~13,3B bayt).**
+- Bağlam: **16.384 bayt → 1.024 blok** (16× sıkıştırma), tüm eğitim boyunca.
+- Veri: 20 kaynaktan ~24,4 GB benzersiz metin (TR 15 kaynak ~11,1 GB, EN 5 kaynak ~13,3 GB).
   Ayrıntılar: [docs/veri.md](docs/veri.md)
-- SFT: ~50 bin konuşma (~35 bin TR, ~15 bin EN) + iki dilli Mozaik kimlik seti.
-- Donanım: **15 × T4**, veri paralelliği (DDP). Ön eğitim ~3–4 saat.
+- SFT: ~50 bin konuşma (~25 bin TR, ~25 bin EN) + iki dilli Mozaik kimlik seti.
+- Eğitim sırasında belirli aralıklarla TR ve EN örnek çıktılar üretilir.
+- Donanım: **15 × T4**, veri paralelliği (DDP). Ön eğitim ~6–8 saat.
 - fp16 + GradScaler (T4 bf16 desteklemiyor), torch.compile, AdamW, WSD öğrenme oranı programı.
-- Global batch ~1M bayt, ~13,7 bin adım. Checkpoint 30 dakikada bir.
-- Ayrıntılar: [docs/egitim.md](docs/egitim.md)
+- Global batch ~1M bayt, ~27 bin adım. Checkpoint 30 dakikada bir.
+- Ayrıntılar: [docs/egitim.md](docs/egitim.md) · Değerlendirme: [docs/degerlendirme.md](docs/degerlendirme.md)
+
+### Çıkarım
+- KV önbelleği (~25 MB, tam bağlam), konvolüsyon durum önbelleği, ön doldurma, akışlı UTF-8 çözme,
+  fp16 / int8 / int4, `torch.compile` + CUDA graphs.
+- Ayrıntılar: [docs/cikarim.md](docs/cikarim.md)
 
 ### Lisans
 - Kod ve ağırlıklar: Apache 2.0.
@@ -62,12 +69,13 @@ Her aşama kendi testleriyle biter. Sürüm, aşama tamamlanınca yükseltilir.
 | 1 | Bayt girdisi: `encode`/`decode`, özel tokenler, sohbet şablonu, blok hizalaması | `src/mozaik/tokenizer/` | 0.2.0 | Kayıpsızlık ve hizalama testleri geçer | ⬜ |
 | 2 | Veri hattı: akışla okuma, temizlik, tekrar ayıklama, `uint8` dosyalar + dizin, veri yükleyici | `src/mozaik/data/`, `scripts/veri_hazirla.py` | 0.3.0 | ~250 MB pilot verisi hazır | ⬜ |
 | 3 | Model: katmanlar, iki aşamalı encoder, global transformer, iki aşamalı decoder | `src/mozaik/model/` | 0.4.0 | Şekil, parametre ve nedensellik testleri geçer | ⬜ |
-| 4 | Eğitim döngüsü: DDP, fp16 + GradScaler, WSD, checkpoint, tqdm, kayıt | `src/mozaik/train/`, `scripts/egit.py` | 0.5.0 | Tek GPU'da minik eğitimde kayıp düşer; checkpoint'ten devam çalışır | ⬜ |
-| 5 | Değerlendirme: dil ve kaynak bazında BPB, TR/EN testler, örnek üretim | `src/mozaik/eval/`, `scripts/degerlendir.py` | 0.6.0 | Pilot modeli uçtan uca değerlendirilir | ⬜ |
+| 4 | Eğitim döngüsü: DDP, fp16 + GradScaler, WSD, checkpoint, tqdm, ara örnek çıktılar | `src/mozaik/train/`, `scripts/egit.py` | 0.5.0 | Tek GPU'da minik eğitimde kayıp düşer; checkpoint'ten devam çalışır | ⬜ |
+| 5 | Çıkarım: KV ve konvolüsyon önbelleği, örnekleme, akışlı UTF-8, sohbet | `src/mozaik/inference/`, `scripts/uret.py`, `scripts/sohbet.py` | 0.6.0 | Önbellekli üretim = önbelleksiz forward; pilot model metin üretir | ⬜ |
+| 5b | Değerlendirme: dil ve kaynak bazında BPB, TR/EN testler, sohbet seti | `src/mozaik/eval/`, `scripts/degerlendir.py` | 0.6.x | Pilot modeli uçtan uca değerlendirilir | ⬜ |
 | 6 | Karşılaştırma modelleri: hece tokenizer, BPE + standart transformer | `src/mozaik/` | 0.7.0 | Aynı veri hattıyla eğitilebilirler | ⬜ |
 | 7 | Pilot (Mozaik-20M): sıkıştırma oranı ve karşılaştırmalar | `notebooks/`, `docs/` | — | Ayarlar kesinleşir, sonuçlar DEVLOG'a yazılır | ⬜ |
-| 8 | Tam veri ve ön eğitim (Mozaik-300M, ~13,5B bayt, 15 T4) | `data/`, `train/` | 0.8.0 | Eğitim biter, BPB raporlanır | ⬜ |
-| 9 | Üretim ve SFT: önbellekli üretim, SFT verisi, kimlik seti, sohbet eğitimi | `model/uretim.py`, `train/` | 0.9.0 | İki dilde sohbet örnekleri | ⬜ |
+| 8 | Tam veri ve ön eğitim (Mozaik-300M, ~26,7B bayt, 15 T4) | `data/`, `train/` | 0.8.0 | Eğitim biter, BPB raporlanır | ⬜ |
+| 9 | SFT: sohbet verisi, kimlik seti, sohbet eğitimi | `data/`, `train/` | 0.9.0 | İki dilde sohbet örnekleri | ⬜ |
 | 10 | Yayın: model kartı, `ATTRIBUTION.md`, Hugging Face, demo | kök dizin | 1.0.0 | Model yayında | ⬜ |
 
 - 3. ve 4. aşamalar 2. aşamayla paralel yürüyebilir (model sahte veriyle test edilir).
@@ -85,4 +93,4 @@ Her aşama kendi testleriyle biter. Sürüm, aşama tamamlanınca yükseltilir.
 - Sıkıştırma oranı: 16× (varsayılan) mı, 8× ya da 32× mı
 - Bayt düzeyinde aktivasyon belleği T4'e sığıyor mu (gerekirse gradient checkpointing)
 - Vikipedi, FinePDFs-Edu ve Wikisource'un gerçek Türkçe boyutları
-- Parametre başına ~46 bayt (~11 BPE tokeni); sonuç zayıf çıkarsa veri artırılabilir
+- Tokenize çıktı (~24,4 GB) nerede saklanacak (Drive'ın ücretsiz alanını aşıyor)

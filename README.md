@@ -21,7 +21,7 @@
 ![Bağlam](https://img.shields.io/badge/bağlam-16K_bayt-ff69b4?style=flat-square)
 ![Sıkıştırma](https://img.shields.io/badge/sıkıştırma-4×4%3D16×-00bcd4?style=flat-square)
 ![Dil](https://img.shields.io/badge/dil-🇹🇷_Türkçe_%2B_🇬🇧_English-e30a17?style=flat-square)
-![Veri](https://img.shields.io/badge/veri-~13,5B_bayt-ffa000?style=flat-square)
+![Veri](https://img.shields.io/badge/veri-~26,7B_bayt-ffa000?style=flat-square)
 ![Donanım](https://img.shields.io/badge/donanım-15×T4-76B900?style=flat-square&logo=nvidia&logoColor=white)
 
 </div>
@@ -32,7 +32,7 @@
 
 **Mozaik**, küçük parçalardan büyük bir resim oluşturur. Bu model de metni en küçük
 parçalarından, **UTF-8 baytlarından** okur ve onları adım adım birleştirerek anlam kurar.
-**Sıfırdan eğitilir** ve **Türkçe (%70) ile İngilizce (%30)** konuşur.
+**Sıfırdan eğitilir** ve **Türkçe ile İngilizceyi eşit ağırlıkta (%50 / %50)** konuşur.
 
 Çoğu dil modeli metni bir tokenizer'la parçalara böler. Mozaik'in tokenizer'ı yoktur: baytlar
 iki aşamada **16 kat** sıkıştırılır, böylece büyük model kısa bir blok dizisi üzerinde çalışır.
@@ -76,7 +76,7 @@ flowchart LR
 | 🧠 **Global transformer** | 1.024 blok üzerinde asıl düşünmeyi yapar | ~271M |
 | 🔓 **Yerel decoder** | Blokları önce birimlere, sonra baytlara açar | ~11M |
 
-📖 Ayrıntılar: [docs/mimari.md](docs/mimari.md) · 🏋️ Eğitim: [docs/egitim.md](docs/egitim.md)
+📖 Ayrıntılar: [docs/mimari.md](docs/mimari.md) · 🏋️ Eğitim: [docs/egitim.md](docs/egitim.md) · 📊 Değerlendirme: [docs/degerlendirme.md](docs/degerlendirme.md) · ⚡ Çıkarım: [docs/cikarim.md](docs/cikarim.md)
 
 ---
 
@@ -93,6 +93,20 @@ flowchart LR
 - ✅ **İki dile eşit:** Dil seçimi, heceleme ya da sözlük kararı gerekmez
 
 📖 Ayrıntılar: [docs/tokenizer.md](docs/tokenizer.md) · 📚 Veri setleri: [docs/veri.md](docs/veri.md)
+
+---
+
+## ⚡ Kullanım
+
+```bash
+# Metin tamamlama
+python scripts/uret.py --checkpoint checkpoints/base/mozaik-300m-base.pt --istem "Bir varmış bir yokmuş,"
+
+# Sohbet
+python scripts/sohbet.py --checkpoint checkpoints/sft/mozaik-300m-sohbet.pt
+```
+
+KV önbelleği yalnızca bloklar için tutulduğundan tam bağlamda bile ~25 MB'tır.
 
 ---
 
@@ -121,7 +135,8 @@ mozaik/
 │   ├── data/        📚 veri hattı, blok hizalaması
 │   ├── model/       🧠 encoder, transformer, decoder
 │   ├── train/       🏋️ eğitim döngüsü
-│   └── eval/        📊 değerlendirme
+│   ├── eval/        📊 değerlendirme
+│   └── inference/   ⚡ üretim, KV önbelleği
 ├── 🧪 tests/
 ├── ▶️ scripts/      çalıştırma betikleri
 ├── 📓 notebooks/    Colab notebook'ları

@@ -1,8 +1,8 @@
 # Veri Setleri
 
-Mozaik-300M **iki dilli** bir modeldir: eğitimde görülen baytların **%70'i Türkçe, %30'u
-İngilizce**. Toplam bütçe **~13,5 milyar bayt**, parametre başına ~46 bayt. Her dilde tek bir dev
-web derlemi yerine çok sayıda farklı alandan seçilmiş parçalar kullanılır.
+Mozaik-300M **iki dilli** bir modeldir: eğitimde görülen baytların **%50'si Türkçe, %50'si
+İngilizce**. Toplam bütçe **parametre başına ~90 bayt**, yani 295M × 90 ≈ **~26,7 milyar bayt**.
+Her dilde tek bir dev web derlemi yerine çok sayıda farklı alandan seçilmiş parçalar kullanılır.
 
 > Bağlantılar, lisanslar ve boyutlar 27 Aralık 2026'da veri seti sayfalarından kontrol edildi.
 > Kullanmadan önce lisansı tekrar kontrol edin. Kullanılan her set `ATTRIBUTION.md`'ye
@@ -12,58 +12,60 @@ web derlemi yerine çok sayıda farklı alandan seçilmiş parçalar kullanılı
 
 | | Türkçe | İngilizce | Toplam |
 |---|---:|---:|---:|
-| Pay (görülen bayt) | %70 | %30 | %100 |
-| Eğitimde görülen | ~9,45 milyar bayt | ~4,05 milyar bayt | **~13,5 milyar bayt** |
-| Benzersiz metin | ~7,85 GB | ~4 GB | **~11,85 GB** |
-| Sıkıştırılmış indirme | ~3,5 GB | ~1,8 GB | ~5,3 GB |
-| Diskte (`uint8` + dizin) | ~7,85 GB | ~4 GB | **~11,9 GB** |
+| Pay (görülen bayt) | %50 | %50 | %100 |
+| Eğitimde görülen | ~13,4 milyar bayt | ~13,3 milyar bayt | **~26,7 milyar bayt** |
+| Benzersiz metin | ~11,1 GB | ~13,3 GB | **~24,4 GB** |
+| Sıkıştırılmış indirme | ~4,9 GB | ~5,9 GB | ~10,8 GB |
+| Diskte (`uint8` + dizin) | ~11,1 GB | ~13,3 GB | **~24,4 GB** |
 | Kaynak sayısı | 15 | 5 | 20 |
 
 - Token = bayt; metnin boyutu doğrudan token sayısıdır (1 GB ≈ 1 milyar bayt).
-- **Bütçe:** Parametre başına ~46 bayt. Bilgi miktarı olarak parametre başına ~20 heceye ya da
-  ~11 BPE tokenine denk gelir (Türkçede hece ≈ 2,1 bayt, BPE tokeni ≈ 4,5 bayt).
+- **Bütçe:** Parametre başına ~90 bayt. Bilgi miktarı olarak parametre başına ~40 heceye ya da
+  ~20 BPE tokenine (Chinchilla oranı) denk gelir.
 - Pilot: aynı karışımdan ~250 MB.
 
-## 1. Ön eğitim: Türkçe (%70)
+## 1. Ön eğitim: Türkçe (%50)
 
 | Alan | Veri seti | Alt küme | Alınacak | ~Boyut | Tur | Lisans |
 |---|---|---|---|---:|---:|---|
-| Genel web (kaliteli) | [epfml/FineWeb2-HQ](https://huggingface.co/datasets/epfml/FineWeb2-HQ) | `tur_Latn` | Rastgele ~1,2M belge | 3,75 GB | 1 | ODC-By 1.0 |
-| Ansiklopedi | [BILGEM-AI/BILGE-Wiki-Tr-Plus](https://huggingface.co/datasets/BILGEM-AI/BILGE-Wiki-Tr-Plus) | — | `quality_score`'u en yüksek ~200 bin madde | 600 MB | 2 | CC BY 4.0¹ |
-| Eğitici belgeler | [HuggingFaceFW/finepdfs-edu](https://huggingface.co/datasets/HuggingFaceFW/finepdfs-edu) | `tur_Latn` | ~500 MB | 500 MB | 2 | ODC-By 1.0 |
-| Haber | [turkish-nlp-suite/Havadis](https://huggingface.co/datasets/turkish-nlp-suite/Havadis) | — | Rastgele ~150 bin haber | 600 MB | 1 | CC BY-SA 4.0 |
-| Forum sohbetleri | [turkish-nlp-suite/ForumSohbetleri](https://huggingface.co/datasets/turkish-nlp-suite/ForumSohbetleri) | 11 forumdan dengeli | ~120 bin konu | 600 MB | 1 | CC BY-SA 4.0 |
-| Kültür ve sanat | [turkish-nlp-suite/OzenliDerlem](https://huggingface.co/datasets/turkish-nlp-suite/OzenliDerlem) | `KulturHaritasi` | ~80 bin yazı | 300 MB | 1 | CC BY-SA 4.0 |
-| Teknoloji | OzenliDerlem | `TeknoYazilar` | ~85 bin yazı | 200 MB | 1 | CC BY-SA 4.0 |
+| Genel web (kaliteli) | [epfml/FineWeb2-HQ](https://huggingface.co/datasets/epfml/FineWeb2-HQ) | `tur_Latn` | Rastgele ~1,5M belge | 4,7 GB | 1 | ODC-By 1.0 |
+| Ansiklopedi | [BILGEM-AI/BILGE-Wiki-Tr-Plus](https://huggingface.co/datasets/BILGEM-AI/BILGE-Wiki-Tr-Plus) | — | `quality_score`'a göre en iyiler | 800 MB³ | 2 | CC BY 4.0¹ |
+| Eğitici belgeler | [HuggingFaceFW/finepdfs-edu](https://huggingface.co/datasets/HuggingFaceFW/finepdfs-edu) | `tur_Latn` | ~900 MB | 900 MB³ | 2 | ODC-By 1.0 |
+| Haber | [turkish-nlp-suite/Havadis](https://huggingface.co/datasets/turkish-nlp-suite/Havadis) | — | Rastgele ~260 bin haber | 1 GB | 1 | CC BY-SA 4.0 |
+| Forum sohbetleri | [turkish-nlp-suite/ForumSohbetleri](https://huggingface.co/datasets/turkish-nlp-suite/ForumSohbetleri) | 11 forumdan dengeli | ~200 bin konu | 1 GB | 1 | CC BY-SA 4.0 |
+| Kültür ve sanat | [turkish-nlp-suite/OzenliDerlem](https://huggingface.co/datasets/turkish-nlp-suite/OzenliDerlem) | `KulturHaritasi` | Tamamı (133 bin) | 485 MB | 1 | CC BY-SA 4.0 |
+| Teknoloji | OzenliDerlem | `TeknoYazilar` | Tamamı (161 bin) | 373 MB | 1 | CC BY-SA 4.0 |
 | Gezi yazıları | OzenliDerlem | `GeziNotlari` | Tamamı (33 bin) | 173 MB | 1 | CC BY-SA 4.0 |
 | Popüler bilim | OzenliDerlem | `PopularBilim` | Tamamı (23 bin) | 97 MB | 2 | CC BY-SA 4.0 |
 | Köşe yazıları | OzenliDerlem | `YazarinKaleminden` | Tamamı (75 bin) | ~60 MB | 1 | CC BY-SA 4.0 |
 | Masallar | OzenliDerlem | `MasalMasal` | Tamamı (2,6 bin) | 9 MB | 2 | CC BY-SA 4.0 |
 | Klasik metinler | [wikimedia/wikisource](https://huggingface.co/datasets/wikimedia/wikisource) | `20231201.tr` | Tamamı (7,2 bin metin) | ölçülecek | 2 | CC BY-SA 3.0 / GFDL |
-| Sentetik hikâye | [BILGEM-AI/BILGE-Synthetic-Stories](https://huggingface.co/datasets/BILGEM-AI/BILGE-Synthetic-Stories) | — | ~90 bin hikâye | 500 MB | 1 | Apache 2.0 |
-| Sentetik matematik | [BILGEM-AI/BILGE-Synthetic-Math](https://huggingface.co/datasets/BILGEM-AI/BILGE-Synthetic-Math) | — | ~110 bin anlatım | 400 MB | 2 | Apache 2.0 |
+| Sentetik hikâye | [BILGEM-AI/BILGE-Synthetic-Stories](https://huggingface.co/datasets/BILGEM-AI/BILGE-Synthetic-Stories) | — | ~155 bin hikâye | 900 MB | 1 | Apache 2.0 |
+| Sentetik matematik | [BILGEM-AI/BILGE-Synthetic-Math](https://huggingface.co/datasets/BILGEM-AI/BILGE-Synthetic-Math) | — | ~135 bin anlatım | 500 MB | 2 | Apache 2.0 |
 | Yemek tarifleri | [Ethosoft/Turkish-Recipe-Corpus](https://huggingface.co/datasets/Ethosoft/Turkish-Recipe-Corpus) | `structured` | Tamamı (74,8 bin tarif) | ~60 MB | 1 | CC BY 4.0 |
-| **Toplam** | | | | **~7,85 GB** | | |
+| **Toplam** | | | | **~11,1 GB** | | |
 
-Tekrarlarla görülen: 7,85 GB + 1,6 GB (2 turlu kaynaklar) ≈ **9,45 milyar bayt**.
+Tekrarlarla görülen: 11,1 GB + 2,3 GB (2 turlu kaynaklar) ≈ **13,4 milyar bayt**.
+
+³ Sayfada Türkçe alt kümenin boyutu verilmiyor; kaynak daha küçük çıkarsa fark FineWeb2-HQ'dan tamamlanır.
 
 ¹ Kartta CC BY 4.0 yazıyor, ama metin Vikipedi'den geldiği için asıl lisans CC BY-SA.
 
 OzenliDerlem'in diğer alt kümeleri (`ViralMedya`, `SusluTrendler`, `Perdearkasi-Yorumlar`,
 `Serzenisler`) kalite açısından gerekli görülmediği için alınmıyor.
 
-## 2. Ön eğitim: İngilizce (%30)
+## 2. Ön eğitim: İngilizce (%50)
 
 İngilizcede veri çok bol olduğu için tekrar yapılmaz; her bayt yeni veridir.
 
 | Alan | Veri seti | Alt küme | Alınacak | ~Boyut | Lisans |
 |---|---|---|---|---:|---|
-| Eğitici web | [HuggingFaceFW/fineweb-edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu) | `sample-10BT` | Rastgele | 1,7 GB | ODC-By 1.0 |
-| Sentetik ders kitabı | [HuggingFaceTB/cosmopedia](https://huggingface.co/datasets/HuggingFaceTB/cosmopedia) | `openstax`, `khanacademy`, `wikihow`, `stories`, `stanford` | Alt kümelerden dengeli | 0,8 GB | Apache 2.0 |
-| Ansiklopedi | [wikimedia/wikipedia](https://huggingface.co/datasets/wikimedia/wikipedia) | `20231101.en` | Rastgele | 0,7 GB | CC BY-SA 3.0 / GFDL |
-| Klasik kitaplar | [manu/project_gutenberg](https://huggingface.co/datasets/manu/project_gutenberg) | `en` | Rastgele | 0,4 GB | Kamu malı² |
-| Matematik | [HuggingFaceTB/finemath](https://huggingface.co/datasets/HuggingFaceTB/finemath) | `finemath-4plus` | Rastgele | 0,4 GB | ODC-By 1.0 |
-| **Toplam** | | | | **~4 GB** | |
+| Eğitici web | [HuggingFaceFW/fineweb-edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu) | `sample-10BT` | Rastgele | 6,5 GB | ODC-By 1.0 |
+| Sentetik ders kitabı | [HuggingFaceTB/cosmopedia](https://huggingface.co/datasets/HuggingFaceTB/cosmopedia) | `openstax`, `khanacademy`, `wikihow`, `stories`, `stanford`, `auto_math_text` | Alt kümelerden dengeli | 2,5 GB | Apache 2.0 |
+| Ansiklopedi | [wikimedia/wikipedia](https://huggingface.co/datasets/wikimedia/wikipedia) | `20231101.en` | Rastgele | 2 GB | CC BY-SA 3.0 / GFDL |
+| Klasik kitaplar | [manu/project_gutenberg](https://huggingface.co/datasets/manu/project_gutenberg) | `en` | Rastgele | 1,3 GB | Kamu malı² |
+| Matematik | [HuggingFaceTB/finemath](https://huggingface.co/datasets/HuggingFaceTB/finemath) | `finemath-4plus` | Rastgele | 1 GB | ODC-By 1.0 |
+| **Toplam** | | | | **~13,3 GB** | |
 
 ² Kitaplar ABD'de kamu malı. Project Gutenberg başlık ve dipnotları (lisans metni) temizlikte silinir.
 
@@ -71,7 +73,7 @@ OzenliDerlem'in diğer alt kümeleri (`ViralMedya`, `SusluTrendler`, `Perdearkas
 
 ### Karışım ve soğuma
 
-- Eğitim boyunca her batch ~%70 Türkçe, ~%30 İngilizce bayt içerecek şekilde örneklenir.
+- Eğitim boyunca her batch ~%50 Türkçe, ~%50 İngilizce bayt içerecek şekilde örneklenir.
 - **Soğuma (cooldown):** WSD programının son ~%10'unda yüksek kaliteli kaynakların payı artırılır
   (Vikipedi, FinePDFs-Edu, popüler bilim, matematik, Cosmopedia), dil oranı korunur.
 
@@ -83,7 +85,8 @@ OzenliDerlem'in diğer alt kümeleri (`ViralMedya`, `SusluTrendler`, `Perdearkas
   sütunu okunmalı. Bu çalışmazsa dosyalar tek tek indirilip metni alındıktan sonra silinir.
 - Temizlenmiş metin `uint8` bayt dosyalarına, belge sınırları `uint64` dizin dosyasına yazılır.
   Her dosya tek bir kaynağa aittir; karışım oranları eğitimde ayarlanabilir.
-- Diskte ~11,9 GB; Google Drive'ın ücretsiz 15 GB alanına sığar.
+- Diskte ~24,4 GB. Google Drive'ın ücretsiz 15 GB alanını aşar; eğitim makinelerinin diskinde
+  ya da paylaşılan bir depolamada tutulmalıdır.
 
 ```python
 from datasets import load_dataset
@@ -112,10 +115,10 @@ FineWeb-Edu'dan (İngilizce) tamamlanır.
 
 ## 4. Sohbet eğitimi (SFT)
 
-Hedef: **~50 bin konuşma**, ~%70 Türkçe, ~%30 İngilizce; toplam ~150–200 MB. Araç çağrısı
+Hedef: **~50 bin konuşma**, ~%50 Türkçe, ~%50 İngilizce; toplam ~150–200 MB. Araç çağrısı
 (tool calling), kod ve uzun akıl yürütme verisi elenir.
 
-### Türkçe (~35 bin)
+### Türkçe (~25 bin)
 
 | Veri seti | Boyut | Alınacak | Lisans | Neden |
 |---|---:|---:|---|---|
@@ -123,22 +126,22 @@ Hedef: **~50 bin konuşma**, ~%70 Türkçe, ~%30 İngilizce; toplam ~150–200 M
 | [OpenAssistant/oasst2](https://huggingface.co/datasets/OpenAssistant/oasst2) | 135 bin mesaj | `lang == "tr"` ağaçlarının tamamı | Apache 2.0 | Çok turlu, insan yazımı görünüyor. |
 | [SoAp9035/everyday-conversations-tur](https://huggingface.co/datasets/SoAp9035/everyday-conversations-tur) | 3.000 | Tamamı | Apache 2.0 | Günlük sohbet, 6–8 mesaj. |
 | [emreseyhan/Turkish-customer-service-conversations](https://huggingface.co/datasets/emreseyhan/Turkish-customer-service-conversations) | 2.695 | Tamamı | CC BY 4.0 | Çağrı merkezi diyalogları, 2–17 mesaj. |
-| [MarulAI/Marul-SFT-TR](https://huggingface.co/datasets/MarulAI/Marul-SFT-TR) | 99.847 | ~10 bin | Apache 2.0 (atıf ister) | Çok turlu, 18 kategori. Araç, kod ve `reasoning_content` atılır. |
-| [cisimcik/turkish-chat-max-25k](https://huggingface.co/datasets/cisimcik/turkish-chat-max-25k) | 24.543 | ~5 bin | Apache 2.0 | Özetleme, çeviri, yaratıcı yazı, sohbet. |
-| [akoksal/muri-it](https://huggingface.co/datasets/akoksal/muri-it) | 18.010 Türkçe | ~5 bin | Apache 2.0 | İnsan yazımı metinden ters talimat. `language == "tur"`. |
+| [MarulAI/Marul-SFT-TR](https://huggingface.co/datasets/MarulAI/Marul-SFT-TR) | 99.847 | ~6 bin | Apache 2.0 (atıf ister) | Çok turlu, 18 kategori. Araç, kod ve `reasoning_content` atılır. |
+| [cisimcik/turkish-chat-max-25k](https://huggingface.co/datasets/cisimcik/turkish-chat-max-25k) | 24.543 | ~3 bin | Apache 2.0 | Özetleme, çeviri, yaratıcı yazı, sohbet. |
+| [akoksal/muri-it](https://huggingface.co/datasets/akoksal/muri-it) | 18.010 Türkçe | ~3 bin | Apache 2.0 | İnsan yazımı metinden ters talimat. `language == "tur"`. |
 | [Quardo/wikipedia-turkish-qa-v2](https://huggingface.co/datasets/Quardo/wikipedia-turkish-qa-v2) | 63.777 makale | ~3 bin soru-cevap | WTFPL | Vikipedi'den bilgi soruları (o3-mini ile üretilmiş; elden geçirilmeli). |
 | [Ethosoft/Turkish-Recipe-Corpus](https://huggingface.co/datasets/Ethosoft/Turkish-Recipe-Corpus) | 74,8 bin | `instruction`'dan ~2 bin | CC BY 4.0 | Yemek tarifi isteği ve cevabı. |
 | [nisancoskun/turkish_general_knowledge_qa](https://huggingface.co/datasets/nisancoskun/turkish_general_knowledge_qa) | 1.000 | Tamamı | MIT | Genel kültür. |
 | [ritterlich/tr-alignment-dataset](https://huggingface.co/datasets/ritterlich/tr-alignment-dataset) | 9,93 bin | ~2 bin (`chosen`) | Apache 2.0 | Güvenlik; uydurma bilgi yerine "bilmiyorum" demek. |
 
-### İngilizce (~15 bin)
+### İngilizce (~25 bin)
 
 | Veri seti | Boyut | Alınacak | Lisans | Neden |
 |---|---:|---:|---|---|
-| [HuggingFaceTB/smol-smoltalk](https://huggingface.co/datasets/HuggingFaceTB/smol-smoltalk) | 485 bin | ~8 bin | Apache 2.0 | 1B altı modeller için hazırlanmış sohbet karışımı. |
-| [databricks/databricks-dolly-15k](https://huggingface.co/datasets/databricks/databricks-dolly-15k) | 15 bin | ~3 bin | CC BY-SA 3.0 | İnsan yazımı, 8 görev türü. |
-| [OpenAssistant/oasst2](https://huggingface.co/datasets/OpenAssistant/oasst2) | 135 bin mesaj | `lang == "en"`'den ~3 bin konuşma | Apache 2.0 | Çok turlu. |
-| [CohereLabs/aya_dataset](https://huggingface.co/datasets/CohereLabs/aya_dataset) | 204 bin | İngilizceden ~1 bin | Apache 2.0 | İnsan yazımı. |
+| [HuggingFaceTB/smol-smoltalk](https://huggingface.co/datasets/HuggingFaceTB/smol-smoltalk) | 485 bin | ~15 bin | Apache 2.0 | 1B altı modeller için hazırlanmış sohbet karışımı. |
+| [databricks/databricks-dolly-15k](https://huggingface.co/datasets/databricks/databricks-dolly-15k) | 15 bin | ~4 bin | CC BY-SA 3.0 | İnsan yazımı, 8 görev türü. |
+| [OpenAssistant/oasst2](https://huggingface.co/datasets/OpenAssistant/oasst2) | 135 bin mesaj | `lang == "en"`'den ~4 bin konuşma | Apache 2.0 | Çok turlu. |
+| [CohereLabs/aya_dataset](https://huggingface.co/datasets/CohereLabs/aya_dataset) | 204 bin | İngilizceden ~2 bin | Apache 2.0 | İnsan yazımı. |
 
 ### İki dilli (her ikisinde)
 

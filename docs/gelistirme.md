@@ -83,8 +83,9 @@ mozaik/
 │   ├── tokenizer/   # bayt girdisi, özel tokenler, sohbet şablonu
 │   ├── data/        # indirme, temizleme, bayt dosyaları, blok hizalaması
 │   ├── model/       # iki aşamalı encoder, global transformer, iki aşamalı decoder
-│   ├── train/       # eğitim döngüsü, checkpoint'ler
-│   └── eval/        # BPB ve Türkçe testler
+│   ├── train/       # eğitim döngüsü, checkpoint'ler, ara örnek çıktılar
+│   ├── eval/        # BPB, Türkçe ve İngilizce testler
+│   └── inference/   # önbellekli üretim, örnekleme, sohbet
 ├── tests/           # pytest testleri (paket yapısını izler)
 ├── scripts/         # komut satırı betikleri (çalıştırma noktası)
 ├── notebooks/       # Colab notebook'ları

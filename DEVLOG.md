@@ -96,5 +96,16 @@
 ### Logo
 - `docs/assets/logo.svg` (karo ızgarasında "M" + yazı) ve `docs/assets/ikon.svg` (yalnızca karolar). README başlığına eklendi; açık ve koyu temada denendi.
 
+### Karar: %50 TR / %50 EN, parametre başına ~90 bayt
+- Dil oranı %50 Türkçe / %50 İngilizce (bayt olarak).
+- Bütçe parametre başına ~90 bayt → ~26,7 milyar bayt (≈ 20 BPE tokeni, Chinchilla). TR ~11,1 GB benzersiz
+  (+2,3 GB tekrar), EN ~13,3 GB. Diskte ~24,4 GB; Drive'ın ücretsiz alanını aşıyor.
+- Bağlam 16.384 bayt → 1.024 blok, tüm eğitim boyunca (kademeli bağlam yok).
+- Ön eğitim ~6–8 saat (15 T4), ~27 bin adım. SFT ~25 bin TR + ~25 bin EN.
+- Yeni paket `src/mozaik/inference/`; önbellekli üretim `model/`'den buraya taşındı.
+- Yeni belgeler: `docs/degerlendirme.md` (BPB, testler, sohbet seti, rapor), `docs/cikarim.md`
+  (KV ve konvolüsyon önbelleği, ön doldurma, akışlı UTF-8, niceleme, CUDA graphs, örnekleme).
+- `docs/egitim.md`: base ve SFT nasıl yapılır; eğitim sırasında sabit istemlerle ara örnek çıktılar.
+
 **Sonraki adım**
 - 1. kod aşaması: bayt girdisi (`encode`/`decode`, özel tokenler, sohbet şablonu, blok hizalaması).

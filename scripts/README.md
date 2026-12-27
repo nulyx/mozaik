@@ -13,7 +13,9 @@ python scripts/<betik>.py --help
 |---|---:|---|
 | `veri_hazirla.py` | 2 | Kaynakları akışla okur, temizler, `uint8` bayt dosyalarına ve dizine yazar |
 | `egit.py` | 4 | Ön eğitim ve SFT (`torchrun` ile çok GPU) |
-| `degerlendir.py` | 5 | BPB, Türkçe ve İngilizce testler, örnek üretim |
+| `uret.py` | 5 | Metin tamamlama (base model) |
+| `sohbet.py` | 5 | Etkileşimli sohbet (SFT model) |
+| `degerlendir.py` | 5b | BPB, Türkçe ve İngilizce testler, sohbet seti |
 | `hece_sozluk.py` | 6 | Karşılaştırma modeli için hece sözlüğü (isteğe bağlı) |
 
 ## Kurallar

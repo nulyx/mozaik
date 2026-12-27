@@ -1,0 +1,142 @@
+# Çıkarım (Inference)
+
+Eğitilmiş Mozaik ile metin üretmek ve sohbet etmek. Kod: `src/mozaik/inference/` ·
+Betikler: `scripts/uret.py`, `scripts/sohbet.py`
+
+## Kullanım
+
+```bash
+# Metin tamamlama (base model)
+python scripts/uret.py --checkpoint checkpoints/base/mozaik-300m-base.pt \
+    --istem "Bir varmış bir yokmuş," --en-fazla 300 --sicaklik 0.8
+
+# Etkileşimli sohbet (SFT model)
+python scripts/sohbet.py --checkpoint checkpoints/sft/mozaik-300m-sohbet.pt
+```
+
+```python
+from mozaik.inference import Uretici
+
+uretici = Uretici.yukle("checkpoints/sft/mozaik-300m-sohbet.pt", cihaz="cuda")
+for parca in uretici.sohbet([{"rol": "kullanici", "icerik": "Merhaba!"}], akis=True):
+    print(parca, end="", flush=True)
+```
+
+## Üretim döngüsü
+
+Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır:
+
+| Parça | Ne zaman çalışır? |
+|---|---|
+| Global transformer | 16 baytta bir (blok tamamlanınca) |
+| Encoder 2 + Decoder 2 | 4 baytta bir (birim tamamlanınca) |
+| Encoder 1 + Decoder 1 | Her baytta |
+
+```
+1. Ön doldurma (prefill): İstem baytlarını tek seferde işle. Tam blokları global
+   transformer'dan geçir, KV önbelleğini ve konvolüsyon durumlarını doldur.
+2. Mevcut bloğun özetini (son tam bloğun çıktısı) ve birim bağlamını hazırla.
+3. Decoder 1 ile bir bayt örnekle → çıktıya ekle → konvolüsyon durumunu güncelle.
+4. Birim dolduysa: Encoder 2 + Decoder 2'yi bir adım ilerlet.
+   Blok dolduysa: global transformer'ı bir adım ilerlet (KV önbelleğine 1 blok eklenir).
+5. <eos> ya da <|son|> gelene veya üst sınıra ulaşana kadar 3'e dön.
+```
+
+## Optimizasyonlar
+
+### 1. KV önbelleği (global transformer)
+
+- Her katmanın anahtar ve değer tensörleri saklanır; yeni blok gelince yalnızca o blok hesaplanır.
+- **Boyut:** 24 katman × 2 (K, V) × 4 KV head × 64 × 1.024 blok × 2 bayt (fp16) ≈ **25 MB**
+  (tam bağlam, tek dizi). GQA sayesinde 16 yerine 4 KV head tutulur.
+- Standart bir 4K tokenlik transformer'a göre ~4 kat küçük: KV yalnızca blok başına tutulur.
+- Önbellek önceden ayrılır (statik boyut); her adımda yeniden bellek ayırma yapılmaz.
+
+### 2. Konvolüsyon durum önbelleği (yerel katmanlar)
+
+- Nedensel konvolüsyonlar yalnızca son `k−1` girdiyi görür. Her katman için bu kısa geçmiş
+  tutulur (çekirdek 7 → son 6 bayt, çekirdek 5 → son 4 birim).
+- Yeni bayt geldiğinde katman başına yalnızca **tek bir pozisyon** hesaplanır; tüm dizi baştan
+  işlenmez. Toplam durum birkaç yüz KB.
+
+### 3. Ön doldurma ve üretim ayrımı
+
+- **Ön doldurma:** İstem bir kerede, paralel işlenir (eğitimdeki gibi).
+- **Üretim:** Bayt bayt; yalnızca önbellekler güncellenir.
+- Sohbette her mesaj blok sınırında başladığı için ön doldurma her zaman tam bloklarla biter.
+
+### 4. Akışlı UTF-8 çözme
+
+- Model baytları tek tek üretir; Türkçe harfler 2 bayttır. Yarım bir karakter ekrana yazılmaz:
+  artımlı bir UTF-8 çözücü (`codecs.getincrementaldecoder`) tam karakter oluşunca çıktı verir.
+- Geçersiz bayt dizilerinde `errors="replace"`.
+- İsteğe bağlı: örnekleme sırasında geçersiz UTF-8 baytlarını maskeleme (ör. tek başına devam
+  baytı), böylece çıktı her zaman geçerli metin olur.
+
+### 5. Hassasiyet ve niceleme (quantization)
+
+| Biçim | Ağırlık boyutu | Not |
+|---|---:|---|
+| fp32 | ~1,2 GB | Referans |
+| fp16 | ~590 MB | GPU'da varsayılan (T4 dahil) |
+| int8 (ağırlık) | ~300 MB | CPU ve küçük GPU'lar için; kalite kaybı BPB ile ölçülür |
+| int4 (ağırlık) | ~160 MB | Telefon ve tarayıcı denemeleri için; isteğe bağlı |
+
+- RMSNorm ve logit hesapları her zaman fp32.
+- Bayt gömmesi ve çıkış katmanı çok küçük (272 satır); nicelemeye gerek yok.
+
+### 6. Derleme ve CUDA graphs
+
+- `torch.compile(mode="reduce-overhead")`: üretim adımı küçük ve tekrarlı olduğu için CUDA graph
+  ile çekirdek başlatma yükü azalır. Bu, bayt bayt üretimde en büyük hız kazancıdır.
+- Statik önbellek boyutları CUDA graph için gereklidir (bkz. 1).
+
+### 7. Toplu üretim (batching)
+
+- Birden çok istem aynı anda üretilebilir; her dizi kendi önbelleğini tutar.
+- Farklı uzunluktaki istemler blok sınırına sola `<pad>` ile hizalanır ve maskelenir.
+
+### 8. Örnekleme
+
+| Ayar | Varsayılan | Not |
+|---|---:|---|
+| `sicaklik` | 0,7 | 0 = açgözlü (greedy) |
+| `top_p` | 0,9 | Çekirdek örnekleme |
+| `top_k` | 0 (kapalı) | 272'lik sözlükte genelde gerekmez |
+| `tekrar_cezasi` | 1,1 | Son ~256 bayta uygulanır; bayt düzeyinde düşük tutulmalı |
+| `en_fazla` | 512 bayt | Üst sınır |
+| Durma | `<eos>`, `<\|son\|>` | Sohbette `<\|son\|>` |
+
+### Gelecek optimizasyonlar (ertelendi)
+
+- **Çoklu bayt tahmini / spekülatif çözme:** Decoder 1'in bir birimin 4 baytını birden önerip
+  tek adımda doğrulaması ([PLAN.md](../PLAN.md#ertelenen-fikirler)'deki MTP fikri).
+- **Bağlam kaydırma:** 16K baytı aşan sohbetlerde en eski blokları KV önbelleğinden atmak.
+
+## Beklenen performans (tahmin)
+
+| Ortam | Üretim hızı | Not |
+|---|---:|---|
+| T4, fp16, CUDA graph | ~300–600 bayt/s | ~50–90 kelime/s |
+| CPU, int8 | ~50–150 bayt/s | ~8–25 kelime/s |
+
+Gerçek sayılar [degerlendirme.md](degerlendirme.md)'deki hız ölçümleriyle raporlanır.
+
+## Modül yapısı
+
+```
+src/mozaik/inference/
+├── onbellek.py     # KV önbelleği ve konvolüsyon durum önbelleği (statik boyutlu)
+├── ornekleme.py    # sıcaklık, top-p, top-k, tekrar cezası, UTF-8 maskesi
+├── cozucu.py       # artımlı UTF-8 çözme
+├── uretici.py      # Uretici: yükleme, ön doldurma, adım adım üretim, akış
+├── sohbet.py       # sohbet şablonu, çok turlu konuşma
+└── niceleme.py     # int8 / int4 ağırlık niceleme
+```
+
+```
+tests/inference/
+├── test_onbellek.py   # önbellekli üretim = önbelleksiz forward (aynı logit'ler)
+├── test_ornekleme.py  # sıcaklık 0'da belirlenimci çıktı
+└── test_cozucu.py     # yarım UTF-8 karakterleri doğru birleşir
+```

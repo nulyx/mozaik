@@ -59,12 +59,12 @@ flowchart LR
 | | Mozaik-300M | Mozaik-20M |
 |---|---:|---:|
 | Bayt başına çarpma-toplama | ~27,2M | ~3,4M |
-| Ön eğitim (~13,5 milyar bayt) | 2,2×10¹⁸ FLOP | — |
+| Ön eğitim (~26,7 milyar bayt, parametre başına ~90) | 4,35×10¹⁸ FLOP | — |
 | Pilot (~250 milyon bayt) | — | 5,0×10¹⁵ FLOP |
 
 İşlemin ~%63'ü global transformer'da (16 baytta bir çalışır), kalanı yerel katmanlarda.
-15 T4 ile (fp16, gerçekçi ~20 TFLOPS/kart) ön eğitim teorik olarak ~2 saat eder. Bayt düzeyindeki
-katmanlar küçük matrislerle uzun diziler üzerinde çalıştığı için gerçekçi tahmin **~3–4 saat**.
+15 T4 ile (fp16, gerçekçi ~20 TFLOPS/kart) ön eğitim teorik olarak ~4 saat eder. Bayt düzeyindeki
+katmanlar küçük matrislerle uzun diziler üzerinde çalıştığı için gerçekçi tahmin **~6–8 saat**.
 Donanım ve eğitim ayarları: [egitim.md](egitim.md).
 
 ## Parçalar
@@ -181,7 +181,8 @@ kayip = cross_entropy(logit, hedef, ignore_index=PAD)
 
 ## Üretim
 
-Global transformer'a KV önbelleği, konvolüsyonlara durum önbelleği tutulur.
+Global transformer'a KV önbelleği, konvolüsyonlara durum önbelleği tutulur. Ayrıntılar ve
+optimizasyonlar: [cikarim.md](cikarim.md).
 
 ```
 1. İstemi baytlara çevir. Tam blokları encoder → global'den geçir.
@@ -220,14 +221,17 @@ src/mozaik/model/
 ├── encoder.py        # BaytEncoder: gömme + iki aşama + küçültmeler
 ├── global_model.py   # GlobalTransformer
 ├── decoder.py        # YerelDecoder: birim düzeyi + bayt düzeyi
-├── mozaik.py         # MozaikModel: forward, kayıp
-└── uretim.py         # önbellekli üretim
+└── mozaik.py         # MozaikModel: forward, kayıp
+```
+
+Önbellekli üretim `src/mozaik/inference/` altındadır (bkz. [cikarim.md](cikarim.md)).
+
+```
 ```
 
 ```
 tests/model/
 ├── test_sekiller.py      # her parçanın tensör şekilleri
 ├── test_nedensellik.py   # gelecek değişince geçmiş logit'ler aynı kalmalı
-├── test_parametre.py     # parametre sayısı bu belgedeki tabloyla uyumlu
-└── test_uretim.py        # önbellekli üretim = önbelleksiz forward
+└── test_parametre.py     # parametre sayısı bu belgedeki tabloyla uyumlu
 ```

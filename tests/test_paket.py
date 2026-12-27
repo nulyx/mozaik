@@ -5,7 +5,7 @@ from pathlib import Path
 import mozaik
 
 KOK = Path(__file__).resolve().parents[1]
-ALT_PAKETLER = ["tokenizer", "data", "model", "train", "eval"]
+ALT_PAKETLER = ["tokenizer", "data", "model", "train", "eval", "inference"]
 
 
 def test_surum_pyproject_ile_ayni():
