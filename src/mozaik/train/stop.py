@@ -1,13 +1,16 @@
 """Stop training on a key press: ``q`` saves a checkpoint and exits cleanly.
 
-In a terminal a background thread reads single key presses (no Enter needed). Where stdin is
-not a terminal (Colab ``%run``, ``nohup``, CI) no key can reach the process; there the
-trainer catches ``KeyboardInterrupt`` instead (Ctrl+C, or the Stop button in Colab).
+* In a terminal a background thread reads single key presses (no Enter needed).
+* When stdin is a pipe, e.g. the input box Colab shows under ``!python ...`` or ``!bash ...``,
+  a line ``q`` (q, then Enter) does the same.
+* Elsewhere (Colab ``%run``, ``nohup``, CI) no key can reach the process; there the trainer
+  catches ``KeyboardInterrupt`` instead (Ctrl+C, or the Stop button in Colab).
 """
 
 from __future__ import annotations
 
 import os
+import stat
 import sys
 import threading
 
@@ -28,12 +31,15 @@ class KeyStop:
         self._thread: threading.Thread | None = None
         self._fd: int | None = None
         self._saved_mode = None
+        self.mode: str | None = None  # "key" (terminal), "line" (pipe) or None
         if not enabled:
             return
         if fd is None:
-            fd = self._terminal_stdin()
+            fd = self._terminal_stdin() or self._pipe_stdin()
             if fd is None:
                 return
+        else:
+            self.mode = "line"
         self._fd = fd
         self._thread = threading.Thread(target=self._listen, name="mozaik-keystop", daemon=True)
         self._thread.start()
@@ -49,10 +55,22 @@ class KeyStop:
             fd = sys.stdin.fileno()
             self._saved_mode = termios.tcgetattr(fd)
             tty.setcbreak(fd)  # Ctrl+C keeps working: signals stay enabled
+            self.mode = "key"
             return fd
         except (ImportError, OSError, ValueError, AttributeError):
             self._saved_mode = None
             return None
+
+    def _pipe_stdin(self) -> int | None:
+        """The stdin descriptor if it is a pipe someone can write to (Colab's input box)."""
+        try:
+            fd = sys.stdin.fileno()
+            if not stat.S_ISFIFO(os.fstat(fd).st_mode):
+                return None
+        except (AttributeError, OSError, ValueError):
+            return None
+        self.mode = "line"
+        return fd
 
     def _listen(self) -> None:
         import select

@@ -41,6 +41,7 @@ class _StopAfter:
     def __init__(self, n):
         self.n = n
         self.listening = True
+        self.mode = "key"
 
     def __call__(self, enabled=True, fd=None):
         return self
@@ -119,3 +120,29 @@ def test_q_on_the_last_step_finishes_normally(tmp_path, data, monkeypatch):
     monkeypatch.setattr(trainer_mod, "KeyStop", _StopAfter(0))
     result = trainer_mod.Trainer(_cfg(tmp_path, data, steps=1)).train()
     assert result["stopped"] is None and (tmp_path / "ckpt" / "mozaik-tiny-base.pt").exists()
+
+
+def test_keystop_listens_to_a_piped_stdin(tmp_path):
+    """Colab shows an input box under `!python ...`; what is typed there arrives on a pipe."""
+    import subprocess
+    import sys
+
+    code = (
+        "import time\n"
+        "from mozaik.train.stop import KeyStop\n"
+        "s = KeyStop()\n"
+        "print(s.mode, flush=True)\n"
+        "for _ in range(100):\n"
+        "    if s.requested: break\n"
+        "    time.sleep(0.05)\n"
+        "print('stopped' if s.requested else 'running', flush=True)\n"
+    )
+    proc = subprocess.Popen(
+        [sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+    )
+    assert proc.stdout.readline().strip() == "line"
+    proc.stdin.write("q\n")
+    proc.stdin.flush()
+    assert proc.stdout.readline().strip() == "stopped"
+    proc.stdin.close()
+    proc.wait(timeout=10)

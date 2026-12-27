@@ -11,7 +11,7 @@
 <br>
 
 ![Durum](https://img.shields.io/badge/durum-geliştirme-orange?style=for-the-badge)
-![Sürüm](https://img.shields.io/badge/sürüm-0.8.3-blue?style=for-the-badge)
+![Sürüm](https://img.shields.io/badge/sürüm-0.8.4-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=testler&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -170,7 +170,8 @@ Hazır Colab notebook'ları: [`pilot_train`](notebooks/pilot_train.ipynb) ·
 
 ### ⏸️ Durdurmak ve devam etmek
 
-Eğitim sırasında **`q`**'ya basın (Colab'da hücrenin ■ düğmesi, terminalde Ctrl+C da olur): son
+Eğitim sırasında **`q`**'ya basın (Colab'da `!` ile çalışan hücrenin giriş kutusuna `q` + Enter;
+`%run` ile çalışırken hücrenin ■ düğmesi; terminalde Ctrl+C da olur): son
 tamamlanan adımın checkpoint'i kaydedilir ve eğitim düzgünce kapanır. Aynı komutu yeniden
 çalıştırınca kaldığı yerden devam eder. Eğitim bitmeden de `evaluate.py` ve `generate.py`
 `--checkpoint-dir` ile çalışır; final model yoksa son checkpoint (`last.pt`) kullanılır.

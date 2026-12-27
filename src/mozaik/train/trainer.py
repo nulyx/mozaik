@@ -432,8 +432,10 @@ class Trainer:
         results: dict = {}
         stop = KeyStop(enabled=self.d.main and self.d.local_rank == 0)
         stopped = None
-        if stop.listening:
+        if stop.mode == "key":
             self._log("durdurmak için q: checkpoint kaydedilip çıkılır")
+        elif stop.mode == "line":
+            self._log("durdurmak için q yazıp Enter: checkpoint kaydedilip çıkılır")
         else:
             self._log("durdurmak için Ctrl+C (Colab'da ■): checkpoint kaydedilip çıkılır")
         try:

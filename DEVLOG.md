@@ -262,5 +262,10 @@
   değerlendirme tek komutla; `ROOT`, `CONFIG`, `SKIP_DATA`, `SKIP_EVAL`, `EVAL_ARGS`, `NPROC`,
   `TORCHRUN_ARGS`, `BASE_MODEL`. CI'da `shellcheck`; testte üçü de küçük modelle baştan sona çalışıyor.
 
+### q: Colab giriş kutusu (v0.8.4)
+- Colab'da `!python` / `!bash` hücresinin giriş kutusuna `q` + Enter yazmak eğitimi durduruyor
+  (kullanıcı denedi). Giriş terminal değil de boru (pipe) olduğunda da dinleniyor; satır olarak `q`.
+  Borudan `q` gönderilen denemede 237. adımda checkpoint kaydedilip çıkıldı.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.
