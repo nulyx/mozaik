@@ -170,8 +170,7 @@ Hazır Colab notebook'ları: [`pilot_train`](notebooks/pilot_train.ipynb) ·
 
 ### ⏸️ Durdurmak ve devam etmek
 
-Eğitim sırasında **`q`**'ya basın (Colab'da `!` ile çalışan hücrenin giriş kutusuna `q` + Enter;
-`%run` ile çalışırken hücrenin ■ düğmesi; terminalde Ctrl+C da olur): son
+Eğitim sırasında **`q`**'ya basın (Colab'da hücrenin ■ düğmesi, terminalde Ctrl+C da olur): son
 tamamlanan adımın checkpoint'i kaydedilir ve eğitim düzgünce kapanır. Aynı komutu yeniden
 çalıştırınca kaldığı yerden devam eder. Eğitim bitmeden de `evaluate.py` ve `generate.py`
 `--checkpoint-dir` ile çalışır; final model yoksa son checkpoint (`last.pt`) kullanılır.

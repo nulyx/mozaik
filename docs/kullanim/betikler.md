@@ -165,7 +165,6 @@ doğrulama BPB (adım 3000): TR 1.398 · EN 1.412 · toplam 1.405
 | Nerede | Nasıl | Ne olur |
 |---|---|---|
 | Terminal | **`q`** (Enter gerekmez) | O adım biter, `last.pt` ve `step_XXXXXX.pt` kaydedilir, eğitim kapanır |
-| Colab (`!python`, `!bash`) | Hücrenin altındaki giriş kutusuna **`q`** + Enter | Aynı |
 | Colab (`%run`) | Hücrenin **■** düğmesi | Son tamamlanan adımın checkpoint'i kaydedilir |
 | Terminal | **Ctrl+C** | Aynı: son tamamlanan adım kaydedilir |
 
