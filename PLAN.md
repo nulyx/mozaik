@@ -11,8 +11,11 @@ Amaç: CV ve hobi için özgün, basit düzeyde sohbet edebilen bir model.
   "En benzer heceye çevirme" yok; metin her zaman kayıpsız geri kurulur.
 - Rakamlar ve semboller tek tek token.
 - Büyük harf için işaret tokeni; sözlükte yalnızca küçük harf.
+- Boşluk: kelimeden önceki boşluk heceye `▁` öneki olarak eklenir (varsayılan).
 - Türkçede ~8.000 farklı hece var; kelime başına ~3,2 hece.
 - İlgili çalışma: HeceTokenizer (Gulgonul, 2026; encoder, arama için). Seslem üretken (decoder) bir model.
+
+Ayrıntılar: [docs/tokenizer.md](docs/tokenizer.md)
 
 ### Mimari: hiyerarşik (~300M)
 1. Hece gömmesi (d=512)
@@ -20,6 +23,8 @@ Amaç: CV ve hobi için özgün, basit düzeyde sohbet edebilen bir model.
 3. Yoğun global transformer: 1.024 blok = 8.192 hece (~2.550 kelime), ~270M
 4. Yerel decoder: önceki hece gömmesi + blok özeti + konum gömmesi → causal CNN → MLP → hece tahmini
    (otoregresif; eğitimde paralel, üretimde adım adım)
+
+Toplam 293,95M parametre; hece başına ~53M işlem. Pilot (Seslem-20M): 21,51M.
 
 Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 
@@ -29,9 +34,10 @@ Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 - Üretimde yarım kalan son blok, yerel decoder tarafından tamamlanır.
 
 ### Eğitim
-- Veri: ~10–20 milyar hece. FineWeb2 Türkçe ağırlıklı, biraz Vikipedi, ~%10–15 İngilizce ve matematik.
+- Veri: ~20 milyar hece. FineWeb2-HQ Türkçe ağırlıklı; Vikipedi, FinePDFs-Edu, BILGE sentetik; ~%10 İngilizce. Ayrıntılar: [docs/veri.md](docs/veri.md)
+- SFT: 30–50 bin Türkçe konuşma + özgün Seslem kimlik seti.
 - bf16, FlashAttention, torch.compile, fused AdamW veya Muon, WSD öğrenme oranı programı.
-- Donanım: Colab Pro (A100 40 GB / L4). 20 milyar hece ≈ 20–28 saat A100.
+- Donanım: Colab Pro (A100 40 GB / L4). 20 milyar hece ≈ 15–25 saat A100.
 - Checkpoint'ler 30 dakikada bir Drive'a.
 
 ### Lisans
@@ -40,6 +46,7 @@ Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 
 ## Aşamalar
 
+- [x] 0. Tasarım: veri setleri, tokenizer, mimari (`docs/`)
 - [ ] 1. Veri indirme, temizleme, hece tokenizer'ı (CPU oturumu)
 - [ ] 2. Pilot (20M): sözlük boyutu, 4× / 8× sıkıştırma
 - [ ] 3. Temel model: hece + standart transformer
@@ -56,6 +63,7 @@ Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 - Morfolojik tokenizer
 
 ## Açık sorular
-- Hece sözlük boyutu
+- Hece sözlük boyutu: 2.048 mi 4.096 mı (1.024'te hecelere yalnızca ~610 yer kalıyor)
 - Sıkıştırma oranı: 4× mü 8× mi
-- Boşluk: ayrı token mı, heceye önek mi
+- Boşluk: önek `▁` (varsayılan) ile ayrı token pilotta karşılaştırılacak
+- İngilizce metnin hece tokenizer'daki maliyeti

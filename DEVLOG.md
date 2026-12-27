@@ -24,5 +24,19 @@
 - `tests/`, `notebooks/`, `docs/gelistirme.md` eklendi.
 - Sürüm tutarlılığı testi: `pyproject.toml` ile `__version__` aynı olmalı.
 
+### Tasarım belgeleri
+- `docs/veri.md`: Ön eğitim ve SFT veri setleri sayfalarından doğrulandı (bağlantı, lisans, boyut).
+  - Ana kaynak FineWeb2-HQ `tur_Latn` (FineWeb-2'nin en iyi %10'u); FineWeb-2 Türkçe ~41,9 milyar kelime.
+  - SFT: aya_dataset (Türkçe), everyday-conversations-tur, Marul-SFT-TR, turkish-chat-max-25k vb.
+  - `lavoir-dialogues-tr` elendi (sınıflandırma verisi). `tohum-tr-talimat` ve `Turkce-Atlas-Instruct`
+    lisans/kişisel veri uyarıları nedeniyle isteğe bağlı.
+- `docs/tokenizer.md`: Boşluk için `▁` öneki varsayılan seçildi (ayrı token ~%30 daha uzun dizi).
+  Türkçeye özel küçük/büyük harf dönüşümü ve doğrulamalı kodlama. Heceleme kuralı 18 örnekte TDK ile uyumlu.
+  - Bulgu: Sabit tokenler (özel, bayt, rakam, harf, noktalama) ~410 yer tutuyor. 1.024'lük sözlükte
+    hecelere ~610 yer kalıyor; pilotta 2.048 ve 4.096 karşılaştırılacak.
+- `docs/mimari.md`: Ayrıntılı tasarım. Encoder ve decoder ConvNeXt benzeri (derinlemesine causal
+  konvolüsyon + SwiGLU). Global transformer çıktısı bir blok kaydırılıyor. Parametreler hesaplandı:
+  Seslem-300M = 293,95M, Seslem-20M = 21,51M; hece başına işlem ~53M / ~5,7M.
+
 **Sonraki adım**
 - Hece tokenizer'ı: heceleme kuralları, sözlük, harf ve bayt yedeği, kayıpsız geri kurma testleri.

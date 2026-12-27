@@ -1,66 +1,229 @@
 # Seslem Mimarisi
 
-## Akış
+Seslem, heceler üzerinde çalışan **hiyerarşik** bir dil modelidir. Küçük yerel ağlar heceleri
+işler, büyük global transformer ise 8 hecelik bloklar üzerinde çalışır.
 
+```mermaid
+flowchart LR
+    T["Heceler<br/>(B, 8192)"] --> E["Hece gömmesi<br/>(B, 8192, 512)"]
+    E --> ENC["Encoder<br/>causal CNN ×3"]
+    ENC --> DS["8× küçültme<br/>(B, 1024, 1024)"]
+    DS --> G["Global transformer<br/>24 katman"]
+    G --> K["1 blok kaydır"]
+    K --> DEC["Yerel decoder<br/>causal CNN ×4"]
+    E -. "önceki hece" .-> DEC
+    DEC --> L["Hece olasılıkları<br/>(B, 8192, 4096)"]
 ```
-metin
-  → hece tokenizer          (8.192 hece)
-  → hece gömmesi            (d=512)
-  → nedensel CNN encoder     (8 hece → 1 blok, 1.024 blok)
-  → global transformer       (1.024 pozisyon, d=1024)
-  → yerel decoder            (blok başına 8 hece)
-  → hece olasılıkları
-```
+
+## Yapılandırmalar
+
+| Ayar | Seslem-300M | Seslem-20M (pilot) |
+|---|---:|---:|
+| Sözlük (`V`) | 4.096 | 4.096 (1.024 / 2.048 denenecek) |
+| Blok boyutu (`blok`) | 8 | 8 (4 denenecek) |
+| Bağlam (hece / blok) | 8.192 / 1.024 | 8.192 / 1.024 |
+| Yerel boyut (`d_yerel`) | 512 | 256 |
+| Global boyut (`d_global`) | 1.024 | 512 |
+| Encoder katmanı | 3 | 2 |
+| Global katman | 24 | 6 |
+| Global head / KV head | 16 / 4 | 8 / 2 |
+| Global MLP (SwiGLU) | 2.816 | 1.408 |
+| Decoder katmanı | 4 | 2 |
+| Yerel MLP (SwiGLU) | 1.536 | 768 |
+| Konvolüsyon çekirdeği | 5 | 5 |
+
+### Parametre sayıları
+
+| Parça | Seslem-300M | Seslem-20M |
+|---|---:|---:|
+| Hece gömmesi | 2,10M | 1,05M |
+| Encoder (katmanlar + küçültme) | 11,28M | 2,23M |
+| Global transformer | 270,59M | 16,92M |
+| Yerel decoder | 9,98M | 1,32M |
+| Çıkış katmanı | gömmeyle paylaşımlı | gömmeyle paylaşımlı |
+| **Toplam** | **293,95M** | **21,51M** |
+
+### İşlem maliyeti
+
+Global transformer 8 hecede bir çalıştığı için hece başına işlem, parametre sayısından çok düşüktür:
+
+| | Seslem-300M | Seslem-20M |
+|---|---:|---:|
+| Hece başına çarpma-toplama | ~53M | ~5,7M |
+| 10 milyar hece eğitimi | 3,2×10¹⁸ FLOP | 3,4×10¹⁷ FLOP |
+| 20 milyar hece eğitimi | 6,4×10¹⁸ FLOP | 6,8×10¹⁷ FLOP |
+
+A100'de (bf16, teorik 312 TFLOPS) %40 verimle 20 milyar hece ~14 saat eder. Yerel katmanlar
+küçük matrislerle çalıştığı için GPU'yu transformer kadar verimli kullanamaz; gerçekçi tahmin
+**~15–25 saat**. Pilot: 0,5 milyar hecede A100'de dakikalar, L4'te ~1 saat.
+
+Hiperparametreler değişirse bu tablolar güncellenmeli; `tests/model/test_parametre.py` uyumu denetler.
 
 ## Parçalar
 
-| Parça | Ayar | Parametre |
-|---|---|---|
-| Hece gömmesi | 4.096 × 512 | ~2M |
-| Encoder CNN | 3 katman, d=512, çekirdek 5, 8× → 1.024'e projeksiyon | ~5M |
-| Global transformer | 24 katman, d=1024, 16 head (4 KV), SwiGLU 2816 | ~270M |
-| Yerel decoder | 4 × (causal CNN + MLP), d=512 | ~15M |
-| Çıkış katmanı | Gömmeyle paylaşımlı | 0 |
+Aşağıda `T` hece sayısı (8.192), `N = T / blok` blok sayısı (1.024).
 
-## Nedensellik (sızıntı olmaması için)
+### 1. Hece gömmesi
 
-- Encoder CNN nedenseldir: blok k yalnızca kendi ve önceki hecelerini görür.
-- Global transformer'ın blok k çıktısı, blok k+1'in hecelerini tahmin etmek için kullanılır.
-- Yerel decoder'da her pozisyon yalnızca kendinden önceki gerçek heceleri görür.
+`E: (V, d_yerel)`. Çıkış katmanıyla paylaşılır.
 
-## Yerel decoder
+```
+x = E[token]                         # (B, T, d_yerel)
+```
 
-Her pozisyonun girdisi:
+### 2. Encoder
 
-1. Önceki gerçek hecenin gömmesi (bir adım kaydırılmış; önceki bloğun son heceleri dahil)
-2. Global transformer'dan gelen blok özeti (8 pozisyonun hepsine aynı vektör eklenir)
-3. Konum gömmesi (bloktaki sıra, 0–7)
+Her katman ConvNeXt benzeri, ön normalizasyonlu iki alt bloktan oluşur:
 
-Ardından causal CNN → MLP → softmax.
+```
+x = x + DWConv_causal(RMSNorm(x))    # derinlemesine (depthwise) konvolüsyon, çekirdek 5
+x = x + SwiGLU(RMSNorm(x))           # d_yerel → 1536 → d_yerel
+```
 
-- Eğitim: gerçek heceler bilindiği için 8 pozisyon tek geçişte, paralel.
-- Üretim: aynı ağ adım adım; büyük model 8 hecede bir çalışır.
+- **Nedensel konvolüsyon:** Yalnızca sola 4 dolgu. Her pozisyon kendisini ve önceki 4 heceyi görür.
+- **Derinlemesine konvolüsyon:** Kanal başına ayrı çekirdek; parametresi ve işlemi çok az.
+
+**8× küçültme:** Her bloğun 8 hece vektörü uç uca eklenip tek bir doğrusal katmandan geçer
+(çekirdeği ve adımı 8 olan bir konvolüsyonla aynı şey):
+
+```
+x = x.reshape(B, N, blok * d_yerel)  # (B, 1024, 4096)
+b = RMSNorm(W_kucult @ x)            # (B, 1024, d_global)
+```
+
+### 3. Global transformer
+
+Llama tarzı standart bir decoder:
+
+- Ön normalizasyon (RMSNorm), bias yok
+- RoPE (θ = 10.000), 1.024 blok pozisyonu
+- GQA: 16 sorgu head'i, 4 KV head'i, head boyutu 64
+- QK-norm: sorgu ve anahtarlar RMSNorm'dan geçer (yüksek öğrenme oranında kararlılık)
+- SwiGLU MLP
+- `F.scaled_dot_product_attention(is_causal=True)` → FlashAttention
+
+```
+h = GlobalTransformer(b)             # (B, N, d_global)
+```
+
+### 4. Bir blok kaydırma
+
+Global transformer'ın blok `j` çıktısı, `j`. bloğa kadar olan her şeyi görmüştür. Bu yüzden
+**blok `j+1`'in hecelerini tahmin etmek** için kullanılır. Çıktı bir blok sağa kaydırılır,
+ilk bloğa öğrenilen bir başlangıç vektörü konur:
+
+```
+ozet = concat([s_baslangic], h[:, :-1])   # (B, N, d_global)
+```
+
+### 5. Yerel decoder
+
+Blok `j`'nin `i`. hecesinin girdisi üç şeyin toplamıdır:
+
+```
+g[j, i] = E[önceki hece]             # bir adım kaydırılmış gerçek hece
+        + W_ozet @ ozet[j]           # blok özeti (8 pozisyona aynı vektör)
+        + P[i]                       # bloktaki konum, i ∈ 0..7
+```
+
+- "Önceki hece", `j*8 + i − 1` pozisyonundaki hecedir. `i = 0` için bu, önceki bloğun son hecesidir.
+  Dizinin ilk pozisyonu için `<bos>` kullanılır.
+- Öğrenilen bir upsample yoktur; blok özeti doğrudan eklenir (MegaByte benzeri).
+
+Ardından encoder'la aynı yapıda 4 katman ve çıkış:
+
+```
+y = DecoderKatmanlari(g)             # 4 × (DWConv_causal + SwiGLU), çekirdek 5
+logit = RMSNorm(y) @ E.T             # (B, T, V)
+```
+
+Konvolüsyonlar blok sınırında durmaz, tüm hece dizisi üzerinde kayar. 4 katman × çekirdek 5,
+her heceye **son 17 heceyi** görme imkânı verir. Önceki bloğun sonunu görerek blok
+sınırlarındaki kopukluğu kapatır.
+
+## Nedensellik
+
+Hiçbir bileşen tahmin edeceği heceyi görmez:
+
+| Bileşen | Gördüğü |
+|---|---|
+| Encoder (blok `j`) | Blok `j` ve öncesindeki heceler |
+| Global (blok `j` çıktısı) | Blok 0..`j` |
+| Kaydırılmış özet (blok `j`) | Blok 0..`j−1` |
+| Decoder (pozisyon `j*8+i`) | `j*8+i−1` ve öncesindeki heceler + blok 0..`j−1` özeti |
+
+**Test:** Rastgele bir girdide `k` pozisyonundan sonraki heceleri değiştirmek, `k` ve öncesindeki
+pozisyonların logit'lerini **hiç** değiştirmemelidir. Bu test her mimari değişikliğinde çalışır.
 
 ## Blok hizalaması
 
-- Belge sonu (EOS) blok ortasına gelirse bloğun kalanı PAD ile doldurulur, PAD kaybı maskelenir.
+- Belge sonu (`<eos>`) ya da mesaj sonu (`<|son|>`) blok ortasına gelirse bloğun kalanı
+  `<pad>` ile doldurulur. `<pad>` hedeflerinin kaybı maskelenir.
 - Her belge ve her sohbet mesajı yeni bir blokla başlar.
-- Eğitim dizileri her zaman 8'in katıdır.
+- Ön eğitim dizileri 8.192 hecelik parçalara paketlenir; parça uzunluğu her zaman 8'in katıdır.
+- Ortalama kayıp: belge başına ~3,5 `<pad>` hecesi.
 
-## Yarım blok (üretim)
+## Kayıp
 
-Girdi 8'in katı değilse son blok yarım kalır. Örneğin 8.195 hece = 1.024 tam blok + 3 hece.
+```
+kayip = cross_entropy(logit, hedef, ignore_index=PAD)
+```
 
-1. Global transformer yalnızca tam blokları işler; son tam bloğun çıktısı, yarım bloğun özeti olur.
-2. Yerel decoder yarım bloktaki 3 bilinen heceyi girdi olarak alır (eğitimdeki gibi) ve 4.–8. heceleri üretir.
-3. Blok tamamlanınca encoder'dan geçer ve global transformer bir adım ilerler.
+SFT'de kullanıcı ve sistem mesajlarının hedefleri de maskelenir; yalnızca asistan mesajları öğrenilir.
 
-Bu yüzden üretimde PAD eklemeye gerek yoktur.
+## Başlatma
 
-## Bilinmeyen içerik
+- Tüm ağırlıklar: normal dağılım, std 0,02
+- Artık (residual) dallarının çıkış projeksiyonları: std 0,02 / √(2 × katman sayısı)
+- RMSNorm ağırlıkları: 1
+- Başlangıç vektörü `s_baslangic`: std 0,02
 
-1. Hece sözlükte varsa → tek token
-2. Hece sözlükte yoksa → harflerine bölünür
-3. Karakter sözlükte yoksa → UTF-8 baytlarına bölünür
+## Üretim
 
-Tokenler yan yana eklenince orijinal metin birebir geri gelir.
+Global transformer'a KV önbelleği, decoder konvolüsyonlarına durum önbelleği
+(katman başına son 4 aktivasyon) tutulur.
+
+```
+1. İstemi heceye çevir. Tam blokları encoder → global'den geçir (KV önbelleği dolar).
+2. Son tam bloğun çıktısı = mevcut bloğun özeti.
+3. Mevcut blokta bilinen heceler varsa (yarım blok), bunları decoder'a girdi olarak ver.
+4. Decoder ile bloğun kalan hecelerini tek tek üret.
+   <eos> ya da <|son|> gelirse dur.
+5. Blok dolunca encoder'dan geçir, global transformer'ı 1 adım ilerlet, 2'ye dön.
+```
+
+- Büyük model **8 hecede bir** çalışır; küçük decoder her hecede.
+- Yarım blok için `<pad>` gerekmez: decoder zaten hece hece çalışır.
+- Sohbette istem her zaman `<|son|>` ve blok sınırıyla biter, yani asistan yanıtı yeni bir blokla başlar.
+
+## Karşılaştırma modelleri (pilot)
+
+Hiyerarşik yapının katkısını ölçmek için aynı tokenizer ve aynı veriyle iki standart transformer:
+
+| Model | Ayar | Eşit olan |
+|---|---|---|
+| Temel-eşit-işlem | 4 katman, d=320 | Hece başına işlem (~6M) |
+| Temel-eşit-param | 6 katman, d=512 | Parametre sayısı (~21M) |
+
+Ana ölçüt: ayrılmış doğrulama kümesinde **bayt başına bit (BPB)**.
+
+## Modül yapısı
+
+```
+src/seslem/model/
+├── yapilandirma.py   # SeslemConfig (dataclass), 300M ve 20M hazır ayarlar
+├── katmanlar.py      # RMSNorm, SwiGLU, DWConvCausal, RoPE, Attention
+├── encoder.py        # HeceEncoder: gömme + katmanlar + 8× küçültme
+├── global_model.py   # GlobalTransformer
+├── decoder.py        # YerelDecoder
+├── seslem.py         # SeslemModel: forward, kayıp
+└── uretim.py         # önbellekli üretim
+```
+
+```
+tests/model/
+├── test_sekiller.py      # her parçanın tensör şekilleri
+├── test_nedensellik.py   # gelecek değişince geçmiş logit'ler aynı kalmalı
+├── test_parametre.py     # parametre sayısı bu belgedeki tabloyla uyumlu
+└── test_uretim.py        # önbellekli üretim = önbelleksiz forward
+```

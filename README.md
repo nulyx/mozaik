@@ -61,9 +61,9 @@ flowchart LR
 | Parça | Görev | Parametre |
 |:--|:--|--:|
 | 🔤 **Hece tokenizer** | Metni hecelere böler; bilinmeyeni harf ve bayta düşürür | — |
-| 🗜️ **CNN encoder** | Her 8 heceyi tek bir blok vektörüne sıkıştırır | ~7M |
-| 🧠 **Global transformer** | 1.024 blok üzerinde asıl düşünmeyi yapar | ~270M |
-| 🔓 **Yerel decoder** | Blok özetinden heceleri tek tek üretir | ~15M |
+| 🗜️ **CNN encoder** | Heceleri gömer, her 8 heceyi tek bir blok vektörüne sıkıştırır | ~13M |
+| 🧠 **Global transformer** | 1.024 blok üzerinde asıl düşünmeyi yapar | ~271M |
+| 🔓 **Yerel decoder** | Blok özetinden heceleri tek tek üretir | ~10M |
 
 📖 Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 
@@ -74,13 +74,16 @@ flowchart LR
 ```
 "Bugün hava çok güzel"
    ↓
-⟨B⟩ bu · gün · ␣ · ha · va · ␣ · çok · ␣ · gü · zel
+⟨B⟩ bu · gün · ▁ha · va · ▁çok · ▁gü · zel
 ```
 
 - ✅ **Kayıpsız:** `decode(encode(metin)) == metin`
 - ✅ **Bilinmeyen token yok:** Sözlükte olmayan hece → harfler → UTF-8 baytları
 - ✅ **Rakamlar tek tek:** `2026` → `2 · 0 · 2 · 6`
 - ✅ **Büyük harf işareti:** `Ankara` → `⟨B⟩ an · ka · ra`
+- ✅ **Boşluk öneki:** Kelimeden önceki boşluk `▁` olarak heceye eklenir
+
+📖 Ayrıntılar: [docs/tokenizer.md](docs/tokenizer.md) · 📚 Veri setleri: [docs/veri.md](docs/veri.md)
 
 ---
 
