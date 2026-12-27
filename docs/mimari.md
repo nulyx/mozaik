@@ -227,9 +227,6 @@ src/mozaik/model/
 Önbellekli üretim `src/mozaik/inference/` altındadır (bkz. [cikarim.md](cikarim.md)).
 
 ```
-```
-
-```
 tests/model/
 ├── test_sekiller.py      # her parçanın tensör şekilleri
 ├── test_nedensellik.py   # gelecek değişince geçmiş logit'ler aynı kalmalı
