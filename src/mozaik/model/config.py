@@ -1,0 +1,111 @@
+"""Model configuration and presets (see docs/mimari.md)."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, fields, replace
+
+from mozaik.tokenizer.constants import UNIT_SIZE, UNITS_PER_BLOCK, VOCAB_SIZE
+
+
+@dataclass(frozen=True)
+class MozaikConfig:
+    """Hyperparameters of the hierarchical byte model."""
+
+    vocab_size: int = VOCAB_SIZE
+    max_seq_len: int = 16_384  # bytes; 1,024 blocks
+    unit_size: int = UNIT_SIZE  # bytes per unit
+    units_per_block: int = UNITS_PER_BLOCK  # units per block
+
+    d_byte: int = 384
+    d_unit: int = 640
+    d_global: int = 1024
+
+    enc_byte_layers: int = 2
+    enc_unit_layers: int = 2
+    dec_unit_layers: int = 2
+    dec_byte_layers: int = 3
+
+    byte_mlp: int = 1024
+    unit_mlp: int = 1792
+    global_mlp: int = 2816
+
+    global_layers: int = 24
+    global_heads: int = 16
+    global_kv_heads: int = 4
+
+    byte_kernel: int = 7
+    unit_kernel: int = 5
+
+    rope_theta: float = 10_000.0
+    norm_eps: float = 1e-5
+    init_std: float = 0.02
+    gradient_checkpointing: bool = False
+
+    def __post_init__(self) -> None:
+        if self.d_global % self.global_heads:
+            raise ValueError("d_global must be divisible by global_heads")
+        if self.global_heads % self.global_kv_heads:
+            raise ValueError("global_heads must be divisible by global_kv_heads")
+        if self.max_seq_len % self.block_size:
+            raise ValueError("max_seq_len must be a multiple of the block size")
+
+    @property
+    def block_size(self) -> int:
+        return self.unit_size * self.units_per_block
+
+    @property
+    def max_blocks(self) -> int:
+        return self.max_seq_len // self.block_size
+
+    @property
+    def head_dim(self) -> int:
+        return self.d_global // self.global_heads
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict) -> MozaikConfig:
+        known = {f.name for f in fields(cls)}
+        return cls(**{k: v for k, v in data.items() if k in known})
+
+
+PRESETS: dict[str, MozaikConfig] = {
+    "mozaik-300m": MozaikConfig(),
+    "mozaik-20m": MozaikConfig(
+        d_byte=192,
+        d_unit=320,
+        d_global=512,
+        dec_byte_layers=2,
+        byte_mlp=512,
+        unit_mlp=896,
+        global_mlp=1408,
+        global_layers=6,
+        global_heads=8,
+        global_kv_heads=2,
+    ),
+    # Very small model for tests and CPU smoke runs.
+    "mozaik-tiny": MozaikConfig(
+        max_seq_len=256,
+        d_byte=32,
+        d_unit=48,
+        d_global=64,
+        enc_byte_layers=1,
+        enc_unit_layers=1,
+        dec_unit_layers=1,
+        dec_byte_layers=2,
+        byte_mlp=64,
+        unit_mlp=96,
+        global_mlp=128,
+        global_layers=2,
+        global_heads=4,
+        global_kv_heads=2,
+    ),
+}
+
+
+def get_config(name: str, **overrides) -> MozaikConfig:
+    """Return a preset, optionally with some fields replaced."""
+    if name not in PRESETS:
+        raise KeyError(f"unknown model {name!r}; known: {sorted(PRESETS)}")
+    return replace(PRESETS[name], **overrides)

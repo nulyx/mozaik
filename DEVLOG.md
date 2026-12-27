@@ -144,5 +144,11 @@
 - Ruff'ta E501 kapatıldı (satır uzunluğunu biçimlendirici yönetiyor, uzun metin dizgelerine izin var).
 - `tqdm` temel bağımlılık oldu. 30 yeni test.
 
+### Aşama 3: Model (v0.4.0)
+- `mozaik.model`: `config` (300m, 20m, tiny), `layers` (RMSNorm, SwiGLU, durumlu nedensel derinlemesine
+  konvolüsyon, RoPE, KV önbellekli GQA + QK-norm), `encoder`, `global_model`, `decoder`, `model` (`lm_loss`).
+- Nedensellik testi 12 farklı kesme noktasında (birim ve blok sınırları dahil) geçti.
+- Parametreler belgeyle uyumlu: 294,905M ve 22,737M. Gradient checkpointing aynı kaybı ve gradyanı veriyor.
+
 **Sonraki adım**
-- 3. kod aşaması: model.
+- 4. kod aşaması: eğitim döngüsü.

@@ -1,0 +1,212 @@
+"""Building blocks: RMSNorm, SwiGLU, causal depthwise convolution, RoPE, attention.
+
+Convolution blocks take and return a *state* (the last ``kernel - 1`` inputs of each
+convolution). With ``state=None`` they behave like zero left padding, which is what
+training uses; during generation the state carries the recent history so that a single
+new position can be processed. The same code path serves both cases.
+"""
+
+from __future__ import annotations
+
+import math
+
+import torch
+import torch.nn.functional as F
+from torch import Tensor, nn
+from torch.utils.checkpoint import checkpoint
+
+
+class RMSNorm(nn.Module):
+    """Root-mean-square normalization, always computed in float32."""
+
+    def __init__(self, dim: int, eps: float = 1e-5) -> None:
+        super().__init__()
+        self.eps = eps
+        self.weight = nn.Parameter(torch.ones(dim))
+
+    def forward(self, x: Tensor) -> Tensor:
+        xf = x.float()
+        xf = xf * torch.rsqrt(xf.pow(2).mean(-1, keepdim=True) + self.eps)
+        return (xf * self.weight.float()).type_as(x)
+
+
+class SwiGLU(nn.Module):
+    def __init__(self, dim: int, hidden: int) -> None:
+        super().__init__()
+        self.w_gate = nn.Linear(dim, hidden, bias=False)
+        self.w_up = nn.Linear(dim, hidden, bias=False)
+        self.w_down = nn.Linear(hidden, dim, bias=False)
+
+    def forward(self, x: Tensor) -> Tensor:
+        return self.w_down(F.silu(self.w_gate(x)) * self.w_up(x))
+
+
+class CausalDWConv(nn.Module):
+    """Depthwise causal 1D convolution over ``(batch, time, dim)`` inputs."""
+
+    def __init__(self, dim: int, kernel: int) -> None:
+        super().__init__()
+        self.kernel = kernel
+        self.weight = nn.Parameter(torch.empty(dim, 1, kernel))
+        self.bias = nn.Parameter(torch.zeros(dim))
+
+    def forward(self, x: Tensor, state: Tensor | None = None) -> tuple[Tensor, Tensor]:
+        b, _, d = x.shape
+        k = self.kernel
+        if state is None:
+            state = x.new_zeros(b, k - 1, d)
+        xs = torch.cat([state, x], dim=1)  # (B, k-1+T, D)
+        y = F.conv1d(xs.transpose(1, 2), self.weight, self.bias, groups=d).transpose(1, 2)
+        return y, xs[:, xs.shape[1] - (k - 1) :]
+
+
+class ConvBlock(nn.Module):
+    """``x + conv(norm(x))`` followed by ``x + mlp(norm(x))`` (ConvNeXt-like)."""
+
+    def __init__(self, dim: int, hidden: int, kernel: int, eps: float) -> None:
+        super().__init__()
+        self.norm1 = RMSNorm(dim, eps)
+        self.conv = CausalDWConv(dim, kernel)
+        self.norm2 = RMSNorm(dim, eps)
+        self.mlp = SwiGLU(dim, hidden)
+
+    def forward(self, x: Tensor, state: Tensor | None = None) -> tuple[Tensor, Tensor]:
+        h, new_state = self.conv(self.norm1(x), state)
+        x = x + h
+        x = x + self.mlp(self.norm2(x))
+        return x, new_state
+
+
+class ConvStack(nn.Module):
+    def __init__(self, layers: int, dim: int, hidden: int, kernel: int, eps: float) -> None:
+        super().__init__()
+        self.blocks = nn.ModuleList(ConvBlock(dim, hidden, kernel, eps) for _ in range(layers))
+        self.gradient_checkpointing = False
+
+    def forward(self, x: Tensor, states: list[Tensor] | None = None) -> tuple[Tensor, list[Tensor]]:
+        new_states = []
+        for i, block in enumerate(self.blocks):
+            state = None if states is None else states[i]
+            if self.gradient_checkpointing and self.training and state is None:
+                x, s = checkpoint(block, x, use_reentrant=False)
+            else:
+                x, s = block(x, state)
+            new_states.append(s)
+        return x, new_states
+
+
+class RotaryEmbedding(nn.Module):
+    def __init__(self, head_dim: int, theta: float) -> None:
+        super().__init__()
+        inv_freq = 1.0 / (theta ** (torch.arange(0, head_dim, 2, dtype=torch.float32) / head_dim))
+        self.register_buffer("inv_freq", inv_freq, persistent=False)
+
+    def forward(self, start: int, length: int, device: torch.device) -> tuple[Tensor, Tensor]:
+        pos = torch.arange(start, start + length, device=device, dtype=torch.float32)
+        freqs = torch.outer(pos, self.inv_freq.to(device))
+        return freqs.cos(), freqs.sin()
+
+
+def apply_rotary(x: Tensor, cos: Tensor, sin: Tensor) -> Tensor:
+    """Rotate pairs of the last dimension. ``x``: (B, H, T, D); ``cos``/``sin``: (T, D/2)."""
+    x1, x2 = x.float().chunk(2, dim=-1)
+    out = torch.cat([x1 * cos - x2 * sin, x1 * sin + x2 * cos], dim=-1)
+    return out.type_as(x)
+
+
+class KVCache:
+    """Pre-allocated key/value cache for one attention layer."""
+
+    def __init__(
+        self,
+        batch: int,
+        kv_heads: int,
+        max_len: int,
+        head_dim: int,
+        device: torch.device | str,
+        dtype: torch.dtype,
+    ) -> None:
+        shape = (batch, kv_heads, max_len, head_dim)
+        self.k = torch.zeros(shape, device=device, dtype=dtype)
+        self.v = torch.zeros(shape, device=device, dtype=dtype)
+        self.length = 0
+
+    def update(self, k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
+        t = k.shape[2]
+        if self.length + t > self.k.shape[2]:
+            raise RuntimeError("KV cache is full; the context window was exceeded")
+        self.k[:, :, self.length : self.length + t] = k
+        self.v[:, :, self.length : self.length + t] = v
+        self.length += t
+        return self.k[:, :, : self.length], self.v[:, :, : self.length]
+
+
+class Attention(nn.Module):
+    """Grouped-query attention with QK-norm and RoPE."""
+
+    def __init__(self, dim: int, heads: int, kv_heads: int, eps: float) -> None:
+        super().__init__()
+        self.heads = heads
+        self.kv_heads = kv_heads
+        self.head_dim = dim // heads
+        self.wq = nn.Linear(dim, heads * self.head_dim, bias=False)
+        self.wk = nn.Linear(dim, kv_heads * self.head_dim, bias=False)
+        self.wv = nn.Linear(dim, kv_heads * self.head_dim, bias=False)
+        self.wo = nn.Linear(heads * self.head_dim, dim, bias=False)
+        self.q_norm = RMSNorm(self.head_dim, eps)
+        self.k_norm = RMSNorm(self.head_dim, eps)
+
+    def forward(
+        self, x: Tensor, rope: tuple[Tensor, Tensor], cache: KVCache | None = None
+    ) -> Tensor:
+        b, t, _ = x.shape
+        q = self.wq(x).view(b, t, self.heads, self.head_dim).transpose(1, 2)
+        k = self.wk(x).view(b, t, self.kv_heads, self.head_dim).transpose(1, 2)
+        v = self.wv(x).view(b, t, self.kv_heads, self.head_dim).transpose(1, 2)
+        q, k = self.q_norm(q), self.k_norm(k)
+        cos, sin = rope
+        q, k = apply_rotary(q, cos, sin), apply_rotary(k, cos, sin)
+        past = 0
+        if cache is not None:
+            past = cache.length
+            k, v = cache.update(k, v)
+        rep = self.heads // self.kv_heads
+        if rep > 1:
+            k = k.repeat_interleave(rep, dim=1)
+            v = v.repeat_interleave(rep, dim=1)
+        if past == 0:
+            out = F.scaled_dot_product_attention(q, k, v, is_causal=t > 1)
+        else:
+            # Queries at positions past..past+t-1 may attend to keys 0..past+i.
+            total = k.shape[2]
+            qpos = torch.arange(past, past + t, device=x.device)[:, None]
+            mask = torch.arange(total, device=x.device)[None, :] <= qpos
+            out = F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
+        return self.wo(out.transpose(1, 2).reshape(b, t, -1))
+
+
+class TransformerBlock(nn.Module):
+    def __init__(self, dim: int, heads: int, kv_heads: int, hidden: int, eps: float) -> None:
+        super().__init__()
+        self.norm1 = RMSNorm(dim, eps)
+        self.attn = Attention(dim, heads, kv_heads, eps)
+        self.norm2 = RMSNorm(dim, eps)
+        self.mlp = SwiGLU(dim, hidden)
+
+    def forward(
+        self, x: Tensor, rope: tuple[Tensor, Tensor], cache: KVCache | None = None
+    ) -> Tensor:
+        x = x + self.attn(self.norm1(x), rope, cache)
+        return x + self.mlp(self.norm2(x))
+
+
+def init_weights(module: nn.Module, std: float, residual_layers: int) -> None:
+    """Normal init; residual output projections are scaled by ``1/sqrt(2 * layers)``."""
+    out_std = std / math.sqrt(2 * max(residual_layers, 1))
+    for name, p in module.named_parameters():
+        if p.dim() < 2 and not name.endswith("conv.weight"):
+            continue
+        if name.endswith(("w_down.weight", "wo.weight")):
+            nn.init.normal_(p, mean=0.0, std=out_std)
+        else:
+            nn.init.normal_(p, mean=0.0, std=std)

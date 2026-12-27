@@ -150,6 +150,17 @@ katmanı × çekirdek 7, her bayta **son 19 baytı** görme imkânı verir; sın
 Öğrenilen bir upsample yoktur: üst düzeyin vektörü alt düzeyin her pozisyonuna doğrudan
 eklenir (MegaByte benzeri).
 
+## Uygulama notları
+
+- `forward(ids)` çıktısı girdiyle hizalıdır: `logits[:, t]`, `ids[:, t]`'yi `ids[:, :t]`'den tahmin eder.
+  Kaydırma modelin içinde yapıldığı için kaybın hedefleri girdinin kendisidir.
+- Her konvolüsyon bloğu bir **durum** (son `k−1` girdi) alır ve döndürür. Eğitimde durum yoktur (sıfır
+  dolgu); üretimde aynı kod tek bir yeni pozisyonu işler. Attention katmanı KV önbelleğini destekler.
+- Gradient checkpointing yalnızca bayt düzeyindeki konvolüsyon yığınlarında açılır
+  (`set_gradient_checkpointing`).
+- Gerçek parametre sayıları: Mozaik-300M **294,905M**, Mozaik-20M **22,737M**
+  (`count_parameters`, bellek ayırmadan hesaplar).
+
 ## Nedensellik
 
 | Bileşen | Gördüğü |
@@ -216,12 +227,12 @@ Ana ölçüt **bayt başına bit (BPB)**, dil ve kaynak bazında.
 
 ```
 src/mozaik/model/
-├── config.py         # MozaikConfig (dataclass), 300M ve 20M hazır ayarlar
+├── config.py         # MozaikConfig (dataclass); hazır ayarlar: mozaik-300m, mozaik-20m, mozaik-tiny (testler)
 ├── layers.py         # RMSNorm, SwiGLU, CausalDWConv, RoPE, Attention
 ├── encoder.py        # ByteEncoder: gömme + iki aşama + küçültmeler
 ├── global_model.py   # GlobalTransformer
 ├── decoder.py        # LocalDecoder: birim düzeyi + bayt düzeyi
-└── model.py          # MozaikModel: forward, kayıp
+└── model.py          # MozaikModel, lm_loss, count_parameters
 ```
 
 Önbellekli üretim `src/mozaik/inference/` altındadır (bkz. [cikarim.md](cikarim.md)).
