@@ -71,9 +71,22 @@ python scripts/pilot/evaluate_pilot.py                                # 4. değe
 | `train/train.py --config configs/pilot.toml` | Mozaik-20M'i ana modelle aynı altyapıyla eğitir; batch ve adım sayısı `"auto"`, sonunda `curves.png` |
 | `pilot/evaluate_pilot.py` | BPB, testler, örnek metinler, hız; `reports/mozaik-20m.md` |
 
-Colab'da: repoyu klonlayıp `pip install -e ".[train]"` ile kurun, betikleri terminalden ya da
-`!python scripts/...` ile çalıştırın. Checkpoint'lerin oturum kapanınca kaybolmaması için `--out`
-olarak Google Drive'daki bir klasör verin.
+## Colab notebook'u
+
+Pilot en kolay **`notebooks/pilot_train.ipynb`** ile Colab'da eğitilir. Notebook:
+
+1. Drive'ı bağlar, repoyu klonlar ya da günceller (`git pull`) ve paketi kurar,
+2. GPU'yu gösterir (T4: fp16, L4: bf16),
+3. pilot verisi Drive'da yoksa hazırlar (bir kez) ve hızlı okuma için yerel diske kopyalar,
+4. `scripts/train/train.py --config configs/pilot.toml` ile eğitir; checkpoint'ler Drive'a yazılır,
+5. kayıp ve BPB grafiğini ve son örnek metinleri gösterir.
+
+Ayarlar notebook'ta değil `configs/pilot.toml`'dadır; notebook'ta yalnızca Drive klasörü, dal ve
+isteğe bağlı öğrenme oranı seçilir. Oturum koparsa notebook baştan çalıştırılır, eğitim son
+checkpoint'ten devam eder. Repo özelse Colab **🔑 Secrets** bölümüne `GITHUB_TOKEN` eklenir.
+
+Notebook olmadan da olur: repoyu klonlayıp `pip install -e ".[train]"` ile kurun, betikleri
+`!python scripts/...` ile çalıştırın ve `--out` olarak Drive'daki bir klasör verin.
 
 ## Ara örnek çıktılar
 

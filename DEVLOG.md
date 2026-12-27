@@ -201,5 +201,10 @@
   `mozaik.train.pilot` → `autoconf` + `curves` olarak bölündü.
 - 300M ve SFT'ye özel sabit değerler koddan (`default_config`) çıkarılıp dosyalara taşındı.
 
-**Sonraki adım**: Pilot: `data/prepare_data.py --target pilot` → `pilot/lr_sweep.py` →
-`train/train.py --config configs/pilot.toml` → `pilot/evaluate_pilot.py`.
+### Pilot notebook'u (v0.7.4)
+- `notebooks/` geri geldi, şimdilik tek notebook: `pilot_train.ipynb`. Repoyu klonlar/günceller,
+  veri yoksa hazırlar (Drive), yerel diske kopyalar ve `train.py --config configs/pilot.toml` ile eğitir;
+  sonunda grafik ve örnek metinleri gösterir. Eğitim mantığı ve ayarlar notebook'ta değil, betik ve
+  yapılandırma dosyasında (tek altyapı).
+
+**Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb`; ardından `pilot/evaluate_pilot.py`.

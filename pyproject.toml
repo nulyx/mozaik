@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mozaik"
-version = "0.7.3"
+version = "0.7.4"
 description = "A byte-level, hierarchical, bilingual (Turkish-English) language model trained from scratch"
 readme = "README.md"
 license = "Apache-2.0"
@@ -49,3 +49,6 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 ignore = ["E501"]  # line length is handled by the formatter; long string literals are allowed
+
+[tool.ruff.lint.per-file-ignores]
+"notebooks/*.ipynb" = ["E402"]  # imports follow the Colab setup cell

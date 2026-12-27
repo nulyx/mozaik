@@ -99,6 +99,7 @@ mozaik/
 │   └── inference/   # önbellekli üretim, örnekleme, sohbet
 ├── tests/           # pytest testleri (paket yapısını izler)
 ├── configs/         # model ve eğitim yapılandırmaları (TOML)
+├── notebooks/       # Colab: pilot eğitimi (betikleri çalıştırır)
 ├── scripts/         # komut satırı betikleri (çalıştırma noktası)
 │   ├── data/  train/  pilot/  eval/  inference/
 ├── docs/            # Türkçe belgeler
