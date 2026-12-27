@@ -39,9 +39,27 @@ Sürüm iki yerde tutulur ve aynı olmalıdır (bir test bunu kontrol eder):
 | `train` | torch, datasets | model ve eğitim |
 | `dev` | pytest, ruff | geliştirme |
 
+## Proje yapısı
+
+```
+seslem/
+├── src/seslem/
+│   ├── tokenizer/   # heceleme, sözlük, harf ve bayt yedeği
+│   ├── data/        # indirme, temizleme, tokenize etme, blok hizalaması
+│   ├── model/       # CNN encoder, global transformer, yerel decoder
+│   ├── train/       # eğitim döngüsü, checkpoint'ler
+│   └── eval/        # BPB ve Türkçe testler
+├── tests/           # pytest testleri (paket yapısını izler)
+├── notebooks/       # Colab notebook'ları
+├── docs/            # mimari ve tasarım belgeleri
+├── PLAN.md          # plan ve aşamalar
+└── DEVLOG.md        # geliştirme günlüğü
+```
+
 ## Katkı akışı
 
-1. `main`'den bir özellik branch'i açın.
+1. Doğrudan `main`'de çalışın. Riskli deneyler için ayrı bir branch açıp iş bitince `main`'e
+   merge edin ve branch'i silin.
 2. Kodu ilgili alt pakete (`src/seslem/<alan>/`) ekleyin; testini `tests/` altına yazın.
 3. Davranış değiştiyse `docs/` ve gerekirse `README.md`'yi güncelleyin.
 4. Önemli kararları `DEVLOG.md`'ye yazın, `PLAN.md`'deki aşamayı işaretleyin.
