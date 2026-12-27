@@ -43,5 +43,15 @@
 - 20B hece için ~40 GB ham metin, ~18–20 GB indirme; çıktı `uint16` ~40 GB. Pilot ~1 GB.
 - Ham metin saklanmayacak; doğrudan tokenize edilip parçalara yazılacak.
 
+### Veri planı yenilendi: az ama çeşitli
+- Karar: Dev web derlemleri yerine çok sayıda küçük, farklı alandan kaynak. Önceki 20 milyar hecelik plan bırakıldı.
+- Ön eğitim: 17 kaynak, ~2,6 GB metin, ~1,2 milyar benzersiz hece; kaliteli kaynaklar 4, ham dil 2 tur → ~3,5 milyar hece.
+  - Yeni: turkish-nlp-suite (OzenliDerlem alt kümeleri, Havadis, ForumSohbetleri), Wikisource, Ethosoft tarifleri.
+- SFT: 12 kaynak, ~40 bin konuşma. Yeni: oasst2 (Türkçe), müşteri hizmetleri diyalogları, Vikipedi soru-cevap, genel kültür.
+- Elenenler: lisansı olmayanlar (Bluesky, KI_turkish_conversation, turkish-short-stories, turkish-qa-multi-dialog),
+  CC BY-NC (turkish-cuisine-qa), GPL-3.0 (turkce-atasozleri).
+- Tokenize çıktı ~2,4 GB; Drive'ın ücretsiz alanına sığıyor.
+- Açık soru: Veri küçüldüğü için model boyutu (300M → ~100M) pilotta yeniden değerlendirilecek.
+
 **Sonraki adım**
 - Hece tokenizer'ı: heceleme kuralları, sözlük, harf ve bayt yedeği, kayıpsız geri kurma testleri.

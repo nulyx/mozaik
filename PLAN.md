@@ -34,10 +34,11 @@ Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 - Üretimde yarım kalan son blok, yerel decoder tarafından tamamlanır.
 
 ### Eğitim
-- Veri: ~20 milyar hece. FineWeb2-HQ Türkçe ağırlıklı; Vikipedi, FinePDFs-Edu, BILGE sentetik; ~%10 İngilizce. Ayrıntılar: [docs/veri.md](docs/veri.md)
-- SFT: 30–50 bin Türkçe konuşma + özgün Seslem kimlik seti.
+- Veri: **az ama çeşitli.** 17 kaynaktan ~2,6 GB metin, ~1,2 milyar benzersiz hece; 2–4 turla ~3,5 milyar hece eğitim.
+  Ansiklopedi, haber, forum, kültür, gezi, bilim, masal, tarif, matematik, ~%6 İngilizce. Ayrıntılar: [docs/veri.md](docs/veri.md)
+- SFT: 12 kaynaktan ~40 bin Türkçe konuşma + özgün Seslem kimlik seti.
 - bf16, FlashAttention, torch.compile, fused AdamW veya Muon, WSD öğrenme oranı programı.
-- Donanım: Colab Pro (A100 40 GB / L4). 20 milyar hece ≈ 15–25 saat A100.
+- Donanım: Colab Pro (A100 40 GB / L4). 3,5 milyar hece, 300M modelle A100'de ~3–5 saat.
 - Checkpoint'ler 30 dakikada bir Drive'a.
 
 ### Lisans
@@ -67,3 +68,5 @@ Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 - Sıkıştırma oranı: 4× mü 8× mi
 - Boşluk: önek `▁` (varsayılan) ile ayrı token pilotta karşılaştırılacak
 - İngilizce metnin hece tokenizer'daki maliyeti
+- **Model boyutu:** Veri ~3,5 milyar heceye indi. 300M bu veri için büyük (global transformer yalnızca
+  ~0,45 milyar blok görür); ~100M daha dengeli olabilir. Pilot sonuçlarına göre karar verilecek.

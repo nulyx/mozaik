@@ -1,132 +1,120 @@
 # Veri Setleri
 
-Seslem'in ön eğitim (base) ve sohbet eğitimi (SFT) için kullanacağı Hugging Face veri setleri.
+Seslem **az ama çeşitli** veriyle eğitilir. Her kaynaktan küçük, seçilmiş bir parça alınır;
+hedef, tek bir dev web derlemi yerine çok sayıda farklı alandan (ansiklopedi, haber, forum,
+masal, bilim, yemek, matematik…) temiz Türkçe metin.
 
 > Bağlantılar, lisanslar ve boyutlar 27 Aralık 2026'da veri seti sayfalarından kontrol edildi.
-> Kullanmadan önce lisansı tekrar kontrol edin; sayfalar değişebilir.
-> Kullanılan her set `ATTRIBUTION.md`'ye lisansıyla birlikte yazılmalıdır.
+> Kullanmadan önce lisansı tekrar kontrol edin. Kullanılan her set `ATTRIBUTION.md`'ye
+> lisansıyla birlikte yazılmalıdır.
+
+## Özet
+
+| | Ön eğitim | Sohbet (SFT) |
+|---|---:|---:|
+| Kaynak sayısı | 17 | 12 |
+| Ham metin | ~2,6 GB | ~40 bin konuşma |
+| Benzersiz hece | ~1,2 milyar | — |
+| Eğitimde görülen (2–4 tur) | ~3,5 milyar | 2–3 tur |
+| Tokenize çıktı (`uint16`) | ~2,4 GB | küçük |
 
 ## 1. Ön eğitim (base)
 
-### Türkçe
+### Kaynaklar
 
-| Veri seti | Alt küme | Boyut | Lisans | Not |
-|---|---|---|---|---|
-| [HuggingFaceFW/fineweb-2](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2) | `tur_Latn` | 95,1M belge, ~41,9 milyar kelime | ODC-By 1.0 + Common Crawl şartları | Ana web verisi. Dil içinde tekrar ayıklaması yapılmış. |
-| [epfml/FineWeb2-HQ](https://huggingface.co/datasets/epfml/FineWeb2-HQ) | `tur_Latn` | 8,58M belge | ODC-By 1.0 + Common Crawl şartları | FineWeb-2'nin kalite sınıflandırıcısına göre en iyi %10'u. **Ana kaynak.** |
-| [HuggingFaceFW/finepdfs-edu](https://huggingface.co/datasets/HuggingFaceFW/finepdfs-edu) | `tur_Latn` | ~185 bin belge | ODC-By 1.0 + Common Crawl şartları | Eğitici PDF'ler (uzun, kaliteli metin). |
-| [BILGEM-AI/BILGE-Wiki-Tr-Plus](https://huggingface.co/datasets/BILGEM-AI/BILGE-Wiki-Tr-Plus) | — | 618.557 madde | CC BY 4.0 (Vikipedi metni CC BY-SA) | Kasım 2025 Vikipedi dökümü, kalite skoru ve konu etiketiyle. |
-| [wikimedia/wikipedia](https://huggingface.co/datasets/wikimedia/wikipedia) | `20231101.tr` | ~535 bin madde | CC BY-SA 3.0 / GFDL | BILGE-Wiki'ye alternatif; ikisinden yalnızca biri kullanılmalı. |
-| [BILGEM-AI/BILGE-Synthetic-Stories](https://huggingface.co/datasets/BILGEM-AI/BILGE-Synthetic-Stories) | — | ~2,87M satır, ~16,8 GB | Apache 2.0 | Sentetik Türkçe hikâyeler (27B modelle, Cosmopedia yöntemi). Bazı satırlarda İngilizce artıklar var; temizlenmeli. |
-| [BILGEM-AI/BILGE-Synthetic-Math](https://huggingface.co/datasets/BILGEM-AI/BILGE-Synthetic-Math) | — | ~1,3M satır, 4,84 GB | Apache 2.0 | Sentetik Türkçe matematik anlatımları. |
+| Alan | Veri seti | Alt küme | Alınacak | ~Boyut | ~Hece | Lisans |
+|---|---|---|---|---:|---:|---|
+| Genel web (kaliteli) | [epfml/FineWeb2-HQ](https://huggingface.co/datasets/epfml/FineWeb2-HQ) | `tur_Latn` | Rastgele ~150 bin belge | 600 MB | 280M | ODC-By 1.0 |
+| Ansiklopedi | [BILGEM-AI/BILGE-Wiki-Tr-Plus](https://huggingface.co/datasets/BILGEM-AI/BILGE-Wiki-Tr-Plus) | — | `quality_score`'u en yüksek ~100 bin madde | 300 MB | 140M | CC BY 4.0¹ |
+| Eğitici belgeler | [HuggingFaceFW/finepdfs-edu](https://huggingface.co/datasets/HuggingFaceFW/finepdfs-edu) | `tur_Latn` | ~20 bin belge | 200 MB | 95M | ODC-By 1.0 |
+| Haber | [turkish-nlp-suite/Havadis](https://huggingface.co/datasets/turkish-nlp-suite/Havadis) | — | Rastgele ~50 bin haber | 200 MB | 95M | CC BY-SA 4.0 |
+| Forum sohbetleri | [turkish-nlp-suite/ForumSohbetleri](https://huggingface.co/datasets/turkish-nlp-suite/ForumSohbetleri) | birkaç forum | ~30 bin konu | 150 MB | 70M | CC BY-SA 4.0 |
+| Kültür ve sanat | [turkish-nlp-suite/OzenliDerlem](https://huggingface.co/datasets/turkish-nlp-suite/OzenliDerlem) | `KulturHaritasi` | ~40 bin yazı | 150 MB | 70M | CC BY-SA 4.0 |
+| Gezi yazıları | OzenliDerlem | `GeziNotlari` | Tamamı (33 bin) | 173 MB | 67M | CC BY-SA 4.0 |
+| Popüler bilim | OzenliDerlem | `PopularBilim` | Tamamı (23 bin) | 97 MB | 35M | CC BY-SA 4.0 |
+| Teknoloji | OzenliDerlem | `TeknoYazilar` | ~40 bin yazı | 100 MB | 47M | CC BY-SA 4.0 |
+| Köşe yazıları | OzenliDerlem | `YazarinKaleminden` | Tamamı (75 bin) | ~60 MB | 26M | CC BY-SA 4.0 |
+| Masallar | OzenliDerlem | `MasalMasal` | Tamamı (2,6 bin) | 9 MB | 3M | CC BY-SA 4.0 |
+| Klasik metinler | [wikimedia/wikisource](https://huggingface.co/datasets/wikimedia/wikisource) | `20231201.tr` | Tamamı (7,2 bin metin) | ölçülecek | ölçülecek | CC BY-SA 3.0 / GFDL |
+| Sentetik hikâye | [BILGEM-AI/BILGE-Synthetic-Stories](https://huggingface.co/datasets/BILGEM-AI/BILGE-Synthetic-Stories) | — | ~25 bin hikâye | 150 MB | 70M | Apache 2.0 |
+| Sentetik matematik | [BILGEM-AI/BILGE-Synthetic-Math](https://huggingface.co/datasets/BILGEM-AI/BILGE-Synthetic-Math) | — | ~25 bin anlatım | 100 MB | 47M | Apache 2.0 |
+| Yemek tarifleri | [Ethosoft/Turkish-Recipe-Corpus](https://huggingface.co/datasets/Ethosoft/Turkish-Recipe-Corpus) | `structured` | Tamamı (74,8 bin tarif) | ~60 MB | 28M | CC BY 4.0 |
+| İngilizce eğitici | [HuggingFaceFW/fineweb-edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu) | `sample-10BT` | İlk ~100 MB | 100 MB | ~55M² | ODC-By 1.0 |
+| İngilizce matematik | [HuggingFaceTB/finemath](https://huggingface.co/datasets/HuggingFaceTB/finemath) | `finemath-4plus` | İlk ~50 MB | 50 MB | ~30M² | ODC-By 1.0 |
+| **Toplam** | | | | **~2,6 GB** | **~1,2B** | |
 
-### İngilizce (küçük pay)
+¹ Kartta CC BY 4.0 yazıyor, ama metin Vikipedi'den geldiği için asıl lisans CC BY-SA.
+² İngilizce kelimeler Türkçe kurallarla hecelenip çoğu harf yedeğine düştüğü için token sayısı tahmindir; pilotta ölçülecek.
 
-| Veri seti | Lisans | Not |
-|---|---|---|
-| [HuggingFaceFW/fineweb-edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu) | ODC-By 1.0 + Common Crawl şartları | Eğitici İngilizce web metni. |
-| [HuggingFaceTB/finemath](https://huggingface.co/datasets/HuggingFaceTB/finemath) | ODC-By 1.0 + Common Crawl şartları | `finemath-4plus` alt kümesi önerilir. |
+- Hece tahmini: Türkçede kelime başına ~3,2 hece, 1 MB metin ≈ ~470 bin hece.
+- OzenliDerlem'in diğer alt kümeleri (`ViralMedya`, `SusluTrendler`, `Perdearkasi-Yorumlar`,
+  `Serzenisler`) kalite ve çeşitlilik açısından gerekli görülmediği için alınmıyor.
 
-> ⚠️ Hece tokenizer'ı Türkçe için tasarlandı. İngilizce kelimeler Türkçe kurallarla hecelenir ve
-> çoğu harf yedeğine düşer, yani İngilizce metin token olarak pahalıdır. İngilizce payını
-> **%10'un altında** tutun ve pilotta token başına maliyetini ölçün.
+### Tur (epoch) ağırlıkları
 
-### Önerilen karışım (20 milyar hece hedefi)
+Veri az olduğu için aynı metin birkaç kez görülür. Kaliteli kaynaklar daha çok tekrarlanır:
 
-| Kaynak | Pay | ~Hece | Tur (epoch) |
-|---|---:|---:|---:|
-| FineWeb2-HQ `tur_Latn` | %55 | 11B | ~1 |
-| FineWeb-2 `tur_Latn` (HQ dışından rastgele) | %15 | 3B | <1 |
-| FinePDFs-Edu `tur_Latn` | %5 | 1B | 1–2 |
-| BILGE-Wiki-Tr-Plus | %3 | 0,6B | ~2 |
-| BILGE-Synthetic-Stories | %7 | 1,4B | <1 |
-| BILGE-Synthetic-Math | %5 | 1B | <1 |
-| FineWeb-Edu (İngilizce) | %7 | 1,4B | <1 |
-| FineMath 4+ (İngilizce) | %3 | 0,6B | <1 |
+| Grup | Kaynaklar | Tur |
+|---|---|---:|
+| Yüksek kalite | Vikipedi, FinePDFs-Edu, popüler bilim, masallar, klasik metinler, matematik | 4 |
+| Orta | FineWeb2-HQ, kültür, gezi, teknoloji, köşe yazıları, hikâyeler, tarifler, İngilizce | 3 |
+| Ham dil | Haber, forum | 2 |
 
-- Hece sayıları tahmindir (Türkçede kelime başına ~3,2 hece). FineWeb2-HQ'nun Türkçe kelime
-  sayısı sayfada verilmiyor. Belge başına FineWeb-2 ortalamasıyla (~440 kelime) hesaplanırsa
-  ~3,8 milyar kelime, yani ~12 milyar hece eder. Gerçek sayıyı veri hattı ölçecek.
-- **Soğuma (cooldown):** WSD programının son ~%10'luk azalma aşamasında HQ, Vikipedi,
-  FinePDFs-Edu ve BILGE-Math'in payını artırın.
-- **Pilot (20M):** Aynı karışımdan ~0,5 milyar hece.
+Toplam: ~1,2 milyar benzersiz heceden **~3,5 milyar hece** eğitim. 4 turun üstüne çıkılmaz;
+ötesinde model ezberlemeye başlar.
 
-### İndirme planı
+### İndirme
 
-Veri setlerinin tamamı **indirilmez**. FineWeb ailesinin tamamı terabaytlarca tutar; bize yalnızca
-Türkçe alt kümeden, hedef hece sayısına yetecek kadarı gerekir. Akış (streaming) ile okunur,
-hedefe ulaşınca durulur.
-
-| Kaynak | Gereken hece | ~Kelime | ~Ham metin | ~İndirme |
-|---|---:|---:|---:|---:|
-| FineWeb2-HQ `tur_Latn` | 11B | 3,4B | 23 GB | ~10 GB |
-| FineWeb-2 `tur_Latn` | 3B | 0,94B | 6,4 GB | ~3 GB |
-| FinePDFs-Edu `tur_Latn` | 1B | 0,31B | 2,1 GB | ~1 GB |
-| BILGE-Wiki-Tr-Plus | 0,3B (×2 tur) | 0,09B | 0,6 GB | ~0,3 GB |
-| BILGE-Synthetic-Stories | 1,4B | 0,44B | 3 GB | ~1,3 GB |
-| BILGE-Synthetic-Math | 1B | 0,31B | 2,1 GB | ~1 GB |
-| FineWeb-Edu + FineMath (İngilizce) | 2B | ~0,6B | ~3,5 GB | ~1,5 GB |
-| **Toplam** | **~20B** | | **~40 GB** | **~18–20 GB** |
-
-- Hesap: kelime başına ~3,2 hece ve ~6,8 bayt (FineWeb-2 Türkçe: 284,5 GB / 41,9 milyar kelime).
-  Sıkıştırılmış parquet, ham metnin ~%44'ü kadar yer tutuyor.
-- **Pilot (0,5B hece):** ~1 GB indirme yeter.
-- **FineWeb2-HQ:** Dosyalarda belge başına 768 boyutlu gömme vektörleri de var; yalnızca `text` sütunu
-  okunmalı. Sütun seçimi akışta çalışmazsa dosyalar **tek tek** indirilip metni alındıktan sonra silinir.
+- Hiçbir veri seti tam indirilmez. Büyük setler (FineWeb2-HQ, Havadis, ForumSohbetleri,
+  FinePDFs-Edu, BILGE) **akışla** okunur, hedef boyuta ulaşınca durulur.
+- Toplam okunacak ham metin ~2,6 GB; sıkıştırılmış indirme ~1,2–1,5 GB.
+- FineWeb2-HQ dosyalarında belge başına 768 boyutlu gömme vektörleri de var; yalnızca `text`
+  sütunu okunmalı.
+- Ham metin saklanmaz; doğrudan tokenize edilip `uint16` parçalarına yazılır (~2,4 GB).
+  Google Drive'ın ücretsiz 15 GB alanına rahatça sığar.
+- Pilot için aynı karışımdan ~250 MB (≈ 120M hece) yeterli.
 
 ```python
 from datasets import load_dataset
 
 ds = load_dataset("epfml/FineWeb2-HQ", "tur_Latn", split="train", streaming=True, columns=["text"])
+ds = ds.shuffle(seed=42, buffer_size=10_000)
 for ornek in ds:
-    ...  # tokenize et, parçaya yaz, hedefe ulaşınca dur
+    ...  # temizle, tokenize et, parçaya yaz; hedef boyuta ulaşınca dur
 ```
-
-**Saklama:** Ham metin saklanmaz. Akıştan gelen metin hemen tokenize edilip `uint16` parçalarına
-(ör. 1 milyar token = 2 GB) yazılır. Disk kullanımı her an küçük kalır.
-
-| Çıktı | Boyut |
-|---|---:|
-| 20B hece, `uint16` | ~40 GB |
-| 10B hece, `uint16` | ~20 GB |
-| Pilot, 0,5B hece | ~1 GB |
-
-> ⚠️ Google Drive'ın ücretsiz 15 GB alanı 20B hecelik çıktıya yetmez. Seçenekler: daha büyük bir
-> Drive planı, ilk eğitimi 10B heceyle yapmak, ya da parçaları eğitim sırasında Colab diskine kopyalamak.
 
 ## 2. Sohbet eğitimi (SFT)
 
-Hedef: **30–50 bin konuşma.** 300M'lik bir model için kısa, sade, çok turlu Türkçe sohbetler
-en değerli veri. Araç çağrısı (tool calling), kod ve uzun akıl yürütme verisi elenir; model
-bu boyutta bunları öğrenemez.
+Hedef: **~40 bin konuşma**, farklı görev ve üsluplardan. Araç çağrısı (tool calling), kod ve
+uzun akıl yürütme verisi elenir; bu boyuttaki bir model bunları öğrenemez.
 
-### Önerilen setler
-
-| Veri seti | Boyut | Lisans | Biçim | Kullanım |
-|---|---|---|---|---|
-| [CohereLabs/aya_dataset](https://huggingface.co/datasets/CohereLabs/aya_dataset) | 204 bin (tüm diller) | Apache 2.0 | Tek tur | `language_code == "tur"` satırlarının **tamamı**. İnsan yazımı. |
-| [SoAp9035/everyday-conversations-tur](https://huggingface.co/datasets/SoAp9035/everyday-conversations-tur) | 3.000 | Apache 2.0 | Çok tur (6–8 mesaj) | **Tamamı.** Günlük sohbet. |
-| [MarulAI/Marul-SFT-TR](https://huggingface.co/datasets/MarulAI/Marul-SFT-TR) | 99.847 | Apache 2.0 (atıf istiyor) | Çoğu çok tur | Araç içerenleri ve kodu ele, `reasoning_content`'i at; ~15–20 bin örnek. |
-| [cisimcik/turkish-chat-max-25k](https://huggingface.co/datasets/cisimcik/turkish-chat-max-25k) | 24.543 | Apache 2.0 | Karışık | Araç ve kodu ele, akıl yürütmeyi at; ~5–10 bin örnek. |
-| [SoAp9035/turkish_instructions](https://huggingface.co/datasets/SoAp9035/turkish_instructions) | 51,9 bin | Apache 2.0 | Tek tur | Çeviri gibi görünüyor; İngilizce artıkları ele, ~10 bin örnek. |
-| [akoksal/muri-it](https://huggingface.co/datasets/akoksal/muri-it) | 18.010 Türkçe | Apache 2.0 | Tek tur | `language == "tur"`. İnsan yazımı metinden ters talimat; ~5 bin örnek. |
-| [ritterlich/tr-alignment-dataset](https://huggingface.co/datasets/ritterlich/tr-alignment-dataset) | 9,93 bin | Apache 2.0 | Tercih (chosen/rejected) | Yalnızca `chosen` cevaplar; güvenlik ve uydurma bilgiye karşı ~2–3 bin örnek. |
-| **Seslem kimlik seti** (kendimiz) | ~1–2 bin | Apache 2.0 | Çok tur | Modelin adı, kişiliği ve üslubu. Projeyi özgün yapan kısım. |
-
-### İsteğe bağlı (dikkatli kullanın)
-
-| Veri seti | Boyut | Lisans | Uyarı |
-|---|---|---|---|
-| [egenksban10/tohum-tr-talimat](https://huggingface.co/datasets/egenksban10/tohum-tr-talimat) | 156 bin | Apache 2.0 | Kart, bazı öğretmen model çıktılarının lisansının doğrulanmadığını söylüyor. |
-| [AlicanKiraz0/Turkce-Atlas-Instruct](https://huggingface.co/datasets/AlicanKiraz0/Turkce-Atlas-Instruct) | 336 bin | MIT | Kart hak incelemesi yapılmadığını ve kişisel veri taraması gerektiğini söylüyor. |
-| [HuggingFaceTB/smol-smoltalk](https://huggingface.co/datasets/HuggingFaceTB/smol-smoltalk) | 485 bin | Apache 2.0 | İngilizce; 1B altı modeller için hazırlanmış. Az miktarda (~2–5 bin) eklenebilir. |
+| Veri seti | Boyut | Alınacak | Lisans | Neden |
+|---|---:|---:|---|---|
+| [CohereLabs/aya_dataset](https://huggingface.co/datasets/CohereLabs/aya_dataset) | 204 bin (tüm diller) | Türkçenin tamamı | Apache 2.0 | İnsan yazımı soru-cevap. `language_code == "tur"`. |
+| [OpenAssistant/oasst2](https://huggingface.co/datasets/OpenAssistant/oasst2) | 135 bin mesaj | `lang == "tr"` ağaçlarının tamamı | Apache 2.0 | Çok turlu, insan yazımı görünüyor. Mesaj ağaçlarından konuşma kurulur. |
+| [SoAp9035/everyday-conversations-tur](https://huggingface.co/datasets/SoAp9035/everyday-conversations-tur) | 3.000 | Tamamı | Apache 2.0 | Günlük sohbet, 6–8 mesaj. |
+| [emreseyhan/Turkish-customer-service-conversations](https://huggingface.co/datasets/emreseyhan/Turkish-customer-service-conversations) | 2.695 | Tamamı | CC BY 4.0 | Çağrı merkezi diyalogları, 2–17 mesaj. |
+| [MarulAI/Marul-SFT-TR](https://huggingface.co/datasets/MarulAI/Marul-SFT-TR) | 99.847 | ~10 bin | Apache 2.0 (atıf ister) | Çok turlu, 18 kategori. Araç, kod ve `reasoning_content` atılır. |
+| [cisimcik/turkish-chat-max-25k](https://huggingface.co/datasets/cisimcik/turkish-chat-max-25k) | 24.543 | ~5 bin | Apache 2.0 | Özetleme, çeviri, yaratıcı yazı, sohbet. Araç ve kod atılır. |
+| [akoksal/muri-it](https://huggingface.co/datasets/akoksal/muri-it) | 18.010 Türkçe | ~5 bin | Apache 2.0 | İnsan yazımı metinden ters talimat. `language == "tur"`. |
+| [Quardo/wikipedia-turkish-qa-v2](https://huggingface.co/datasets/Quardo/wikipedia-turkish-qa-v2) | 63.777 makale | ~3 bin soru-cevap | WTFPL | Vikipedi'den bilgi soruları (o3-mini ile üretilmiş, filtrelenmemiş; elden geçirilmeli). |
+| [Ethosoft/Turkish-Recipe-Corpus](https://huggingface.co/datasets/Ethosoft/Turkish-Recipe-Corpus) | 74,8 bin | `instruction` alt kümesinden ~2 bin | CC BY 4.0 | Yemek tarifi isteği ve cevabı. |
+| [nisancoskun/turkish_general_knowledge_qa](https://huggingface.co/datasets/nisancoskun/turkish_general_knowledge_qa) | 1.000 | Tamamı | MIT | Genel kültür: tarih, coğrafya, edebiyat, bilim. |
+| [ritterlich/tr-alignment-dataset](https://huggingface.co/datasets/ritterlich/tr-alignment-dataset) | 9,93 bin | ~2 bin (`chosen`) | Apache 2.0 | Güvenlik; uydurma bilgi yerine "bilmiyorum" demek. |
+| **Seslem kimlik seti** (kendimiz) | — | ~1–2 bin | Apache 2.0 | Modelin adı, kişiliği ve üslubu. |
 
 ### Elenenler
 
 | Veri seti | Neden |
 |---|---|
-| moganai/lavoir-dialogues-tr | Sohbet değil, müşteri mesajı yönlendirme (sınıflandırma) verisi. |
-| Araç çağrısı setleri (atasoglu, Toucan vb.) | 300M model için kapsam dışı. |
+| Human-Convs/Bluesky-Turkish-Multi-Turn-Conversations | Lisans yok; gerçek kişilerin sosyal medya mesajları, anonimleştirme belirtilmemiş. |
+| kategosari/KI_turkish_conversation | Lisans ve kaynak belirtilmemiş. |
+| sixfingerdev/turkish-qa-multi-dialog-dataset | Lisans geri çekilmiş; alt kaynakların lisansı doğrulanamamış. |
+| barandinho/turkish-short-stories | Lisans yok; bir siteden kazınmış, yalnızca 28 hikâye. |
+| Uunan/turkish-cuisine-qa | CC BY-NC 4.0: ticari olmayan kullanım şartı Apache 2.0 hedefimizle uyumsuz. |
+| furkanunluturk/turkce-atasozleri | GPL-3.0: paylaşım şartı Apache 2.0 hedefimizle uyumsuz. |
+| mertbozkurt/turkish-recipe | Bir siteden kazınmış; yerine CC BY 4.0 lisanslı Ethosoft seti seçildi. |
+| moganai/lavoir-dialogues-tr | Sohbet değil, sınıflandırma verisi. |
 
 ### SFT hazırlama kuralları
 
@@ -134,6 +122,7 @@ bu boyutta bunları öğrenemez.
 - Kayıp yalnızca asistan mesajlarında hesaplanır.
 - 8.192 heceyi aşan konuşmalar kesilmez, elenir.
 - Sistem mesajları ve akıl yürütme alanları atılır; yerine kısa, sabit bir Seslem sistem mesajı konur.
+- Sentetik setlerde İngilizce artıklar ve yarım cevaplar elenir.
 
 ## 3. Değerlendirme (eğitimde kullanılmaz)
 
@@ -142,7 +131,15 @@ bu boyutta bunları öğrenemez.
 | [BILGEM-AI/ARC-Challenge-TR](https://huggingface.co/datasets/BILGEM-AI/ARC-Challenge-TR) | Bilim soruları |
 | [BILGEM-AI/Hellaswag-TR](https://huggingface.co/datasets/BILGEM-AI/Hellaswag-TR) | Sağduyu, cümle tamamlama |
 | [BILGEM-AI/PIQA-TR](https://huggingface.co/datasets/BILGEM-AI/PIQA-TR) | Fiziksel sağduyu |
-| [BILGEM-AI/GSM8K-TR](https://huggingface.co/datasets/BILGEM-AI/GSM8K-TR) | Matematik |
+| [facebook/belebele](https://huggingface.co/datasets/facebook/belebele) (`tur_Latn`) | Okuduğunu anlama |
 
-Ana ölçüt her zaman **bayt başına bit (BPB)**: ayrılmış bir Türkçe doğrulama kümesi üzerinde.
-Değerlendirme setlerinin lisansları ayrıca kontrol edilmeli.
+Ana ölçüt **bayt başına bit (BPB)**: her kaynaktan ayrılmış küçük bir Türkçe doğrulama
+kümesi üzerinde, kaynak kaynak raporlanır.
+
+## Lisans notu
+
+- **CC BY-SA** kaynaklar (OzenliDerlem, Havadis, ForumSohbetleri, Vikipedi, Wikisource) atıf ve
+  "aynı lisansla paylaş" şartı taşır. Bu verilerle eğitilmiş model ağırlıklarının bu şarta
+  tabi olup olmadığı hukuken net değil; yaygın uygulama atıf vermektir.
+- **ODC-By** kaynaklar Common Crawl kullanım şartlarına da tabidir.
+- Hukuki danışmanlık değildir; ticari kullanımda bir uzmana danışılmalı.
