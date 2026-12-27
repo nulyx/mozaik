@@ -41,17 +41,28 @@ tam verinin bir alt kümesidir; tam veri hazırlanırken yeniden kullanılır.
 
 | Ayar | Değer |
 |---|---|
-| Donanım | 1 T4 (yeterli) ya da birkaç T4 |
-| Mikro batch | 4 dizi × 16.384 bayt |
-| Gradyan biriktirme | 4 adım (1 T4'te) |
+| Donanım | **Google Colab, tek T4 ya da L4** |
+| Mikro batch | T4: 4 dizi · L4: 6–8 dizi (× 16.384 bayt) |
+| Gradyan biriktirme | Global batch ~256K bayt olacak şekilde (T4: 4 adım) |
 | Global batch | ~256K bayt |
 | Adım sayısı | ~8 bin |
 | Optimizer | AdamW (β₁ 0,9, β₂ 0,95), ağırlık azaltma 0,1 |
 | Öğrenme oranı | Tepe 1,5e-3 (küçük model daha yüksek oran kaldırır) |
 | Program | WSD: 300 adım ısınma → sabit → son %20'de azalma |
-| Hassasiyet | fp16 + GradScaler, `torch.compile` |
-| Checkpoint | Her 1.000 adımda |
-| Süre | 1 T4: ~45–60 dakika · 15 T4: ~5 dakika |
+| Hassasiyet | T4: fp16 + GradScaler · L4: bf16; `torch.compile` |
+| Checkpoint | Her 1.000 adımda ve 15 dakikada bir, Google Drive'a |
+| Süre | T4: ~45–60 dakika · L4: ~25–35 dakika |
+
+**Pilot eğitimi Colab notebook'larında yapılır** ([notebooklar.md](notebooklar.md)):
+
+| Notebook | Görev |
+|---|---|
+| `01_pilot_data.ipynb` | ~2 GB pilot verisini hazırlar, Drive'a yazar |
+| `02_pilot_train.ipynb` | Mozaik-20M'i eğitir, ara örnek çıktıları gösterir |
+| `03_pilot_lr_sweep.ipynb` | Öğrenme oranı denemesi |
+| `04_pilot_eval.ipynb` | BPB, örnek üretim, kontrol listesi |
+
+Notebook'lar yalnızca paketi çağırır; aynı eğitim betikle de çalıştırılabilir:
 
 ```bash
 python scripts/train.py --stage base --model mozaik-20m --data data/pilot/ --out checkpoints/pilot/
@@ -68,7 +79,8 @@ ve aynı tohum kullanılır ([egitim.md](egitim.md#3-ara-örnek-çıktılar)):
 ```
 
 - Sıcaklık 0,8, top-p 0,95, en fazla 256 bayt.
-- Terminalde `tqdm.write` ile gösterilir, `checkpoints/pilot/samples.jsonl` dosyasına yazılır.
+- Notebook'ta hücre çıktısında (terminalde `tqdm.write` ile) gösterilir ve `checkpoints/pilot/samples.jsonl`
+  dosyasına yazılır.
 
 Pilot küçük olduğu için örnekler şu sırayla gelişmeli; bu, modelin öğrendiğinin gözle görülen kanıtıdır:
 

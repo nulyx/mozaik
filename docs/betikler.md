@@ -1,6 +1,7 @@
 # Betikler
 
-Mozaik, `scripts/` klasöründeki komut satırı betikleriyle çalıştırılır. Betikler yalnızca
+Mozaik, `scripts/` klasöründeki komut satırı betikleriyle çalıştırılır. Pilot eğitimi ve çıkarım
+denemeleri için Colab notebook'ları da vardır: [notebooklar.md](notebooklar.md). Betikler yalnızca
 `mozaik` paketini çağıran ince sarmalayıcılardır; asıl mantık `src/mozaik/` altındadır ve test edilir.
 
 ## Genel akış

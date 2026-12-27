@@ -53,7 +53,7 @@ Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 
 - [x] 0. Tasarım: veri setleri, girdi, mimari, eğitim (`docs/`)
 - [ ] 1. Kod: bayt girdisi, veri hattı, model, eğitim, değerlendirme
-- [ ] 2. Pilot (Mozaik-20M): yalnızca bayt + 16×, ~2 GB veri ([docs/pilot.md](docs/pilot.md))
+- [ ] 2. Pilot (Mozaik-20M): yalnızca bayt + 16×, ~2 GB veri, Colab notebook'larında T4 / L4 ile ([docs/pilot.md](docs/pilot.md))
 - [ ] 3. Ön eğitim (Mozaik-300M)
 - [ ] 4. SFT: iki dilli sohbet
 - [ ] 5. Karşılaştırma ve rapor: BPB, hız, testler, sohbet kalitesi
@@ -71,7 +71,7 @@ Her aşama kendi testleriyle biter. Sürüm, aşama tamamlanınca yükseltilir.
 | 4 | Eğitim döngüsü: DDP, fp16 + GradScaler, WSD, checkpoint, tqdm, ara örnek çıktılar | `src/mozaik/train/`, `scripts/train.py` | 0.5.0 | Tek GPU'da minik eğitimde kayıp düşer; checkpoint'ten devam çalışır | ⬜ |
 | 5 | Çıkarım: KV ve konvolüsyon önbelleği, örnekleme, akışlı UTF-8, sohbet | `src/mozaik/inference/`, `scripts/generate.py`, `scripts/chat.py` | 0.6.0 | Önbellekli üretim = önbelleksiz forward; pilot model metin üretir | ⬜ |
 | 6 | Değerlendirme: dil ve kaynak bazında BPB, TR/EN testler, sohbet seti | `src/mozaik/eval/`, `scripts/evaluate.py` | 0.7.0 | Pilot modeli uçtan uca değerlendirilir | ⬜ |
-| 7 | Pilot (Mozaik-20M, bayt + 16×): uçtan uca deneme, ara örnek çıktılar, öğrenme oranı denemesi | `notebooks/`, `docs/pilot.md` | — | [docs/pilot.md](docs/pilot.md) kontrol listesi tamam | ⬜ |
+| 7 | Pilot (Mozaik-20M, bayt + 16×): uçtan uca deneme, ara örnek çıktılar, öğrenme oranı denemesi | `notebooks/` (Colab, T4 / L4) | — | [docs/pilot.md](docs/pilot.md) kontrol listesi tamam | ⬜ |
 | 8 | Tam veri ve ön eğitim (Mozaik-300M, ~26,7B bayt, 15 T4) | `data/`, `train/` | 0.8.0 | Eğitim biter, BPB raporlanır | ⬜ |
 | 9 | SFT: sohbet verisi, kimlik seti, sohbet eğitimi | `data/`, `train/` | 0.9.0 | İki dilde sohbet örnekleri | ⬜ |
 | 10 | Yayın: model kartı, `ATTRIBUTION.md`, Hugging Face, demo | kök dizin | 1.0.0 | Model yayında | ⬜ |

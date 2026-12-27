@@ -120,5 +120,13 @@
 ### Betik belgesi
 - `docs/betikler.md`: genel akış, ortak seçenekler, her betiğin (veri_hazirla, egit, uret, sohbet, degerlendir) seçenekleri, örnek komutları ve çıktı klasörleri; yeni betik ekleme kuralları.
 
+### Dil kuralı ve notebook'lar
+- AGENTS.md kural 8: belgeler ve raporlar Türkçe; kod, dosya/modül/betik adları, seçenekler, değişkenler,
+  docstring'ler ve yorumlar İngilizce. Mevcut kod ve belgelerdeki kod örnekleri buna göre çevrildi
+  (ör. `scripts/train.py`, `--data`, `<|user|>`, `Generator`, `tests/test_package.py`).
+- `docs/notebooklar.md`: Pilot eğitimi **Google Colab'da tek T4 ya da L4 ile notebook'larda** yapılacak
+  (01 veri, 02 eğitim, 03 öğrenme oranı denemesi, 04 değerlendirme). T4'te fp16 + GradScaler, L4'te bf16.
+  Checkpoint'ler Drive'a, oturum koparsa kaldığı yerden devam. Çıkarım notebook'ları: üretim, sohbet, hız ölçümü.
+
 **Sonraki adım**
 - 1. kod aşaması: bayt girdisi (`encode`/`decode`, özel tokenler, sohbet şablonu, blok hizalaması).
