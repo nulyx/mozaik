@@ -51,6 +51,49 @@ Seslem'in ön eğitim (base) ve sohbet eğitimi (SFT) için kullanacağı Huggin
   FinePDFs-Edu ve BILGE-Math'in payını artırın.
 - **Pilot (20M):** Aynı karışımdan ~0,5 milyar hece.
 
+### İndirme planı
+
+Veri setlerinin tamamı **indirilmez**. FineWeb ailesinin tamamı terabaytlarca tutar; bize yalnızca
+Türkçe alt kümeden, hedef hece sayısına yetecek kadarı gerekir. Akış (streaming) ile okunur,
+hedefe ulaşınca durulur.
+
+| Kaynak | Gereken hece | ~Kelime | ~Ham metin | ~İndirme |
+|---|---:|---:|---:|---:|
+| FineWeb2-HQ `tur_Latn` | 11B | 3,4B | 23 GB | ~10 GB |
+| FineWeb-2 `tur_Latn` | 3B | 0,94B | 6,4 GB | ~3 GB |
+| FinePDFs-Edu `tur_Latn` | 1B | 0,31B | 2,1 GB | ~1 GB |
+| BILGE-Wiki-Tr-Plus | 0,3B (×2 tur) | 0,09B | 0,6 GB | ~0,3 GB |
+| BILGE-Synthetic-Stories | 1,4B | 0,44B | 3 GB | ~1,3 GB |
+| BILGE-Synthetic-Math | 1B | 0,31B | 2,1 GB | ~1 GB |
+| FineWeb-Edu + FineMath (İngilizce) | 2B | ~0,6B | ~3,5 GB | ~1,5 GB |
+| **Toplam** | **~20B** | | **~40 GB** | **~18–20 GB** |
+
+- Hesap: kelime başına ~3,2 hece ve ~6,8 bayt (FineWeb-2 Türkçe: 284,5 GB / 41,9 milyar kelime).
+  Sıkıştırılmış parquet, ham metnin ~%44'ü kadar yer tutuyor.
+- **Pilot (0,5B hece):** ~1 GB indirme yeter.
+- **FineWeb2-HQ:** Dosyalarda belge başına 768 boyutlu gömme vektörleri de var; yalnızca `text` sütunu
+  okunmalı. Sütun seçimi akışta çalışmazsa dosyalar **tek tek** indirilip metni alındıktan sonra silinir.
+
+```python
+from datasets import load_dataset
+
+ds = load_dataset("epfml/FineWeb2-HQ", "tur_Latn", split="train", streaming=True, columns=["text"])
+for ornek in ds:
+    ...  # tokenize et, parçaya yaz, hedefe ulaşınca dur
+```
+
+**Saklama:** Ham metin saklanmaz. Akıştan gelen metin hemen tokenize edilip `uint16` parçalarına
+(ör. 1 milyar token = 2 GB) yazılır. Disk kullanımı her an küçük kalır.
+
+| Çıktı | Boyut |
+|---|---:|
+| 20B hece, `uint16` | ~40 GB |
+| 10B hece, `uint16` | ~20 GB |
+| Pilot, 0,5B hece | ~1 GB |
+
+> ⚠️ Google Drive'ın ücretsiz 15 GB alanı 20B hecelik çıktıya yetmez. Seçenekler: daha büyük bir
+> Drive planı, ilk eğitimi 10B heceyle yapmak, ya da parçaları eğitim sırasında Colab diskine kopyalamak.
+
 ## 2. Sohbet eğitimi (SFT)
 
 Hedef: **30–50 bin konuşma.** 300M'lik bir model için kısa, sade, çok turlu Türkçe sohbetler

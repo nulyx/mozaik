@@ -38,5 +38,10 @@
   konvolüsyon + SwiGLU). Global transformer çıktısı bir blok kaydırılıyor. Parametreler hesaplandı:
   Seslem-300M = 293,95M, Seslem-20M = 21,51M; hece başına işlem ~53M / ~5,7M.
 
+### İndirme planı
+- Veri setleri tam indirilmeyecek; Türkçe alt kümeler akışla okunup hedefe ulaşınca durulacak.
+- 20B hece için ~40 GB ham metin, ~18–20 GB indirme; çıktı `uint16` ~40 GB. Pilot ~1 GB.
+- Ham metin saklanmayacak; doğrudan tokenize edilip parçalara yazılacak.
+
 **Sonraki adım**
 - Hece tokenizer'ı: heceleme kuralları, sözlük, harf ve bayt yedeği, kayıpsız geri kurma testleri.
