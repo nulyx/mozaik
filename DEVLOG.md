@@ -161,5 +161,10 @@
 - CPU'da küçük modelle uçtan uca eğitim testi: kayıp düşüyor, devam ve SFT çalışıyor.
 - Henüz yok: üretimde `torch.compile`/CUDA graphs ve toplu üretim (belgede "planlandı").
 
+### Aşama 6: Değerlendirme (v0.7.0)
+- `mozaik.eval`: BPB (kaynak/dil/toplam), 5 çoktan seçmeli test (bayta göre normalize log-olasılık),
+  50 soruluk iki dilli sohbet seti, hız/bellek ölçümü, Türkçe Markdown rapor.
+- BILGEM test setlerinin sütun adları varsayım; ilk kullanımda doğrulanacak.
+
 **Sonraki adım**
-- 6. kod aşaması: değerlendirme.
+- Betikler ve Colab notebook'ları; ardından pilot.

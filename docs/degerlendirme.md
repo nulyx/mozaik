@@ -76,6 +76,22 @@ Her komut tqdm ile ilerleme ve kalan süreyi gösterir.
 | Sohbet | Seçilmiş iyi ve kötü örnekler |
 | Hız | Bayt/saniye, ilk bayta kadar süre, VRAM (T4 ve CPU) |
 
+## Kod
+
+```
+src/mozaik/eval/
+├── bpb.py         # bayt başına bit: kaynak, dil ve toplam; SFT için yalnızca asistan baytları
+├── tasks.py       # çoktan seçmeli testler: uyarlayıcılar, bayta göre normalize edilmiş log-olasılık
+├── chat_eval.py   # 50 soruluk sabit sohbet seti (25 TR, 25 EN; kategori etiketli)
+├── speed.py       # üretim hızı, ilk bayta kadar süre, önbellek ve GPU belleği
+└── report.py      # Türkçe Markdown rapor
+```
+
+- Testler: `arc_tr`, `hellaswag_tr`, `piqa_tr`, `belebele_tr`, `belebele_en`.
+- BILGEM setlerinin sütun adlarının özgün İngilizce setlerle (ARC, HellaSwag, PIQA) aynı olduğu
+  varsayıldı; ilk kullanımda doğrulanmalı. Veri seti bölümü sırayla `test`, `validation`, `train` denenir.
+- BPB'de yalnızca gerçek baytlar (id < 256) sayılır; `<eos>`, sohbet tokenleri ve dolgu hariç.
+
 ## Kurallar
 
 - Değerlendirme setleri eğitim verisinden çıkarılır (bkz. [veri.md](veri.md#temizlik)).
