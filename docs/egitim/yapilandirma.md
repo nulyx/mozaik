@@ -14,7 +14,6 @@ torchrun --nproc_per_node=4 scripts/train/train.py --config configs/mozaik-300m-
 | Dosya | Model | Aşama | Donanım | Not |
 |---|---|---|---|---|
 | `pilot.toml` | Mozaik-20M (22,7M) | ön eğitim | tek T4 / L4 | batch ve adım `"auto"` |
-| `pilot-sft.toml` | Mozaik-20M | sohbet | tek T4 / L4 | isteğe bağlı; `pilot.toml`'dan türer |
 | `mozaik-300m-base.toml` | Mozaik-300M (294,9M) | ön eğitim | 15 × T4 | gradient checkpointing açık |
 | `mozaik-300m-sft.toml` | Mozaik-300M | sohbet | 15 × T4 | `mozaik-300m-base.toml`'dan türer |
 | `tiny.toml` | test modeli (0,15M) | ön eğitim | CPU | testler ve hızlı deneme |

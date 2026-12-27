@@ -12,6 +12,9 @@ ve 300M için her şey hazır mı?**
 3. **Öğrendiğini görmek:** Kayıp ve BPB düzgün düşmeli, ara örnek çıktılar adım adım anlamlılaşmalı.
 4. **Ayarları belirlemek:** Öğrenme oranı, batch, bellek ve hız ölçümleri 300M'ye taşınır.
 
+Pilot yalnızca **ön eğitimdir**; sohbet eğitimi (SFT) yapılmaz. SFT yalnızca Mozaik-300M için
+planlanmıştır ([egitim.md](egitim.md)).
+
 ## Model
 
 Ana modelle aynı yapı, daha küçük boyutlar ([mimari.md](../tasarim/mimari.md#yapılandırmalar)):

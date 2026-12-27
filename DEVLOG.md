@@ -207,4 +207,8 @@
   sonunda grafik ve örnek metinleri gösterir. Eğitim mantığı ve ayarlar notebook'ta değil, betik ve
   yapılandırma dosyasında (tek altyapı).
 
+### Pilotta SFT yok (v0.7.5)
+- **Karar:** Pilot yalnızca ön eğitimdir; Mozaik-20M'e sohbet eğitimi yapılmayacak.
+  `configs/pilot-sft.toml` kaldırıldı. SFT yalnızca Mozaik-300M için (`mozaik-300m-sft.toml`).
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb`; ardından `pilot/evaluate_pilot.py`.
