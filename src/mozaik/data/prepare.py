@@ -10,14 +10,13 @@ import json
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from tqdm.auto import tqdm
-
 from mozaik.data.cleaning import clean_document
 from mozaik.data.dedup import Deduplicator
 from mozaik.data.identity import identity_conversations
 from mozaik.data.sft import SFT_SOURCES, Conversation, SftSource, stream_conversations, write_jsonl
 from mozaik.data.shards import ShardWriter
 from mozaik.data.sources import MB, Source, get_sources, stream_texts
+from mozaik.progress import tqdm
 
 TextStreams = Callable[[Source], Iterable[str]]
 ConversationStreams = Callable[[SftSource], Iterable[Conversation]]

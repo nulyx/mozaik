@@ -56,7 +56,7 @@ def main(profile_name: str, argv: list[str] | None = None) -> None:
         return
 
     if args.prompt_file:
-        from tqdm.auto import tqdm
+        from mozaik.progress import tqdm
 
         prompts = [
             p for p in Path(args.prompt_file).read_text(encoding="utf-8").splitlines() if p.strip()

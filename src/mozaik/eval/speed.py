@@ -24,7 +24,7 @@ def measure_speed(
 
     if device.type == "cuda":
         torch.cuda.reset_peak_memory_stats(device)
-    from tqdm.auto import tqdm
+    from mozaik.progress import tqdm
 
     first, rates = [], []
     for _ in tqdm(range(repeats), desc="hız", unit="tekrar", disable=quiet):

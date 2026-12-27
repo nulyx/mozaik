@@ -17,10 +17,10 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.distributed as dist
-from tqdm.auto import tqdm
 
 from mozaik.model.config import PRESETS, MozaikConfig
 from mozaik.model.model import MozaikModel, lm_loss
+from mozaik.progress import tqdm
 from mozaik.train.autoconf import resolve_auto
 from mozaik.train.checkpoint import (
     export_model,
@@ -436,7 +436,7 @@ class Trainer:
             if val_bpb is not None:
                 postfix["val_bpb"] = f"{val_bpb:.3f}"
             postfix["lr"] = f"{lr:.1e}"
-            bar.set_postfix(postfix)
+            bar.set_postfix(postfix, refresh=False)
 
             if self.step % cfg.log_every == 0 or self.step == self.total_steps:
                 elapsed = max(time.time() - t0, 1e-9)
@@ -457,7 +457,7 @@ class Trainer:
                 results = self.evaluate()
                 val_bpb = self._report_validation(results)
                 last_eval = self.step
-                bar.set_postfix({**postfix, "val_bpb": f"{val_bpb:.3f}"})
+                bar.set_postfix({**postfix, "val_bpb": f"{val_bpb:.3f}"}, refresh=False)
             minutes = (time.time() - last_ckpt) / 60
             if (
                 cfg.ckpt_every_steps and self.step % cfg.ckpt_every_steps == 0

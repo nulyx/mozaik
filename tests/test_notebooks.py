@@ -35,7 +35,8 @@ def test_notebook(path):
 
 def test_notebook_uses_the_shared_training_script():
     text = (ROOT / "notebooks" / "pilot_train.ipynb").read_text(encoding="utf-8")
-    assert "scripts/pilot/train.py --data-dir" in text and "--checkpoint-dir" in text
+    assert "%run scripts/pilot/train.py --data-dir" in text and "--checkpoint-dir" in text
+    assert "!python scripts/" not in text  # plain-stream output breaks progress bars in Colab
     assert "scripts/data/download.py --target pilot --raw-dir" in text
     assert "scripts/data/process.py --target pilot --raw-dir" in text
     assert "git -C" in text and "pull" in text

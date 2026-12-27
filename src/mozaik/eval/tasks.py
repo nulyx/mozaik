@@ -167,7 +167,7 @@ def evaluate_items(
     desc: str = "test",
     quiet: bool = True,
 ) -> dict:
-    from tqdm.auto import tqdm
+    from mozaik.progress import tqdm
 
     items = list(items)
     correct = 0

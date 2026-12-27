@@ -81,7 +81,7 @@ def run_chat_eval(
     quiet: bool = False,
 ) -> list[dict]:
     """Answer every question and write ``{"lang", "category", "question", "answer"}`` rows."""
-    from tqdm.auto import tqdm
+    from mozaik.progress import tqdm
 
     rows = []
     for lang, category, question in tqdm(CHAT_QUESTIONS, desc="sohbet seti", disable=quiet):

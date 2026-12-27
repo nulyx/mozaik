@@ -41,6 +41,8 @@ data/download.py → data/process.py --target sft   → sft/train.py (base model
 - **Uzun süren her işlem tqdm ile kalan süreyi gösterir:** veri hazırlama (kaynak ve bayt), eğitim
   (adım), BPB ölçümü (kaynak ve batch), testler (soru), örnek üretimi (istem), hız ölçümü
   ([gelistirme.md](../gelistirme/gelistirme.md#betikler-ve-ilerleme-göstergesi)).
+- Colab'da betikleri `%run scripts/...` ile çalıştırın: çubuklar tek satırda güncellenir.
+  `!python` ile çalıştırılırsa çubuklar 30 saniyede bir yeni satır olarak yazılır.
 - **Kayıt yerleri argümanla verilir**, böylece Colab'da Drive bağlanıp oraya yazılabilir:
   veri için `--data-dir`, checkpoint'ler için `--checkpoint-dir`.
 - Kaldığı yerden devam: veri hazırlama tamamlanan kaynakları atlar, eğitim son checkpoint'ten sürer.

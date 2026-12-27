@@ -241,5 +241,13 @@
 ### Repo herkese açık
 - Notebook repoyu doğrudan klonlar; `GITHUB_TOKEN` ve Secrets adımı kaldırıldı.
 
+### Colab'da ilerleme çubukları (v0.8.2)
+- Sorun: Colab'da `!python` çıktısı terminal olmadığı için her tqdm güncellemesi yeni satır oluyordu
+  (indirmede saniyede onlarca satır).
+- `mozaik.progress.tqdm`: terminal ve notebook çekirdeğinde normal; düz akışta en fazla 30 saniyede
+  bir satır. Eğitimde `set_postfix(refresh=False)` (her adımda zorla yeniden çizim yoktu artık).
+  200 adımlık denemede borudan geçen çıktı 210 güncellemeden 8'e indi.
+- Notebook betikleri `%run` ile çalıştırıyor: çubuklar Colab'da tek satırda güncelleniyor.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

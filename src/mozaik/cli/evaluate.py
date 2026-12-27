@@ -79,9 +79,8 @@ def model_device(model):
 
 
 def main(profile_name: str, argv: list[str] | None = None) -> None:
-    from tqdm.auto import tqdm
-
     from mozaik.eval import evaluate_tasks, measure_speed, run_chat_eval, write_report
+    from mozaik.progress import tqdm
     from mozaik.train.samples import BASE_PROMPTS
 
     profile = PROFILES[profile_name]

@@ -61,8 +61,12 @@ Kurallar:
 - Çok süreçli işlerde ilerleme tek bir ana çubukta toplanır.
 - Eğitimde çubuk yalnızca ana süreçte (rank 0) gösterilir; adım, kayıp ve öğrenme oranı
   `set_postfix` ile çubuğa yazılır.
-- Çıktı bir dosyaya yönlendirildiğinde (`--quiet` ya da terminal değilse) çubuk kapatılır,
-  ilerleme belirli aralıklarla tek satır olarak yazılır.
+- Çubuklar `tqdm.auto` yerine `mozaik.progress.tqdm` ile açılır. Terminalde ve notebook
+  çekirdeğinde (Colab'da `%run`) çubuk yerinde güncellenir. Çıktı düz bir akışa gidiyorsa
+  (Colab'da `!python`, log dosyası, CI) her güncelleme yeni satır olacağı için çubuk en fazla
+  30 saniyede bir yazılır. `--quiet` çubukları tamamen kapatır.
+- `set_postfix` her adımda çağrılıyorsa `refresh=False` verilir; yoksa aralık ayarı atlanır.
+- Colab notebook'larında betikler `!python` ile değil `%run` ile çalıştırılır.
 
 ## Sürümleme
 
