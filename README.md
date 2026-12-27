@@ -18,6 +18,8 @@
 ![Bağlam](https://img.shields.io/badge/bağlam-8.192_hece-ff69b4?style=flat-square)
 ![Sıkıştırma](https://img.shields.io/badge/sıkıştırma-8×-00bcd4?style=flat-square)
 ![Dil](https://img.shields.io/badge/dil-🇹🇷_Türkçe-e30a17?style=flat-square)
+![Veri](https://img.shields.io/badge/veri-~9B_hece-ffa000?style=flat-square)
+![Donanım](https://img.shields.io/badge/donanım-15×T4-76B900?style=flat-square&logo=nvidia&logoColor=white)
 
 </div>
 
@@ -65,7 +67,7 @@ flowchart LR
 | 🧠 **Global transformer** | 1.024 blok üzerinde asıl düşünmeyi yapar | ~271M |
 | 🔓 **Yerel decoder** | Blok özetinden heceleri tek tek üretir | ~10M |
 
-📖 Ayrıntılar: [docs/mimari.md](docs/mimari.md)
+📖 Ayrıntılar: [docs/mimari.md](docs/mimari.md) · 🏋️ Eğitim: [docs/egitim.md](docs/egitim.md)
 
 ---
 

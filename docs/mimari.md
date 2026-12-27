@@ -50,12 +50,12 @@ Global transformer 8 hecede bir çalıştığı için hece başına işlem, para
 | | Seslem-300M | Seslem-20M |
 |---|---:|---:|
 | Hece başına çarpma-toplama | ~53M | ~5,7M |
-| 10 milyar hece eğitimi | 3,2×10¹⁸ FLOP | 3,4×10¹⁷ FLOP |
-| 20 milyar hece eğitimi | 6,4×10¹⁸ FLOP | 6,8×10¹⁷ FLOP |
+| Ana eğitim (~18 milyar hece) | 5,7×10¹⁸ FLOP | — |
+| Pilot (~120 milyon hece) | — | 4,1×10¹⁵ FLOP |
 
-A100'de (bf16, teorik 312 TFLOPS) %40 verimle 20 milyar hece ~14 saat eder. Yerel katmanlar
-küçük matrislerle çalıştığı için GPU'yu transformer kadar verimli kullanamaz; gerçekçi tahmin
-**~15–25 saat**. Pilot: 0,5 milyar hecede A100'de dakikalar, L4'te ~1 saat.
+15 T4 ile (fp16, gerçekçi ~20 TFLOPS/kart) ana eğitim teorik olarak ~5,3 saat eder. Yerel katmanlar
+küçük matrislerle çalıştığı ve makineler arası iletişim zaman aldığı için gerçekçi tahmin
+**~6–9 saat**. Pilot birkaç T4'te dakikalar sürer. Donanım ve eğitim ayarları: [egitim.md](egitim.md).
 
 Hiperparametreler değişirse bu tablolar güncellenmeli; `tests/model/test_parametre.py` uyumu denetler.
 
@@ -100,7 +100,8 @@ Llama tarzı standart bir decoder:
 - GQA: 16 sorgu head'i, 4 KV head'i, head boyutu 64
 - QK-norm: sorgu ve anahtarlar RMSNorm'dan geçer (yüksek öğrenme oranında kararlılık)
 - SwiGLU MLP
-- `F.scaled_dot_product_attention(is_causal=True)` → FlashAttention
+- `F.scaled_dot_product_attention(is_causal=True)`: Ampere ve sonrasında FlashAttention; T4'te (Turing)
+  otomatik olarak bellek dostu attention çekirdeği
 
 ```
 h = GlobalTransformer(b)             # (B, N, d_global)

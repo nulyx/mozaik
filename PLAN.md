@@ -17,7 +17,7 @@ Amaç: CV ve hobi için özgün, basit düzeyde sohbet edebilen bir model.
 
 Ayrıntılar: [docs/tokenizer.md](docs/tokenizer.md)
 
-### Mimari: hiyerarşik (~300M)
+### Mimari: hiyerarşik, Seslem-300M
 1. Hece gömmesi (d=512)
 2. Nedensel CNN encoder: 8 hece → 1 blok (8× küçültme)
 3. Yoğun global transformer: 1.024 blok = 8.192 hece (~2.550 kelime), ~270M
@@ -34,12 +34,14 @@ Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 - Üretimde yarım kalan son blok, yerel decoder tarafından tamamlanır.
 
 ### Eğitim
-- Veri: **az ama çeşitli.** 17 kaynaktan ~2,6 GB metin, ~1,2 milyar benzersiz hece; 2–4 turla ~3,5 milyar hece eğitim.
-  Ansiklopedi, haber, forum, kültür, gezi, bilim, masal, tarif, matematik, ~%6 İngilizce. Ayrıntılar: [docs/veri.md](docs/veri.md)
-- SFT: 12 kaynaktan ~40 bin Türkçe konuşma + özgün Seslem kimlik seti.
-- bf16, FlashAttention, torch.compile, fused AdamW veya Muon, WSD öğrenme oranı programı.
-- Donanım: Colab Pro (A100 40 GB / L4). 3,5 milyar hece, 300M modelle A100'de ~3–5 saat.
-- Checkpoint'ler 30 dakikada bir Drive'a.
+- Veri: **çeşitli.** 17 kaynaktan ~19 GB metin, ~8,9 milyar benzersiz hece; 1–3 turla ~18 milyar hece eğitim.
+  Genel web, ansiklopedi, haber, forum, eğitici belgeler, kültür, bilim, masal, tarif, matematik, ~%10 İngilizce.
+  Ayrıntılar: [docs/veri.md](docs/veri.md)
+- SFT: 12 kaynaktan ~50 bin Türkçe konuşma + özgün Seslem kimlik seti.
+- Donanım: **15 × T4**, veri paralelliği (DDP). Ön eğitim ~6–9 saat.
+- fp16 + GradScaler (T4 bf16 desteklemiyor), torch.compile, AdamW, WSD öğrenme oranı programı.
+- Global batch ~0,5M hece, ~36 bin adım. Checkpoint 30 dakikada bir.
+- Ayrıntılar: [docs/egitim.md](docs/egitim.md)
 
 ### Lisans
 - Kod ve ağırlıklar: Apache 2.0.
@@ -49,7 +51,7 @@ Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 
 - [x] 0. Tasarım: veri setleri, tokenizer, mimari (`docs/`)
 - [ ] 1. Veri indirme, temizleme, hece tokenizer'ı (CPU oturumu)
-- [ ] 2. Pilot (20M): sözlük boyutu, 4× / 8× sıkıştırma
+- [ ] 2. Pilot (20M): sözlük boyutu, 4× / 8× sıkıştırma, boşluk modu
 - [ ] 3. Temel model: hece + standart transformer
 - [ ] 4. Hiyerarşik model (aynı veri, aynı bütçe)
 - [ ] 5. SFT: özgün Türkçe sohbet seti
@@ -68,5 +70,4 @@ Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 - Sıkıştırma oranı: 4× mü 8× mi
 - Boşluk: önek `▁` (varsayılan) ile ayrı token pilotta karşılaştırılacak
 - İngilizce metnin hece tokenizer'daki maliyeti
-- **Model boyutu:** Veri ~3,5 milyar heceye indi. 300M bu veri için büyük (global transformer yalnızca
-  ~0,45 milyar blok görür); ~100M daha dengeli olabilir. Pilot sonuçlarına göre karar verilecek.
+- Tokenize çıktı (~18 GB) nerede saklanacak (eğitim makinelerinin diski ya da paylaşılan depolama)

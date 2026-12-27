@@ -53,5 +53,13 @@
 - Tokenize çıktı ~2,4 GB; Drive'ın ücretsiz alanına sığıyor.
 - Açık soru: Veri küçüldüğü için model boyutu (300M → ~100M) pilotta yeniden değerlendirilecek.
 
+### Karar: Seslem-300M, 15 × T4
+- Donanım 15 × T4 olarak belirlendi. 300M tek T4'e sığdığı için basit veri paralelliği (DDP) yeterli.
+- Sıfırdan 300M, 2B ince ayara tercih edildi: hece tokenizer ve hiyerarşik mimari ancak sıfırdan eğitimle mümkün.
+- Veri aynı 17 kaynaktan büyütüldü: ~19 GB metin, ~8,9 milyar benzersiz hece, 1–3 turla ~18 milyar hece.
+- SFT ~50 bin konuşmaya çıkarıldı.
+- Yeni belge: `docs/egitim.md` (donanım, T4 ayarları, hiperparametreler, süre, aşamalar).
+- Tokenize çıktı ~18 GB; Drive'ın ücretsiz alanını aşıyor, saklama yeri açık soru.
+
 **Sonraki adım**
 - Hece tokenizer'ı: heceleme kuralları, sözlük, harf ve bayt yedeği, kayıpsız geri kurma testleri.
