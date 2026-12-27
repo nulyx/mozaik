@@ -2,9 +2,9 @@
 
 # 🔤 Seslem
 
-### Hece hece düşünen Türkçe dil modeli
+### Hece hece düşünen iki dilli dil modeli
 
-*Sıfırdan eğitilen, hece tabanlı, hiyerarşik bir Türkçe LLM*
+*Sıfırdan eğitilen, hece tabanlı, hiyerarşik bir Türkçe–İngilizce LLM*
 
 <br>
 
@@ -17,8 +17,8 @@
 ![Parametre](https://img.shields.io/badge/parametre-~300M-8A2BE2?style=flat-square)
 ![Bağlam](https://img.shields.io/badge/bağlam-8.192_hece-ff69b4?style=flat-square)
 ![Sıkıştırma](https://img.shields.io/badge/sıkıştırma-8×-00bcd4?style=flat-square)
-![Dil](https://img.shields.io/badge/dil-🇹🇷_Türkçe-e30a17?style=flat-square)
-![Veri](https://img.shields.io/badge/veri-~9B_hece-ffa000?style=flat-square)
+![Dil](https://img.shields.io/badge/dil-🇹🇷_Türkçe_%2B_🇬🇧_English-e30a17?style=flat-square)
+![Veri](https://img.shields.io/badge/veri-~6B_hece-ffa000?style=flat-square)
 ![Donanım](https://img.shields.io/badge/donanım-15×T4-76B900?style=flat-square&logo=nvidia&logoColor=white)
 
 </div>
@@ -27,8 +27,8 @@
 
 ## ✨ Seslem nedir?
 
-**Seslem**, TDK sözlüğünde *hece* anlamına gelir. Bu proje, Türkçenin hece yapısını temel alan
-ve **sıfırdan eğitilen** bir dil modelidir.
+**Seslem**, TDK sözlüğünde *hece* anlamına gelir. Bu proje, metni hecelere ayırarak çalışan,
+**sıfırdan eğitilen** ve **Türkçe (%70) ile İngilizce (%30)** konuşan bir dil modelidir.
 
 Çoğu dil modeli metni istatistiksel parçalara (BPE) böler. Seslem ise metni **hecelere** ayırır,
 ardından her 8 heceyi tek bir bloğa sıkıştırarak büyük modelin **8 kat daha kısa** bir dizi
@@ -77,8 +77,13 @@ flowchart LR
 "Bugün hava çok güzel"
    ↓
 ⟨B⟩ bu · gün · ▁ha · va · ▁çok · ▁gü · zel
+
+"It is a beautiful day"
+   ↓
+⟨B:en⟩ it · ▁is · ▁a · ▁beau · ti · ful · ▁day
 ```
 
+- ✅ **İki dilli:** Dil kelime düzeyinde seçilir; Türkçe kural tabanlı, İngilizce heceleme kalıplarıyla hecelenir
 - ✅ **Kayıpsız:** `decode(encode(metin)) == metin`
 - ✅ **Bilinmeyen token yok:** Sözlükte olmayan hece → harfler → UTF-8 baytları
 - ✅ **Rakamlar tek tek:** `2026` → `2 · 0 · 2 · 6`
@@ -150,6 +155,6 @@ pytest                                  # testler
 
 <div align="center">
 
-**Apache 2.0** ile lisanslanmıştır · 🇹🇷 Türkçe için, hece hece
+**Apache 2.0** ile lisanslanmıştır · 🇹🇷 🇬🇧 hece hece
 
 </div>

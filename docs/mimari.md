@@ -1,6 +1,6 @@
 # Seslem Mimarisi
 
-Seslem, heceler üzerinde çalışan **hiyerarşik** bir dil modelidir. Küçük yerel ağlar heceleri
+Seslem, Türkçe ve İngilizce heceler üzerinde çalışan **hiyerarşik** bir dil modelidir. Küçük yerel ağlar heceleri
 işler, büyük global transformer ise 8 hecelik bloklar üzerinde çalışır.
 
 ```mermaid
@@ -12,14 +12,14 @@ flowchart LR
     G --> K["1 blok kaydır"]
     K --> DEC["Yerel decoder<br/>causal CNN ×4"]
     E -. "önceki hece" .-> DEC
-    DEC --> L["Hece olasılıkları<br/>(B, 8192, 4096)"]
+    DEC --> L["Hece olasılıkları<br/>(B, 8192, 8192)"]
 ```
 
 ## Yapılandırmalar
 
 | Ayar | Seslem-300M | Seslem-20M (pilot) |
 |---|---:|---:|
-| Sözlük (`V`) | 4.096 | 4.096 (1.024 / 2.048 denenecek) |
+| Sözlük (`V`) | 8.192 (iki dilli) | 8.192 (4.096 denenecek) |
 | Blok boyutu (`blok`) | 8 | 8 (4 denenecek) |
 | Bağlam (hece / blok) | 8.192 / 1.024 | 8.192 / 1.024 |
 | Yerel boyut (`d_yerel`) | 512 | 256 |
@@ -36,12 +36,12 @@ flowchart LR
 
 | Parça | Seslem-300M | Seslem-20M |
 |---|---:|---:|
-| Hece gömmesi | 2,10M | 1,05M |
+| Hece gömmesi | 4,19M | 2,10M |
 | Encoder (katmanlar + küçültme) | 11,28M | 2,23M |
 | Global transformer | 270,59M | 16,92M |
 | Yerel decoder | 9,98M | 1,32M |
 | Çıkış katmanı | gömmeyle paylaşımlı | gömmeyle paylaşımlı |
-| **Toplam** | **293,95M** | **21,51M** |
+| **Toplam** | **296,04M** | **22,56M** |
 
 ### İşlem maliyeti
 
@@ -49,13 +49,13 @@ Global transformer 8 hecede bir çalıştığı için hece başına işlem, para
 
 | | Seslem-300M | Seslem-20M |
 |---|---:|---:|
-| Hece başına çarpma-toplama | ~53M | ~5,7M |
-| Ana eğitim (~18 milyar hece) | 5,7×10¹⁸ FLOP | — |
-| Pilot (~120 milyon hece) | — | 4,1×10¹⁵ FLOP |
+| Hece başına çarpma-toplama | ~55M | ~6,7M |
+| Ana eğitim (~6 milyar hece, parametre başına 20) | 2,0×10¹⁸ FLOP | — |
+| Pilot (~120 milyon hece) | — | 4,8×10¹⁵ FLOP |
 
-15 T4 ile (fp16, gerçekçi ~20 TFLOPS/kart) ana eğitim teorik olarak ~5,3 saat eder. Yerel katmanlar
+15 T4 ile (fp16, gerçekçi ~20 TFLOPS/kart) ana eğitim teorik olarak ~1,8 saat eder. Yerel katmanlar
 küçük matrislerle çalıştığı ve makineler arası iletişim zaman aldığı için gerçekçi tahmin
-**~6–9 saat**. Pilot birkaç T4'te dakikalar sürer. Donanım ve eğitim ayarları: [egitim.md](egitim.md).
+**~2–3 saat**. Pilot birkaç T4'te dakikalar sürer. Donanım ve eğitim ayarları: [egitim.md](egitim.md).
 
 Hiperparametreler değişirse bu tablolar güncellenmeli; `tests/model/test_parametre.py` uyumu denetler.
 

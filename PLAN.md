@@ -1,16 +1,18 @@
 # Seslem — Proje Planı
 
-Sıfırdan eğitilen, hece tabanlı, hiyerarşik bir Türkçe dil modeli.
-Amaç: CV ve hobi için özgün, basit düzeyde sohbet edebilen bir model.
+Sıfırdan eğitilen, hece tabanlı, hiyerarşik, **iki dilli** (Türkçe + İngilizce) bir dil modeli.
+Amaç: CV ve hobi için özgün, iki dilde basit düzeyde sohbet edebilen bir model.
 
 ## Kararlar
 
-### Tokenizer: hece tabanlı
-- Her token bir hece. Sözlük 1.024–4.096 arası (pilotta seçilecek).
+### Tokenizer: iki dilli, hece tabanlı
+- Her token bir hece. Sözlük 8.192 (pilotta 4.096 ile karşılaştırılacak).
+- Dil kelime düzeyinde seçilir: Türkçeye özgü harfler, sonra eğitim verisinden kelime sıklık tabloları.
+- Türkçe: kural tabanlı heceleme. İngilizce: heceleme kalıpları (pyphen, `en_US`).
 - Sözlükte olmayan hece → harflere bölünür; sözlükte olmayan karakter → UTF-8 baytlarına.
   "En benzer heceye çevirme" yok; metin her zaman kayıpsız geri kurulur.
 - Rakamlar ve semboller tek tek token.
-- Büyük harf için işaret tokeni; sözlükte yalnızca küçük harf.
+- Büyük harf için dile özel işaret tokenleri (`⟨B⟩` Türkçe, `⟨B:en⟩` İngilizce); sözlükte yalnızca küçük harf.
 - Boşluk: kelimeden önceki boşluk heceye `▁` öneki olarak eklenir (varsayılan).
 - Türkçede ~8.000 farklı hece var; kelime başına ~3,2 hece.
 - İlgili çalışma: HeceTokenizer (Gulgonul, 2026; encoder, arama için). Seslem üretken (decoder) bir model.
@@ -24,7 +26,7 @@ Ayrıntılar: [docs/tokenizer.md](docs/tokenizer.md)
 4. Yerel decoder: önceki hece gömmesi + blok özeti + konum gömmesi → causal CNN → MLP → hece tahmini
    (otoregresif; eğitimde paralel, üretimde adım adım)
 
-Toplam 293,95M parametre; hece başına ~53M işlem. Pilot (Seslem-20M): 21,51M.
+Toplam 296,04M parametre; hece başına ~55M işlem. Pilot (Seslem-20M): 22,56M.
 
 Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 
@@ -34,13 +36,13 @@ Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 - Üretimde yarım kalan son blok, yerel decoder tarafından tamamlanır.
 
 ### Eğitim
-- Veri: **çeşitli.** 17 kaynaktan ~19 GB metin, ~8,9 milyar benzersiz hece; 1–3 turla ~18 milyar hece eğitim.
-  Genel web, ansiklopedi, haber, forum, eğitici belgeler, kültür, bilim, masal, tarif, matematik, ~%10 İngilizce.
+- Bütçe: **parametre başına 20 token** → ~6 milyar hece. **%70 Türkçe (~4,2B), %30 İngilizce (~1,8B).**
+- Veri: 20 kaynaktan ~13,4 GB metin (TR 15 kaynak ~7,4 GB, EN 5 kaynak ~6 GB). Tokenize ~10,5 GB.
   Ayrıntılar: [docs/veri.md](docs/veri.md)
-- SFT: 12 kaynaktan ~50 bin Türkçe konuşma + özgün Seslem kimlik seti.
-- Donanım: **15 × T4**, veri paralelliği (DDP). Ön eğitim ~6–9 saat.
+- SFT: ~50 bin konuşma (~35 bin TR, ~15 bin EN) + iki dilli Seslem kimlik seti.
+- Donanım: **15 × T4**, veri paralelliği (DDP). Ön eğitim ~2–3 saat.
 - fp16 + GradScaler (T4 bf16 desteklemiyor), torch.compile, AdamW, WSD öğrenme oranı programı.
-- Global batch ~0,5M hece, ~36 bin adım. Checkpoint 30 dakikada bir.
+- Global batch ~0,5M hece, ~12 bin adım. Checkpoint 30 dakikada bir.
 - Ayrıntılar: [docs/egitim.md](docs/egitim.md)
 
 ### Lisans
@@ -69,5 +71,5 @@ Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 - Hece sözlük boyutu: 2.048 mi 4.096 mı (1.024'te hecelere yalnızca ~610 yer kalıyor)
 - Sıkıştırma oranı: 4× mü 8× mi
 - Boşluk: önek `▁` (varsayılan) ile ayrı token pilotta karşılaştırılacak
-- İngilizce metnin hece tokenizer'daki maliyeti
-- Tokenize çıktı (~18 GB) nerede saklanacak (eğitim makinelerinin diski ya da paylaşılan depolama)
+- İngilizce hecelemede kelime başına token sayısı (tahmin ~1,8)
+- Parametre başına 20 hece, BPE cinsinden ~11'e denk geliyor; sonuç zayıf çıkarsa veri artırılabilir

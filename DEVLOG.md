@@ -61,5 +61,17 @@
 - Yeni belge: `docs/egitim.md` (donanım, T4 ayarları, hiperparametreler, süre, aşamalar).
 - Tokenize çıktı ~18 GB; Drive'ın ücretsiz alanını aşıyor, saklama yeri açık soru.
 
+### Karar: iki dilli model, parametre başına 20 token
+- Model iki dilli oldu: %70 Türkçe, %30 İngilizce (B seçeneği).
+- Bütçe parametre başına 20 token: 296M × 20 ≈ 6 milyar hece (TR ~4,2B, EN ~1,8B). Ön eğitim 15 T4'te ~2–3 saat.
+  - Not: Hece tokenleri BPE'den daha az bilgi taşıdığı için bu, BPE cinsinden parametre başına ~11'e denk geliyor.
+- Veri: TR 15 kaynak ~7,4 GB; EN 5 kaynak ~6 GB (FineWeb-Edu, Cosmopedia, Vikipedi, Project Gutenberg, FineMath).
+  Tokenize çıktı ~10,5 GB, Drive'ın ücretsiz alanına sığıyor.
+- SFT: ~35 bin TR + ~15 bin EN (smol-smoltalk, Dolly, oasst2, aya).
+- Tokenizer: sözlük 8.192; kelime düzeyinde dil seçimi; İngilizce için pyphen `en_US` (0.19 ile örnekler denendi).
+  - Sorun ve çözüm: `i` harfinin büyüğü dile göre değiştiği için tek büyük harf işareti İngilizcede bozuluyordu
+    (`It` → `İt`). Dile özel işaretler eklendi: `⟨B:en⟩`, `⟨BB:en⟩` (ID 12, 13).
+- Mimari: sözlük büyüdüğü için Seslem-300M = 296,04M, Seslem-20M = 22,56M.
+
 **Sonraki adım**
 - Hece tokenizer'ı: heceleme kuralları, sözlük, harf ve bayt yedeği, kayıpsız geri kurma testleri.
