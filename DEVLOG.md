@@ -249,5 +249,18 @@
   200 adımlık denemede borudan geçen çıktı 210 güncellemeden 8'e indi.
 - Notebook betikleri `%run` ile çalıştırıyor: çubuklar Colab'da tek satırda güncelleniyor.
 
+### Durdurma, base/SFT notebook'ları, tek komutluk betikler (v0.8.3)
+- **q ile durdurma** (üç eğitimde de): terminalde `q` (Enter'sız, arka plan iş parçacığı, termios
+  cbreak) o adımı bitirip checkpoint kaydeder ve çıkar. Colab'da klavye betiğe ulaşmadığı için ■ /
+  Ctrl+C (`KeyboardInterrupt`) yakalanıp son tamamlanan adım kaydedilir. Çok GPU'da istek her adımda
+  `all_reduce` ile paylaşılır. Durdurulan eğitimde final model yazılmaz. Gerçek terminalde (pty)
+  denendi: `q` → 407. adımda checkpoint, çıkış kodu 0.
+- `--checkpoint-dir` ile değerlendirme/üretim, final model yoksa `last.pt`'yi kullanır.
+- `notebooks/base_train.ipynb` ve `notebooks/sft_train.ipynb` (pilot notebook'uyla aynı yapı). Tek
+  GPU'da plandaki global batch korunur: base'de biriktirme 30, SFT'de 15.
+- `scripts/bash/pilot.sh`, `base.sh`, `sft.sh` (+ `common.sh`): indirme → işleme → eğitim →
+  değerlendirme tek komutla; `ROOT`, `CONFIG`, `SKIP_DATA`, `SKIP_EVAL`, `EVAL_ARGS`, `NPROC`,
+  `TORCHRUN_ARGS`, `BASE_MODEL`. CI'da `shellcheck`; testte üçü de küçük modelle baştan sona çalışıyor.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

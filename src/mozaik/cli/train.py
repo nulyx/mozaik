@@ -115,8 +115,13 @@ def _run(cfg, plot: bool) -> dict:
     result = trainer.train()
     if trainer.d.main:
         val = result.get("validation") or {}
-        print(f"bitti: adım {result['step']}, son kayıp {result['loss']:.4f}")
-        if val:
+        if result.get("stopped"):
+            print(
+                f"durduruldu: adım {result['step']}/{trainer.total_steps} · devam etmek için aynı komut"
+            )
+        else:
+            print(f"bitti: adım {result['step']}, son kayıp {result['loss']:.4f}")
+        if val and not result.get("stopped"):
             from mozaik.train.trainer import summarize_validation
 
             total = summarize_validation(val, trainer.val_langs)["total"]
@@ -147,6 +152,9 @@ def _sweep(args: argparse.Namespace, profile: Profile) -> None:
             resume="auto",
         )
         r = _run(cfg, plot=False)
+        if r.get("stopped"):
+            print("öğrenme oranı denemesi durduruldu; aynı komutla kaldığı yerden devam eder")
+            return
         langs = _langs(cfg)
         bpb = summarize_validation(r["validation"], langs)["total"] if r["validation"] else None
         results[f"{lr:g}"] = {"final_loss": r["loss"], "val_bpb": bpb}

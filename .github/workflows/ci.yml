@@ -21,6 +21,7 @@ jobs:
       - run: pip install "ruff>=0.8"
       - run: ruff check .
       - run: ruff format --check .
+      - run: shellcheck -x -S warning scripts/bash/*.sh
 
   test:
     runs-on: ubuntu-latest

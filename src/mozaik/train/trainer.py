@@ -31,6 +31,7 @@ from mozaik.train.checkpoint import (
 )
 from mozaik.train.samples import format_samples, generate_samples
 from mozaik.train.schedule import cosine_lr, wsd_lr
+from mozaik.train.stop import KeyStop
 
 
 @dataclass
@@ -382,6 +383,31 @@ class Trainer:
         else:
             self._log(f"checkpoint: {path.name}")
 
+    def _stop_requested(self, stop: KeyStop) -> bool:
+        """True once ``q`` was pressed on the main process (shared with every rank)."""
+        flag = stop.requested
+        if self.d.world > 1:
+            t = torch.tensor([1.0 if flag else 0.0], device=self.device)
+            dist.all_reduce(t, op=dist.ReduceOp.MAX)
+            flag = bool(t.item() > 0)
+        return flag
+
+    def _stop(self, reason: str, loss_value: float, history: list, results: dict) -> dict:
+        """Save a checkpoint of the last finished step and return without the final export."""
+        self._log(
+            f"durduruluyor ({'q' if reason == 'q' else 'kesme'}), adım {self.step}: checkpoint kaydediliyor…"
+        )
+        if self.step > 0:
+            self.save()
+        self._log(f"durduruldu: {self.out / 'last.pt'} · aynı komutla kaldığı yerden devam eder")
+        return {
+            "step": self.step,
+            "loss": loss_value,
+            "history": history,
+            "validation": results,
+            "stopped": reason,
+        }
+
     # ---- main loop ----
 
     def train(self) -> dict:
@@ -404,67 +430,83 @@ class Trainer:
         val_bpb = None
         last_eval = -1
         results: dict = {}
-        while self.step < self.total_steps:
-            lr = self.lr_at(self.step)
-            for group in self.optimizer.param_groups:
-                group["lr"] = lr
-            total_loss = 0.0
-            for micro in range(cfg.grad_accum):
-                ids, mask = next(self.batches)
-                ids_t, mask_t = self._to_tensors(ids, mask)
-                sync = micro == cfg.grad_accum - 1
-                ctx = model.no_sync() if self.d.world > 1 and not sync else nullcontext()
-                with ctx:
-                    with self._autocast():
-                        logits = model(ids_t)
-                    loss, _ = lm_loss(logits, ids_t, mask_t)
-                    self.scaler.scale(loss / cfg.grad_accum).backward()
-                total_loss += loss.item() / cfg.grad_accum
-                tokens_since += ids.size
-            self.scaler.unscale_(self.optimizer)
-            grad_norm = torch.nn.utils.clip_grad_norm_(
-                self.model.parameters(), cfg.grad_clip
-            ).item()
-            self.scaler.step(self.optimizer)
-            self.scaler.update()
-            self.optimizer.zero_grad(set_to_none=True)
-            self.step += 1
-            loss_value = total_loss
-            history.append(loss_value)
-            bar.update(1)
-            postfix = {"kayıp": f"{loss_value:.3f}", "bpb": f"{loss_value / LN2:.3f}"}
-            if val_bpb is not None:
-                postfix["val_bpb"] = f"{val_bpb:.3f}"
-            postfix["lr"] = f"{lr:.1e}"
-            bar.set_postfix(postfix, refresh=False)
+        stop = KeyStop(enabled=self.d.main and self.d.local_rank == 0)
+        stopped = None
+        if stop.listening:
+            self._log("durdurmak için q: checkpoint kaydedilip çıkılır")
+        else:
+            self._log("durdurmak için Ctrl+C (Colab'da ■): checkpoint kaydedilip çıkılır")
+        try:
+            while self.step < self.total_steps:
+                lr = self.lr_at(self.step)
+                for group in self.optimizer.param_groups:
+                    group["lr"] = lr
+                total_loss = 0.0
+                for micro in range(cfg.grad_accum):
+                    ids, mask = next(self.batches)
+                    ids_t, mask_t = self._to_tensors(ids, mask)
+                    sync = micro == cfg.grad_accum - 1
+                    ctx = model.no_sync() if self.d.world > 1 and not sync else nullcontext()
+                    with ctx:
+                        with self._autocast():
+                            logits = model(ids_t)
+                        loss, _ = lm_loss(logits, ids_t, mask_t)
+                        self.scaler.scale(loss / cfg.grad_accum).backward()
+                    total_loss += loss.item() / cfg.grad_accum
+                    tokens_since += ids.size
+                self.scaler.unscale_(self.optimizer)
+                grad_norm = torch.nn.utils.clip_grad_norm_(
+                    self.model.parameters(), cfg.grad_clip
+                ).item()
+                self.scaler.step(self.optimizer)
+                self.scaler.update()
+                self.optimizer.zero_grad(set_to_none=True)
+                self.step += 1
+                loss_value = total_loss
+                history.append(loss_value)
+                bar.update(1)
+                postfix = {"kayıp": f"{loss_value:.3f}", "bpb": f"{loss_value / LN2:.3f}"}
+                if val_bpb is not None:
+                    postfix["val_bpb"] = f"{val_bpb:.3f}"
+                postfix["lr"] = f"{lr:.1e}"
+                bar.set_postfix(postfix, refresh=False)
 
-            if self.step % cfg.log_every == 0 or self.step == self.total_steps:
-                elapsed = max(time.time() - t0, 1e-9)
-                row = {
-                    "step": self.step,
-                    "loss": loss_value,
-                    "bpb": loss_value / LN2,
-                    "lr": lr,
-                    "grad_norm": grad_norm,
-                    "bytes_per_s": tokens_since * self.d.world / elapsed,
-                    "scale": self.scaler.get_scale() if self.scaler.is_enabled() else None,
-                }
-                self._write_jsonl(self._log_file, row)
-                tokens_since, t0 = 0, time.time()
-            if cfg.sample_every and self.step % cfg.sample_every == 0:
-                self.samples()
-            if cfg.eval_every and self.step % cfg.eval_every == 0 and self.validation:
-                results = self.evaluate()
-                val_bpb = self._report_validation(results)
-                last_eval = self.step
-                bar.set_postfix({**postfix, "val_bpb": f"{val_bpb:.3f}"}, refresh=False)
-            minutes = (time.time() - last_ckpt) / 60
-            if (
-                cfg.ckpt_every_steps and self.step % cfg.ckpt_every_steps == 0
-            ) or minutes >= cfg.ckpt_every_minutes:
-                self.save()
-                last_ckpt = time.time()
-        bar.close()
+                if self.step % cfg.log_every == 0 or self.step == self.total_steps:
+                    elapsed = max(time.time() - t0, 1e-9)
+                    row = {
+                        "step": self.step,
+                        "loss": loss_value,
+                        "bpb": loss_value / LN2,
+                        "lr": lr,
+                        "grad_norm": grad_norm,
+                        "bytes_per_s": tokens_since * self.d.world / elapsed,
+                        "scale": self.scaler.get_scale() if self.scaler.is_enabled() else None,
+                    }
+                    self._write_jsonl(self._log_file, row)
+                    tokens_since, t0 = 0, time.time()
+                if cfg.sample_every and self.step % cfg.sample_every == 0:
+                    self.samples()
+                if cfg.eval_every and self.step % cfg.eval_every == 0 and self.validation:
+                    results = self.evaluate()
+                    val_bpb = self._report_validation(results)
+                    last_eval = self.step
+                    bar.set_postfix({**postfix, "val_bpb": f"{val_bpb:.3f}"}, refresh=False)
+                minutes = (time.time() - last_ckpt) / 60
+                if (
+                    cfg.ckpt_every_steps and self.step % cfg.ckpt_every_steps == 0
+                ) or minutes >= cfg.ckpt_every_minutes:
+                    self.save()
+                    last_ckpt = time.time()
+                if self.step < self.total_steps and self._stop_requested(stop):
+                    stopped = "q"
+                    break
+        except KeyboardInterrupt:
+            stopped = "interrupt"
+        finally:
+            stop.close()
+            bar.close()
+        if stopped:
+            return self._stop(stopped, loss_value, history, results)
         if cfg.sample_every and self.step % cfg.sample_every:
             self.samples()
         if self.validation and last_eval != self.step:
@@ -473,7 +515,13 @@ class Trainer:
         self.save(final=True)
         if self.d.world > 1:
             dist.barrier()
-        return {"step": self.step, "loss": loss_value, "history": history, "validation": results}
+        return {
+            "step": self.step,
+            "loss": loss_value,
+            "history": history,
+            "validation": results,
+            "stopped": None,
+        }
 
 
 def train(cfg: TrainConfig) -> dict:

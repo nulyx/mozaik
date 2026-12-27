@@ -89,6 +89,11 @@ def resolve_checkpoint(args: argparse.Namespace) -> tuple[object, Path]:
 
     cfg = load_run_config(resolve_config(args.config), out=args.checkpoint_dir)
     path = Path(args.checkpoint) if args.checkpoint else model_file(cfg)
+    if not path.exists() and not args.checkpoint:
+        last = Path(cfg.out) / "last.pt"  # training was stopped or is still running
+        if last.exists():
+            print(f"final model yok, eğitimin son checkpoint'i kullanılıyor: {last}")
+            path = last
     if not path.exists():
         raise SystemExit(f"model bulunamadı: {path} (--checkpoint ya da --checkpoint-dir verin)")
     return cfg, path

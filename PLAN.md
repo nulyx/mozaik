@@ -72,8 +72,8 @@ Her aşama kendi testleriyle biter. Sürüm, aşama tamamlanınca yükseltilir.
 | 5 | Çıkarım: KV ve konvolüsyon önbelleği, örnekleme, akışlı UTF-8, sohbet | `src/mozaik/inference/`, `scripts/{pilot,base}/generate.py`, `scripts/sft/chat.py` | 0.6.0 | Önbellekli üretim = önbelleksiz forward; pilot model metin üretir | 🟡 eşdeğerlik ✅, pilot bekleniyor |
 | 6 | Değerlendirme: dil ve kaynak bazında BPB, TR/EN testler, sohbet seti | `src/mozaik/eval/`, `scripts/{pilot,base,sft}/evaluate.py` | 0.7.0 | Pilot modeli uçtan uca değerlendirilir | 🟡 kod hazır, pilot bekleniyor |
 | 7 | Pilot (Mozaik-20M, bayt + 16×): uçtan uca deneme, ara örnek çıktılar, öğrenme oranı denemesi | `configs/pilot.toml`, `notebooks/pilot_train.ipynb`, `scripts/pilot/` (tek T4 / L4) | 0.8.0 | [docs/pilot.md](docs/egitim/pilot.md) kontrol listesi tamam | 🟡 betikler hazır, çalıştırılacak |
-| 8 | Tam veri ve ön eğitim (Mozaik-300M, ~26,7B bayt, 15 T4) | `configs/mozaik-300m-base.toml`, `scripts/base/` | 0.9.0 | Eğitim biter, BPB raporlanır | ⬜ |
-| 9 | SFT: sohbet verisi, kimlik seti, sohbet eğitimi | `configs/mozaik-300m-sft.toml`, `scripts/sft/` | 0.10.0 | İki dilde sohbet örnekleri | ⬜ |
+| 8 | Tam veri ve ön eğitim (Mozaik-300M, ~26,7B bayt, 15 T4) | `configs/mozaik-300m-base.toml`, `scripts/base/`, `scripts/bash/base.sh`, `notebooks/base_train.ipynb` | 0.9.0 | Eğitim biter, BPB raporlanır | ⬜ |
+| 9 | SFT: sohbet verisi, kimlik seti, sohbet eğitimi | `configs/mozaik-300m-sft.toml`, `scripts/sft/`, `scripts/bash/sft.sh`, `notebooks/sft_train.ipynb` | 0.10.0 | İki dilde sohbet örnekleri | ⬜ |
 | 10 | Yayın: model kartı, `ATTRIBUTION.md`, Hugging Face, demo | kök dizin | 1.0.0 | Model yayında | ⬜ |
 
 - 3. ve 4. aşamalar 2. aşamayla paralel yürüyebilir (model sahte veriyle test edilir).

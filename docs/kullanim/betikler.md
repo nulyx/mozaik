@@ -10,7 +10,8 @@ scripts/
 ├── data/    download.py  process.py                 1. veri indirme · 2. veri işleme
 ├── pilot/   train.py  evaluate.py  generate.py      Mozaik-20M · configs/pilot.toml
 ├── base/    train.py  evaluate.py  generate.py      Mozaik-300M · configs/mozaik-300m-base.toml
-└── sft/     train.py  evaluate.py  chat.py          Mozaik-300M sohbet · configs/mozaik-300m-sft.toml
+├── sft/     train.py  evaluate.py  chat.py          Mozaik-300M sohbet · configs/mozaik-300m-sft.toml
+└── bash/    pilot.sh  base.sh  sft.sh              hepsi tek komutla
 ```
 
 ## Genel akış
@@ -159,6 +160,19 @@ doğrulama BPB (adım 3000): TR 1.398 · EN 1.412 · toplam 1.405
 - Doğrulama satırı `eval_every` adımda bir dil bazında yazılır; kaynak bazındaki ayrıntı `log.jsonl`'da.
 - `sample_every` adımda bir sabit Türkçe ve İngilizce istemlerle örnek metinler.
 
+**Durdurmak ve devam etmek:**
+
+| Nerede | Nasıl | Ne olur |
+|---|---|---|
+| Terminal | **`q`** (Enter gerekmez) | O adım biter, `last.pt` ve `step_XXXXXX.pt` kaydedilir, eğitim kapanır |
+| Colab (`%run`) | Hücrenin **■** düğmesi | Son tamamlanan adımın checkpoint'i kaydedilir |
+| Terminal | **Ctrl+C** | Aynı: son tamamlanan adım kaydedilir |
+
+Aynı komut yeniden çalıştırılınca son checkpoint'ten devam eder. Durdurulan eğitimde final model
+yazılmaz; `evaluate.py` ve `generate.py` `--checkpoint-dir` ile çağrılırsa `last.pt`'yi kullanır.
+Çok GPU'lu eğitimde `q` isteği bütün süreçlere iletilir. Colab'da klavye betiğe ulaşmadığı için `q`
+yerine ■ kullanılır.
+
 **Çıktı** (`--checkpoint-dir` altında):
 
 ```
@@ -247,11 +261,44 @@ Mozaik: Bir varmış bir yokmuş, ...
 
 Bağlam 16.384 baytı aşarsa en eski mesajlar konuşmadan çıkarılır.
 
+## Tek komutla: `bash/pilot.sh`, `bash/base.sh`, `bash/sft.sh`
+
+Her biri dört adımı sırayla çalıştırır: **veri indirme → veri işleme → eğitim → değerlendirme**.
+Her adım kaldığı yerden devam ettiği için betik yarıda kesilirse yeniden çalıştırmak yeter. Eğitim
+`q` ile durdurulursa değerlendirme atlanır ve devam etme yolu yazılır.
+
+```bash
+bash scripts/bash/pilot.sh
+bash scripts/bash/pilot.sh --lr 3e-3                     # extra options go to train.py
+ROOT=/content/drive/MyDrive/mozaik bash scripts/bash/pilot.sh
+
+bash scripts/bash/base.sh                                # torchrun on all GPUs of this machine
+SKIP_DATA=1 TORCHRUN_ARGS="--nnodes=4 --nproc_per_node=4 --rdzv_endpoint=host:29500" \
+    bash scripts/bash/base.sh                            # several nodes; data prepared once beforehand
+
+bash scripts/bash/sft.sh                                 # from $ROOT/checkpoints/base/mozaik-300m-base.pt
+BASE_MODEL=/path/to/mozaik-300m-base.pt bash scripts/bash/sft.sh
+```
+
+| Ortam değişkeni | Anlamı |
+|---|---|
+| `ROOT` | `data/`, `checkpoints/`, `reports/` klasörlerinin kökü (varsayılan: repo); ör. Drive |
+| `PYTHON` | Python yorumlayıcısı (varsayılan `python`) |
+| `CONFIG` | Varsayılan yerine başka bir yapılandırma dosyası (eğitim ve değerlendirme) |
+| `SKIP_DATA=1` / `SKIP_EVAL=1` | Veri adımlarını / değerlendirmeyi atla |
+| `EVAL_ARGS` | Değerlendirmeye ek seçenekler, ör. `"--limit 500"` |
+| `NPROC`, `TORCHRUN_ARGS` | base ve sft: GPU sayısı (varsayılan: hepsi) / çok makine için torchrun seçenekleri |
+| `BASE_MODEL` | Yalnızca sft: başlangıç base modeli |
+
+Betiğe verilen ek seçenekler (`"$@"`) eğitim betiğine geçer. Ortak kod `scripts/bash/common.sh`'te.
+
 ## Test
 
 `tests/test_scripts.py` bütün betikleri sahte veriyle, `configs/tiny.toml` modeliyle CPU'da uçtan uca
 çalıştırır: pilot (eğitim, öğrenme oranı denemesi, üretim, değerlendirme), base ve SFT (eğitim,
-sohbet, değerlendirme). `tests/test_docs.py`, belgelerde geçen her betik ve yapılandırma dosyasının
+sohbet, değerlendirme), veri işleme. `tests/test_bash_scripts.py` üç bash betiğini aynı şekilde
+baştan sona çalıştırır; CI'da bash betikleri ayrıca `shellcheck` ile denetlenir.
+`tests/train/test_stop.py` `q` ve kesme ile durdurmayı ve devam etmeyi sınar. `tests/test_docs.py`, belgelerde geçen her betik ve yapılandırma dosyasının
 var olduğunu denetler.
 
 ## Yeni betik eklerken

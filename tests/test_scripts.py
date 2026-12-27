@@ -2,6 +2,7 @@
 
 import json
 import random
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -104,6 +105,25 @@ def test_pilot_scripts(work):
         stdin="Bugün hava\n\n",
     )
     assert "İstem:" in out and "Bugün hava" in out
+
+    # A stopped (or still running) training has no final model yet: last.pt is used instead.
+    partial = work / "partial"
+    partial.mkdir()
+    shutil.copy(ckpt / "last.pt", partial / "last.pt")
+    out = run(
+        "pilot/generate.py",
+        "--config",
+        TINY,
+        "--checkpoint-dir",
+        str(partial),
+        "--prompt",
+        "Bu",
+        "--max-bytes",
+        "5",
+        "--device",
+        "cpu",
+    )
+    assert "son checkpoint'i kullanılıyor" in out
 
     report = work / "reports" / "pilot.md"
     run(

@@ -127,7 +127,14 @@ sft:   "Fotosentez nedir? Kısaca anlat."  "What is the capital of France?"
   `checkpoints/<asama>/samples.jsonl` dosyasına adım numarasıyla eklenir.
 - Aynı istemler aynı tohum (seed) ile üretilir; adımlar arası karşılaştırma kolaylaşır.
 
-## 4. Canlı BPB
+## 4. Durdurmak ve devam etmek
+
+Üç eğitimde de terminalde **`q`** (Colab'da ■, terminalde Ctrl+C) o ana kadarki son tamamlanan adımın
+checkpoint'ini (`last.pt`, `step_XXXXXX.pt`) kaydedip eğitimi kapatır. Aynı komut yeniden
+çalıştırılınca kaldığı yerden devam eder (`resume = "auto"`). Çok GPU'da `q` isteği her adımda bütün
+süreçlerle paylaşılır, böylece hepsi aynı adımda durur. Kod: `src/mozaik/train/stop.py`.
+
+## 5. Canlı BPB
 
 Pilot, base ve SFT eğitimlerinin üçünde de BPB canlı olarak izlenir:
 
@@ -157,7 +164,8 @@ src/mozaik/train/
 ├── samples.py      # sabit TR/EN istemler ve örnek üretimi
 ├── run_config.py   # configs/*.toml okuma
 ├── autoconf.py     # "auto" batch ve adım sayısı
-└── curves.py       # log.jsonl okuma, curves.png
+├── curves.py       # log.jsonl okuma, curves.png
+└── stop.py         # q ile durdurma (terminal)
 
 src/mozaik/cli/     # scripts/{data,pilot,base,sft} betiklerinin ortak kodu
 ```

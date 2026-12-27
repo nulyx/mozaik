@@ -11,7 +11,7 @@
 <br>
 
 ![Durum](https://img.shields.io/badge/durum-geliştirme-orange?style=for-the-badge)
-![Sürüm](https://img.shields.io/badge/sürüm-0.8.2-blue?style=for-the-badge)
+![Sürüm](https://img.shields.io/badge/sürüm-0.8.3-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=testler&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -102,6 +102,19 @@ flowchart LR
 Her model üç adımla hazırlanır: **veriyi indir → veriyi işle → eğit**. İndirme ve işleme ayrı
 betiklerdir; işleme internet gerektirmez ve indirilen ham veriden istendiği kadar tekrarlanabilir.
 
+### 🚀 Tek komutla
+
+İndirme, işleme, eğitim ve değerlendirmeyi sırayla yapan betikler:
+
+```bash
+bash scripts/bash/pilot.sh     # Mozaik-20M
+bash scripts/bash/base.sh      # Mozaik-300M base (all GPUs of the machine via torchrun)
+bash scripts/bash/sft.sh       # chat model from the base model
+ROOT=/content/drive/MyDrive/mozaik bash scripts/bash/pilot.sh   # everything under Drive
+```
+
+Adım adım çalıştırmak için:
+
 ### 🧪 Pilot: Mozaik-20M (tek T4 / L4)
 
 ```bash
@@ -152,9 +165,17 @@ python scripts/pilot/train.py --data-dir $D/data/pilot --checkpoint-dir $D/check
 Colab hücresinde bu komutları `python` yerine `%run` ile çalıştırın (ör.
 `%run scripts/pilot/train.py --data-dir ...`); ilerleme çubukları böylece tek satırda güncellenir.
 
-Pilotun tamamı için hazır notebook: [`notebooks/pilot_train.ipynb`](notebooks/pilot_train.ipynb).
-Eğitimde ilerleme çubuğu kalan süreyi ve canlı BPB'yi gösterir; yarıda kalan her adım aynı komutla
-kaldığı yerden devam eder.
+Hazır Colab notebook'ları: [`pilot_train`](notebooks/pilot_train.ipynb) ·
+[`base_train`](notebooks/base_train.ipynb) · [`sft_train`](notebooks/sft_train.ipynb).
+
+### ⏸️ Durdurmak ve devam etmek
+
+Eğitim sırasında **`q`**'ya basın (Colab'da hücrenin ■ düğmesi, terminalde Ctrl+C da olur): son
+tamamlanan adımın checkpoint'i kaydedilir ve eğitim düzgünce kapanır. Aynı komutu yeniden
+çalıştırınca kaldığı yerden devam eder. Eğitim bitmeden de `evaluate.py` ve `generate.py`
+`--checkpoint-dir` ile çalışır; final model yoksa son checkpoint (`last.pt`) kullanılır.
+
+Eğitimde ilerleme çubuğu kalan süreyi ve canlı BPB'yi gösterir.
 
 ▶️ Tüm betikler ve seçenekler: [docs/kullanim/betikler.md](docs/kullanim/betikler.md) ·
 🧪 Pilot: [docs/egitim/pilot.md](docs/egitim/pilot.md) · ⚙️ Ayarlar: [configs/](configs/)
@@ -201,8 +222,8 @@ mozaik/
 │   └── inference/   ⚡ üretim, KV önbelleği
 ├── 🧪 tests/
 ├── ⚙️ configs/      model ve eğitim ayarları (TOML)
-├── ▶️ scripts/      data · pilot · base · sft
-├── 📓 notebooks/    Colab: pilot eğitimi
+├── ▶️ scripts/      data · pilot · base · sft · bash (tek komut)
+├── 📓 notebooks/    Colab: pilot, base ve SFT eğitimi
 └── 📖 docs/         tasarim · egitim · kullanim · gelistirme
 ```
 

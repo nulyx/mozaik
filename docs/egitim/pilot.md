@@ -93,6 +93,9 @@ Ayarlar notebook'ta değil `configs/pilot.toml`'dadır; notebook'ta yalnızca Dr
 isteğe bağlı öğrenme oranı seçilir. Oturum koparsa notebook baştan çalıştırılır, eğitim son
 checkpoint'ten devam eder.
 
+Base ve sohbet modeli için aynı yapıda `notebooks/base_train.ipynb` ve `notebooks/sft_train.ipynb`
+vardır. Terminalde her şey tek komutla: `bash scripts/bash/pilot.sh`.
+
 Notebook olmadan da olur: repoyu klonlayıp `pip install -e ".[train]"` ile kurun, betikleri
 `!python scripts/...` ile çalıştırın ve `--out` olarak Drive'daki bir klasör verin.
 

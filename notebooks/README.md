@@ -1,12 +1,20 @@
 # notebooks
 
-Google Colab notebook'ları. Notebook'lar yalnızca `scripts/` betiklerini çalıştırır; eğitim mantığı ve
-ayarlar `src/mozaik/` ile `configs/` altındadır.
+Google Colab notebook'ları. Notebook'lar yalnızca `scripts/` betiklerini `%run` ile çalıştırır;
+eğitim mantığı ve ayarlar `src/mozaik/` ile `configs/` altındadır. Hepsi repoyu klonlar ya da
+günceller (`git pull`), veriyi indirip işler, eğitir ve sonuçları gösterir; veri ve checkpoint'ler
+Google Drive'a yazılır.
 
-| Notebook | GPU | Görev |
-|---|---|---|
-| `pilot_train.ipynb` | T4 / L4 | Repoyu klonlar ya da günceller, pilot verisini hazırlar, `configs/pilot.toml` ile eğitir |
+| Notebook | Model | GPU | Not |
+|---|---|---|---|
+| `pilot_train.ipynb` | Mozaik-20M | T4 / L4 | ~1 saat; Drive ~4 GB |
+| `base_train.ipynb` | Mozaik-300M base | A100 / L4 | Tek GPU'da birden fazla oturum; Drive ~45 GB |
+| `sft_train.ipynb` | Mozaik-300M sohbet | A100 / L4 | Base modeli Drive'da olmalı |
 
-Ayrıntılar: [docs/egitim/pilot.md](../docs/egitim/pilot.md#colab-notebooku)
+Durdurmak için hücrenin ■ düğmesi: checkpoint kaydedilir, yeniden çalıştırınca devam eder.
+
+Colab'da açmak: Dosya → Notebook aç → GitHub → `nulyx/mozaik`.
+Ayrıntılar: [docs/egitim/pilot.md](../docs/egitim/pilot.md#colab-notebooku),
+[docs/egitim/egitim.md](../docs/egitim/egitim.md).
 
 Notebook elle değiştirildiyse çıktıları temizleyip kaydedin (`tests/test_notebooks.py` denetler).

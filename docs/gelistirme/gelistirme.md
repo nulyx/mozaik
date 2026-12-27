@@ -103,9 +103,10 @@ mozaik/
 │   └── inference/   # önbellekli üretim, örnekleme, sohbet
 ├── tests/           # pytest testleri (paket yapısını izler)
 ├── configs/         # model ve eğitim yapılandırmaları (TOML)
-├── notebooks/       # Colab: pilot eğitimi (betikleri çalıştırır)
+├── notebooks/       # Colab: pilot, base ve SFT eğitimi (betikleri çalıştırır)
 ├── scripts/         # komut satırı betikleri (çalıştırma noktası)
 │   ├── data/  pilot/  base/  sft/   (her model: train, evaluate, generate/chat)
+│   └── bash/        # pilot.sh, base.sh, sft.sh: her şey tek komutla
 ├── docs/            # Türkçe belgeler
 │   ├── tasarim/     # veri, bayt girdisi, mimari
 │   ├── egitim/      # ön eğitim, SFT, pilot

@@ -9,8 +9,15 @@ ROOT = Path(__file__).resolve().parents[1]
 NOTEBOOKS = sorted((ROOT / "notebooks").glob("*.ipynb"))
 
 
-def test_pilot_notebook_exists():
-    assert (ROOT / "notebooks" / "pilot_train.ipynb") in NOTEBOOKS
+TRAIN = {
+    "pilot_train.ipynb": ("pilot", "scripts/pilot/train.py"),
+    "base_train.ipynb": ("full", "scripts/base/train.py"),
+    "sft_train.ipynb": ("sft", "scripts/sft/train.py"),
+}
+
+
+def test_one_notebook_per_model():
+    assert {p.name for p in NOTEBOOKS} == set(TRAIN)
 
 
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda p: p.name)
@@ -33,10 +40,12 @@ def test_notebook(path):
         compile(src, f"{path.name}:cell{i}", "exec")
 
 
-def test_notebook_uses_the_shared_training_script():
-    text = (ROOT / "notebooks" / "pilot_train.ipynb").read_text(encoding="utf-8")
-    assert "%run scripts/pilot/train.py --data-dir" in text and "--checkpoint-dir" in text
+@pytest.mark.parametrize(("name", "target", "script"), [(k, *v) for k, v in TRAIN.items()])
+def test_notebook_pulls_prepares_and_trains(name, target, script):
+    text = (ROOT / "notebooks" / name).read_text(encoding="utf-8")
+    assert "git -C" in text and "pull" in text and "GITHUB_TOKEN" not in text
+    assert f"%run scripts/data/download.py --target {target} --raw-dir" in text
+    assert f"%run scripts/data/process.py --target {target} --raw-dir" in text
+    assert f"%run {script} --data-dir" in text and "--checkpoint-dir" in text
     assert "!python scripts/" not in text  # plain-stream output breaks progress bars in Colab
-    assert "scripts/data/download.py --target pilot --raw-dir" in text
-    assert "scripts/data/process.py --target pilot --raw-dir" in text
-    assert "git -C" in text and "pull" in text
+    assert "Stop" in text  # how to stop and keep a checkpoint
