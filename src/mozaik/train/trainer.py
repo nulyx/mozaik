@@ -11,7 +11,7 @@ import os
 import time
 from collections.abc import Iterator
 from contextlib import nullcontext
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -19,8 +19,9 @@ import torch
 import torch.distributed as dist
 from tqdm.auto import tqdm
 
-from mozaik.model.config import get_config
+from mozaik.model.config import PRESETS, MozaikConfig
 from mozaik.model.model import MozaikModel, lm_loss
+from mozaik.train.autoconf import resolve_auto
 from mozaik.train.checkpoint import (
     export_model,
     latest_checkpoint,
@@ -34,17 +35,20 @@ from mozaik.train.schedule import cosine_lr, wsd_lr
 
 @dataclass
 class TrainConfig:
+    """One training run. Usually read from ``configs/*.toml`` (see run_config.py)."""
+
     stage: str = "base"  # "base" or "sft"
-    model: str = "mozaik-20m"
+    model: str = "mozaik-20m"  # run name; also a preset name when model_overrides is empty
+    model_overrides: dict = field(default_factory=dict)  # MozaikConfig fields ([model] table)
     data: str = "data/pilot"
     out: str = "checkpoints/pilot"
     init: str | None = None  # weights to start from (SFT starts from the base model)
     resume: str | None = None  # checkpoint path, or "auto" for the latest one in ``out``
 
     seq_len: int = 16_384
-    micro_batch: int = 4
-    grad_accum: int = 4
-    steps: int | None = None  # base: required; sft: derived from epochs if None
+    micro_batch: int | str = 4  # or "auto": by GPU type (autoconf.py)
+    grad_accum: int | str = 4  # or "auto": ~256 KB per GPU and step
+    steps: int | str | None = None  # base: required or "auto" (from report.json); sft: from epochs
     epochs: int = 3  # sft only
     lr: float = 1.5e-3
     warmup: int = 300
@@ -72,38 +76,21 @@ class TrainConfig:
 
 
 def default_config(stage: str, model: str, **overrides) -> TrainConfig:
-    """Defaults from docs/pilot.md and docs/egitim.md."""
-    if model == "mozaik-300m" and stage == "base":
-        base = TrainConfig(
-            stage="base",
-            model=model,
-            micro_batch=2,
-            grad_accum=2,
-            lr=6e-4,
-            warmup=1000,
-            decay_fraction=0.1,
-            sample_every=1000,
-            ckpt_every_minutes=30.0,
-        )
-    elif stage == "sft":
-        base = TrainConfig(
-            stage="sft",
-            model=model,
-            micro_batch=8,
-            grad_accum=1,
-            lr=2e-5,
-            warmup=100,
-            epochs=3,
-            sample_every=200,
-            eval_every=200,
-            weight_decay=0.0,
-        )
-    else:
-        base = TrainConfig(stage=stage, model=model)
+    """A TrainConfig without a config file (tests, quick experiments). ``None`` values are ignored."""
+    cfg = TrainConfig(stage=stage, model=model)
     for k, v in overrides.items():
         if v is not None:
-            setattr(base, k, v)
-    return base
+            setattr(cfg, k, v)
+    return cfg
+
+
+def build_model_config(cfg: TrainConfig, **extra) -> MozaikConfig:
+    """Model hyperparameters of a run: the ``[model]`` table, or the preset named like the run."""
+    if cfg.model_overrides:
+        return MozaikConfig(**{**cfg.model_overrides, **extra})
+    if cfg.model in PRESETS:
+        return MozaikConfig(**{**PRESETS[cfg.model].to_dict(), **extra})
+    raise KeyError(f"run {cfg.model!r} has no [model] table and no preset of that name")
 
 
 # ---- distributed helpers -------------------------------------------------------------------
@@ -226,8 +213,9 @@ class Trainer:
             self.out.mkdir(parents=True, exist_ok=True)
         torch.manual_seed(cfg.seed + self.d.rank)
 
-        model_cfg = get_config(
-            cfg.model,
+        resolve_auto(cfg, self.device, self.d.world)
+        model_cfg = build_model_config(
+            cfg,
             max_seq_len=max(cfg.seq_len, 16),
             gradient_checkpointing=cfg.gradient_checkpointing,
         )

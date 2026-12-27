@@ -1,0 +1,19 @@
+# Mozaik-300M chat fine-tuning (SFT) from the base model (docs/egitim/egitim.md).
+extends = "mozaik-300m-base.toml"
+description = "Mozaik-300M sohbet eğitimi (SFT)"
+
+[train]
+stage = "sft"
+data = "data/sft"
+out = "checkpoints/sft"
+init = "checkpoints/base/mozaik-300m-base.pt"
+micro_batch = 4          # 15 x 4 = ~60 conversations per step
+grad_accum = 1
+steps = "auto"           # from epochs
+epochs = 3
+lr = 2e-5
+warmup = 100
+weight_decay = 0.0
+sample_every = 200
+eval_every = 200
+ckpt_every_minutes = 15.0

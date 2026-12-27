@@ -14,8 +14,7 @@ Tüm betiklerin seçenekleri, örnekleri ve çıktıları: **[docs/betikler.md](
 | Betik | Aşama | Görev |
 |---|---:|---|
 | `data/prepare_data.py` | 2 | Kaynakları akışla okur, temizler, `uint8` bayt dosyalarına ve dizine yazar |
-| `train/train.py` | 4 | Ön eğitim ve SFT (`torchrun` ile çok GPU) |
-| `pilot/train_pilot.py` | 7 | Pilot eğitimi; batch ve adım sayısı otomatik, sonunda grafik |
+| `train/train.py` | 4 | Her eğitim (pilot, base, SFT) `configs/*.toml` ile; `torchrun` ile çok GPU |
 | `pilot/lr_sweep.py` | 7 | Öğrenme oranı denemesi |
 | `pilot/evaluate_pilot.py` | 7 | Pilot değerlendirmesi ve raporu |
 | `eval/evaluate.py` | 6 | BPB, Türkçe ve İngilizce testler, sohbet seti, hız, Markdown rapor |
@@ -26,8 +25,7 @@ Tüm betiklerin seçenekleri, örnekleri ve çıktıları: **[docs/betikler.md](
 ## Hızlı örnek (CPU, birkaç saniye)
 
 ```bash
-python scripts/train/train.py --stage base --model mozaik-tiny --data data/pilot --out checkpoints/tiny \
-    --steps 20 --seq-len 256 --device cpu
+python scripts/train/train.py --config configs/tiny.toml --steps 20
 python scripts/inference/generate.py --checkpoint checkpoints/tiny/mozaik-tiny-base.pt --prompt "Bugün"
 ```
 

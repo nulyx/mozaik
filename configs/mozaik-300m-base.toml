@@ -1,0 +1,48 @@
+# Mozaik-300M pretraining: ~26.7B bytes, 50 % Turkish / 50 % English, 15 x T4 (docs/egitim/egitim.md).
+# Run with: torchrun --nproc_per_node=... scripts/train/train.py --config configs/mozaik-300m-base.toml
+name = "mozaik-300m"
+description = "Mozaik-300M ön eğitimi, 15 × T4"
+
+[model]
+max_seq_len = 16384
+d_byte = 384
+d_unit = 640
+d_global = 1024
+enc_byte_layers = 2
+enc_unit_layers = 2
+dec_unit_layers = 2
+dec_byte_layers = 3
+byte_mlp = 1024
+unit_mlp = 1792
+global_mlp = 2816
+global_layers = 24
+global_heads = 16
+global_kv_heads = 4
+byte_kernel = 7
+unit_kernel = 5
+
+[train]
+stage = "base"
+data = "data/full"
+out = "checkpoints/base"
+resume = "auto"
+
+seq_len = 16384
+micro_batch = 2          # per GPU
+grad_accum = 2           # 15 x 2 x 2 x 16,384 = ~1M bytes per step
+steps = "auto"           # from data/full/report.json and the GPU count (~27k)
+gradient_checkpointing = true
+
+lr = 6e-4
+warmup = 1000
+decay_fraction = 0.1
+weight_decay = 0.1
+beta2 = 0.95
+grad_clip = 1.0
+precision = "auto"
+
+sample_every = 1000
+eval_every = 1000
+ckpt_every_steps = 1000
+ckpt_every_minutes = 30.0
+keep_checkpoints = 3

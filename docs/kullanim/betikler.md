@@ -7,15 +7,15 @@ klasörlere ayrılmıştır. Betikler yalnızca
 ## Genel akış
 
 ```
-data/prepare_data.py → train/train.py --stage base → train/train.py --stage sft → eval/evaluate.py → inference/
-      (veri)                 (ön eğitim)                  (sohbet eğitimi)            (ölçüm)          (kullanım)
+data/prepare_data.py → train/train.py --config <base>.toml → train/train.py --config <sft>.toml → eval/ → inference/
+      (veri)                     (ön eğitim)                          (sohbet eğitimi)         (ölçüm)   (kullanım)
 ```
 
 ```
 scripts/
 ├── data/        prepare_data.py
 ├── train/       train.py
-├── pilot/       train_pilot.py, lr_sweep.py, evaluate_pilot.py
+├── pilot/       lr_sweep.py, evaluate_pilot.py
 ├── eval/        evaluate.py
 └── inference/   generate.py, chat.py, benchmark.py
 ```
@@ -23,8 +23,7 @@ scripts/
 | Betik | Görev | Kod aşaması | Belge |
 |---|---|---:|---|
 | `data/prepare_data.py` | Veriyi indirir, temizler, bayt dosyalarına yazar | 2 | [veri.md](../tasarim/veri.md) |
-| `train/train.py` | Ön eğitim (base) ve sohbet eğitimi (SFT) | 4 | [egitim.md](../egitim/egitim.md) |
-| `pilot/train_pilot.py` | Pilot eğitimi; batch ve adım sayısı otomatik | 7 | [pilot.md](../egitim/pilot.md) |
+| `train/train.py` | Her eğitim: pilot, ön eğitim, SFT; `configs/*.toml` ile | 4 | [yapilandirma.md](../egitim/yapilandirma.md) |
 | `pilot/lr_sweep.py` | Öğrenme oranı denemesi | 7 | [pilot.md](../egitim/pilot.md) |
 | `pilot/evaluate_pilot.py` | Pilot değerlendirmesi ve raporu | 7 | [pilot.md](../egitim/pilot.md) |
 | `eval/evaluate.py` | BPB, testler, sohbet seti, hız, rapor | 6 | [degerlendirme.md](degerlendirme.md) |
@@ -89,44 +88,47 @@ data/full/
 
 İlerleme: dış çubuk kaynakları, iç çubuk hedef bayt sayısına göre baytları sayar.
 
-## `train.py`
+## `train/train.py`
 
-Ön eğitim ve SFT. Tek GPU'da `python`, çok GPU'da `torchrun` ile çalışır.
+Bütün eğitimler (pilot, ön eğitim, SFT) bu tek betikle ve aynı altyapıyla çalışır. Hangi modelin
+nasıl eğitileceğini `--config` ile verilen dosya belirler
+([yapilandirma.md](../egitim/yapilandirma.md)). Tek GPU'da `python`, çok GPU'da `torchrun` ile
+çalışır.
 
 ```bash
-# Pilot (single T4)
-python scripts/train/train.py --stage base --model mozaik-20m --data data/pilot/ --out checkpoints/pilot/
-
-# Learning-rate sweep (pilot)
-python scripts/train/train.py --stage base --model mozaik-20m --data data/pilot/ --lr 3e-3 --steps 2000 --out checkpoints/lr-3e-3/
+# Pilot (single T4 / L4)
+python scripts/train/train.py --config configs/pilot.toml
 
 # Pretraining (15 T4, e.g. 4 nodes)
 torchrun --nnodes=4 --nproc_per_node=4 --rdzv_endpoint=<ana_makine>:29500 \
-    scripts/train/train.py --stage base --model mozaik-300m --data data/full/ --out checkpoints/base/
+    scripts/train/train.py --config configs/mozaik-300m-base.toml
 
 # Chat fine-tuning (SFT)
-torchrun ... scripts/train/train.py --stage sft --model mozaik-300m \
-    --init checkpoints/base/mozaik-300m-base.pt --data data/sft/ --out checkpoints/sft/
+torchrun ... scripts/train/train.py --config configs/mozaik-300m-sft.toml
 
-# Resume from checkpoint
-python scripts/train/train.py ... --resume checkpoints/base/last.pt
+# Override a value from the config, start from a given checkpoint
+python scripts/train/train.py --config configs/pilot.toml --lr 3e-3 --out checkpoints/pilot-lr3
+python scripts/train/train.py --config configs/mozaik-300m-base.toml --resume checkpoints/base/last.pt
 ```
+
+Komut satırı seçenekleri dosyadaki değerleri ezer:
 
 | Seçenek | Anlamı |
 |---|---|
-| `--stage` | `base` ya da `sft` |
-| `--model` | `mozaik-20m`, `mozaik-300m` ya da `mozaik-tiny` (testler) |
+| `--config` | Yapılandırma dosyası (zorunlu), ör. `configs/pilot.toml` |
 | `--data` / `--out` | Veri ve checkpoint klasörü |
+| `--no-resume` | Var olan checkpoint'ten devam etmeden baştan başla |
+| `--no-plot` | Sonda `curves.png` çizme |
+| `--device`, `--seed`, `--quiet` | Ortak seçenekler |
 | `--init` | SFT için başlangıç checkpoint'i |
 | `--resume` | Yarıda kalan eğitimi sürdürmek için checkpoint ya da `auto` (çıktı klasöründeki en son) |
-| `--steps` | Optimizer adımı (base için zorunlu; SFT'de turdan hesaplanır) |
-| `--epochs` | SFT tur sayısı (varsayılan 3) |
+| `--steps` | Optimizer adımı (dosyada `"auto"` ise veri raporundan; SFT'de turdan) |
+| `--epochs` | SFT tur sayısı |
 | `--lr`, `--warmup`, `--seq-len`, `--micro-batch`, `--grad-accum` | Varsayılanları ezmek için |
 | `--eval-every` | Doğrulama BPB sıklığı |
 | `--precision` | `auto` (L4/A100: bf16, T4: fp16, CPU: fp32), `fp32`, `fp16`, `bf16` |
 | `--compile` | `torch.compile` ile eğitim |
-| `--sample-every` | Ara örnek çıktı sıklığı (varsayılan: pilot 250, base 1.000, SFT 200 adım) |
-| `--gradient-checkpointing` | Bayt düzeyinde bellek tasarrufu |
+| `--sample-every` | Ara örnek çıktı sıklığı (dosyalarda: pilot 250, base 1.000, SFT 200 adım) |
 
 **Çıktı:**
 
@@ -214,17 +216,14 @@ Ayrıntılar: [degerlendirme.md](degerlendirme.md).
 ## Pilot betikleri
 
 ```bash
-python scripts/pilot/lr_sweep.py --data data/pilot --lrs 7.5e-4,1.5e-3,3e-3 --steps 2000
-python scripts/pilot/train_pilot.py --data data/pilot --out checkpoints/pilot --lr 1.5e-3
+python scripts/pilot/lr_sweep.py --config configs/pilot.toml --lrs 7.5e-4,1.5e-3,3e-3 --steps 2000
+python scripts/train/train.py --config configs/pilot.toml --lr 1.5e-3
 python scripts/pilot/evaluate_pilot.py --checkpoint checkpoints/pilot/mozaik-20m-base.pt --data data/pilot
 ```
 
 | Seçenek | Betik | Anlamı |
 |---|---|---|
-| `--micro-batch`, `--grad-accum` | `train_pilot.py` | Varsayılan GPU'ya göre: L4 8 × 2, T4 4 × 4 (adım başına ~256 KB) |
-| `--steps` | `train_pilot.py` | Varsayılan: `report.json`'daki `seen_bytes`'tan hesaplanır |
-| `--ckpt-minutes` | `train_pilot.py` | Checkpoint aralığı (varsayılan 15 dakika) |
-| `--no-resume` | `train_pilot.py` | Var olan checkpoint'ten devam etmeden baştan başla |
+| `--config` | `lr_sweep.py` | Başlangıç yapılandırması (varsayılan `configs/pilot.toml`) |
 | `--lrs`, `--steps`, `--warmup` | `lr_sweep.py` | Denenecek oranlar ve deneme başına adım |
 | `--tasks`, `--limit` | `evaluate_pilot.py` | Testler (boş bırakılırsa atlanır) ve test başına soru |
 | `--report` | `evaluate_pilot.py` | Rapor yolu (varsayılan `reports/mozaik-20m.md`) |

@@ -1,6 +1,7 @@
 import json
 
-from mozaik.train.pilot import auto_batch, mean_bpb, plot_curves, read_log, steps_from_report
+from mozaik.train.autoconf import auto_batch, steps_from_report
+from mozaik.train.curves import mean_bpb, plot_curves, read_log
 
 
 def test_auto_batch_cpu_keeps_bytes_per_step():

@@ -1,4 +1,4 @@
-"""End-to-end smoke test: run every script on a toy corpus with the tiny model (CPU)."""
+"""End-to-end smoke test: run every script on a toy corpus with the tiny config (CPU)."""
 
 import json
 import random
@@ -12,6 +12,7 @@ from mozaik.data.sft import write_jsonl
 from mozaik.data.shards import ShardWriter
 
 ROOT = Path(__file__).resolve().parents[1]
+TINY = ROOT / "configs" / "tiny.toml"
 WORDS = ["bugün", "hava", "çok", "güzel", "the", "weather", "is", "nice", "kitap", "okuyorum"]
 
 
@@ -32,57 +33,44 @@ def workdir(tmp_path_factory):
             with ShardWriter(sub / name) as w:
                 for _ in range(n):
                     w.write_text(" ".join(rng.choice(WORDS) for _ in range(30)))
-    (data / "report.json").write_text(
-        json.dumps(
-            {
-                "sources": {
-                    "tr_src": {"lang": "tr", "seen_bytes": 1},
-                    "en_src": {"lang": "en", "seen_bytes": 1},
-                }
-            }
-        )
-    )
+    report = {
+        "sources": {
+            "tr_src": {"lang": "tr", "seen_bytes": 8192},
+            "en_src": {"lang": "en", "seen_bytes": 8192},
+        }
+    }
+    (data / "report.json").write_text(json.dumps(report))
     conv = [{"role": "user", "content": "Selam"}, {"role": "assistant", "content": "Merhaba!"}]
     write_jsonl(root / "sft" / "train.jsonl", [{"messages": conv}] * 16)
     write_jsonl(root / "sft" / "validation.jsonl", [{"messages": conv}] * 2)
+    (root / "tiny-sft.toml").write_text(
+        f'extends = "{TINY.as_posix()}"\n\n[train]\nstage = "sft"\nseq_len = 512\nsteps = "auto"\n'
+        "epochs = 1\nsample_every = 0\neval_every = 4\n"
+    )
     return root
 
 
 def test_end_to_end(workdir):
-    common = [
-        "--model",
-        "mozaik-tiny",
-        "--device",
-        "cpu",
-        "--quiet",
-        "--micro-batch",
-        "2",
-        "--grad-accum",
-        "1",
-    ]
-    run(
+    data, base_out = str(workdir / "data"), workdir / "base"
+    # steps = "auto" from report.json: 16,384 bytes / (128 x 2 x 1) = 64 steps
+    out = run(
         "train/train.py",
-        "--stage",
-        "base",
+        "--config",
+        str(TINY),
         "--data",
-        str(workdir / "data"),
+        data,
         "--out",
-        str(workdir / "base"),
+        str(base_out),
+        "--quiet",
         "--steps",
         "12",
-        "--seq-len",
-        "128",
         "--sample-every",
         "6",
         "--eval-every",
         "6",
-        "--lr",
-        "3e-3",
-        "--warmup",
-        "2",
-        *common,
     )
-    base = workdir / "base" / "mozaik-tiny-base.pt"
+    assert "mozaik-tiny · base" in out
+    base = base_out / "mozaik-tiny-base.pt"
     assert base.exists()
 
     out = run(
@@ -104,7 +92,7 @@ def test_end_to_end(workdir):
         "--checkpoint",
         str(base),
         "--data",
-        str(workdir / "data"),
+        data,
         "--seq-len",
         "128",
         "--out",
@@ -118,23 +106,16 @@ def test_end_to_end(workdir):
 
     run(
         "train/train.py",
-        "--stage",
-        "sft",
+        "--config",
+        str(workdir / "tiny-sft.toml"),
         "--data",
         str(workdir / "sft"),
         "--out",
         str(workdir / "sft_ckpt"),
         "--init",
         str(base),
-        "--epochs",
-        "1",
-        "--seq-len",
-        "512",
-        "--sample-every",
-        "0",
-        "--eval-every",
-        "4",
-        *common,
+        "--quiet",
+        "--no-plot",
     )
     chat_model = workdir / "sft_ckpt" / "mozaik-tiny-chat.pt"
     assert chat_model.exists()
@@ -166,12 +147,31 @@ def test_end_to_end(workdir):
     assert "Hız ve bellek" in (workdir / "rapor.md").read_text(encoding="utf-8")
 
 
+def test_auto_steps_from_report(workdir):
+    out = run(
+        "train/train.py",
+        "--config",
+        str(TINY),
+        "--data",
+        str(workdir / "data"),
+        "--out",
+        str(workdir / "auto"),
+        "--quiet",
+        "--no-plot",
+        "--sample-every",
+        "0",
+        "--eval-every",
+        "0",
+    )
+    assert "· 64 adım ·" in out
+
+
 def test_pilot_and_benchmark(workdir):
     data = str(workdir / "data")
-    out = workdir / "pilot"
-    common = ["--model", "mozaik-tiny", "--seq-len", "128", "--device", "cpu", "--quiet"]
     run(
         "pilot/lr_sweep.py",
+        "--config",
+        str(TINY),
         "--data",
         data,
         "--out",
@@ -182,25 +182,12 @@ def test_pilot_and_benchmark(workdir):
         "4",
         "--warmup",
         "1",
-        *common,
+        "--device",
+        "cpu",
+        "--quiet",
     )
     assert "En iyi" in (workdir / "sweep" / "lr_sweep.md").read_text(encoding="utf-8")
-
-    run(
-        "pilot/train_pilot.py",
-        "--data",
-        data,
-        "--out",
-        str(out),
-        "--steps",
-        "6",
-        "--sample-every",
-        "3",
-        "--eval-every",
-        "3",
-        *common,
-    )
-    ckpt = out / "mozaik-tiny-base.pt"
+    ckpt = workdir / "sweep" / "lr_0.003" / "mozaik-tiny-base.pt"
     assert ckpt.exists()
 
     report = workdir / "pilot_report.md"
@@ -220,10 +207,10 @@ def test_pilot_and_benchmark(workdir):
         "cpu",
         "--quiet",
     )
-    text = report.read_text(encoding="utf-8")
-    assert "Örnek metinler" in text and report.with_suffix(".json").exists()
+    assert "Örnek metinler" in report.read_text(encoding="utf-8")
+    assert report.with_suffix(".json").exists()
 
-    out_text = run(
+    out = run(
         "inference/benchmark.py",
         "--checkpoint",
         str(ckpt),
@@ -236,4 +223,4 @@ def test_pilot_and_benchmark(workdir):
         "--device",
         "cpu",
     )
-    assert "CPU float32" in out_text and "CPU int8" in out_text
+    assert "CPU float32" in out and "CPU int8" in out

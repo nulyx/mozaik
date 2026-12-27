@@ -52,14 +52,14 @@ Modele dili öğreten ana eğitim. Girdi, [veri.md](../tasarim/veri.md)'deki kar
 
 ```bash
 # Single GPU (pilot)
-python scripts/train/train.py --stage base --model mozaik-20m --data data/pilot/
+python scripts/train/train.py --config configs/pilot.toml
 
 # 15 T4 (e.g. 4 nodes; GPUs per node vary)
 torchrun --nnodes=4 --nproc_per_node=4 --rdzv_endpoint=<ana_makine>:29500 \
-    scripts/train/train.py --stage base --model mozaik-300m --data data/full/ --out checkpoints/base/
+    scripts/train/train.py --config configs/mozaik-300m-base.toml
 
-# Resume from checkpoint
-python scripts/train/train.py ... --resume checkpoints/base/last.pt
+# Resume from a specific checkpoint (resume = "auto" in the config finds the latest one)
+python scripts/train/train.py --config configs/mozaik-300m-base.toml --resume checkpoints/base/last.pt
 ```
 
 ### Akış
@@ -89,9 +89,7 @@ Base modeli soru-cevap ve sohbet formatına alıştırır. Girdi, [veri.md](../t
 ### Çalıştırma
 
 ```bash
-torchrun ... scripts/train/train.py --stage sft --model mozaik-300m \
-    --init checkpoints/base/mozaik-300m-base.pt \
-    --data data/sft/ --out checkpoints/sft/
+torchrun ... scripts/train/train.py --config configs/mozaik-300m-sft.toml
 ```
 
 ### Akış
@@ -145,7 +143,7 @@ src/mozaik/train/
 └── samples.py      # sabit TR/EN istemler ve örnek üretimi
 ```
 
-- `default_config(stage, model)` belgelerdeki varsayılanları verir; komut satırından gelenler üstüne yazılır.
+- Ayarlar `configs/*.toml` dosyalarından `load_run_config` ile okunur; komut satırından gelenler üstüne yazılır ([yapilandirma.md](yapilandirma.md)).
 - Hassasiyet `auto`: CUDA'da Ampere ve sonrası (L4, A100) bf16, T4 fp16 + GradScaler, CPU fp32.
 - Ağırlık azaltma yalnızca 2B matrislere uygulanır (normlar, gömmeler ve başlangıç vektörleri hariç).
 - `resume="auto"`, çıktı klasöründeki `last.pt`'den devam eder. Veri akışı kaldığı yerden değil,

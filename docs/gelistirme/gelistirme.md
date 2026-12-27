@@ -98,6 +98,7 @@ mozaik/
 │   ├── eval/        # BPB, Türkçe ve İngilizce testler
 │   └── inference/   # önbellekli üretim, örnekleme, sohbet
 ├── tests/           # pytest testleri (paket yapısını izler)
+├── configs/         # model ve eğitim yapılandırmaları (TOML)
 ├── scripts/         # komut satırı betikleri (çalıştırma noktası)
 │   ├── data/  train/  pilot/  eval/  inference/
 ├── docs/            # Türkçe belgeler

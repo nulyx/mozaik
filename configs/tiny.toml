@@ -1,0 +1,33 @@
+# A tiny model for tests and quick CPU smoke runs (seconds, not useful as a language model).
+name = "mozaik-tiny"
+description = "Testler için küçük model (CPU)"
+
+[model]
+max_seq_len = 256
+d_byte = 32
+d_unit = 48
+d_global = 64
+enc_byte_layers = 1
+enc_unit_layers = 1
+dec_unit_layers = 1
+dec_byte_layers = 2
+byte_mlp = 64
+unit_mlp = 96
+global_mlp = 128
+global_layers = 2
+global_heads = 4
+global_kv_heads = 2
+
+[train]
+stage = "base"
+data = "data/pilot"
+out = "checkpoints/tiny"
+seq_len = 128
+micro_batch = 2
+grad_accum = 1
+steps = "auto"           # from report.json; pass --steps for a quick run
+lr = 3e-3
+warmup = 2
+device = "cpu"
+sample_every = 10
+eval_every = 10

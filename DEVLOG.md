@@ -191,5 +191,15 @@
 ### CI
 - GitHub Actions: lint + Python 3.11/3.12'de CPU PyTorch ile `pytest`; README'ye rozet eklendi.
 
-**Sonraki adım**: Pilot: `data/prepare_data.py --target pilot` → `pilot/lr_sweep.py` → `pilot/train_pilot.py`
-→ `pilot/evaluate_pilot.py`; sonuçlar `docs/egitim/pilot.md` kontrol listesine işlenecek.
+### Yapılandırma dosyaları (v0.7.3)
+- **Karar:** Pilot ve ana model aynı eğitim altyapısını kullanır; hangi modelin nasıl eğitileceği
+  `configs/*.toml` dosyalarıyla yönetilir (`[model]` mimari, `[train]` eğitim, `extends` ile türetme).
+- Dosyalar: `pilot.toml`, `pilot-sft.toml`, `mozaik-300m-base.toml`, `mozaik-300m-sft.toml`, `tiny.toml`.
+- `train.py` artık `--config` ile çalışır; `--stage`/`--model` kaldırıldı. `pilot/train_pilot.py`
+  silindi (yerine `train.py --config configs/pilot.toml`). `lr_sweep.py` de dosyadan başlar.
+- `micro_batch`, `grad_accum`, `steps` için `"auto"`; çözüm `mozaik.train.autoconf`'ta.
+  `mozaik.train.pilot` → `autoconf` + `curves` olarak bölündü.
+- 300M ve SFT'ye özel sabit değerler koddan (`default_config`) çıkarılıp dosyalara taşındı.
+
+**Sonraki adım**: Pilot: `data/prepare_data.py --target pilot` → `pilot/lr_sweep.py` →
+`train/train.py --config configs/pilot.toml` → `pilot/evaluate_pilot.py`.

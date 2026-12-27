@@ -1,0 +1,46 @@
+# Mozaik-20M pilot: byte input + 16x compression, ~2 GB data, one T4 or L4 (docs/egitim/pilot.md).
+name = "mozaik-20m"
+description = "Pilot: Mozaik-20M ön eğitimi, tek T4 / L4"
+
+[model]
+max_seq_len = 16384      # bytes; 1,024 blocks
+d_byte = 192
+d_unit = 320
+d_global = 512
+enc_byte_layers = 2
+enc_unit_layers = 2
+dec_unit_layers = 2
+dec_byte_layers = 2
+byte_mlp = 512
+unit_mlp = 896
+global_mlp = 1408
+global_layers = 6
+global_heads = 8
+global_kv_heads = 2
+byte_kernel = 7
+unit_kernel = 5
+
+[train]
+stage = "base"
+data = "data/pilot"
+out = "checkpoints/pilot"
+resume = "auto"
+
+seq_len = 16384
+micro_batch = "auto"     # L4 / A100: 8, T4: 4, CPU: 2
+grad_accum = "auto"      # ~256 KB per step
+steps = "auto"           # from data/pilot/report.json (~7,800)
+
+lr = 1.5e-3
+warmup = 300
+decay_fraction = 0.2     # WSD: decay over the last 20 %
+weight_decay = 0.1
+beta2 = 0.95
+grad_clip = 1.0
+precision = "auto"       # T4: fp16 + GradScaler, L4: bf16
+
+sample_every = 250
+eval_every = 1000
+ckpt_every_steps = 1000
+ckpt_every_minutes = 15.0
+keep_checkpoints = 3

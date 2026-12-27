@@ -11,7 +11,7 @@
 <br>
 
 ![Durum](https://img.shields.io/badge/durum-geliştirme-orange?style=for-the-badge)
-![Sürüm](https://img.shields.io/badge/sürüm-0.7.2-blue?style=for-the-badge)
+![Sürüm](https://img.shields.io/badge/sürüm-0.7.3-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=testler&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -102,7 +102,7 @@ flowchart LR
 ```bash
 # Data, training, evaluation
 python scripts/data/prepare_data.py --target pilot --out data/pilot
-python scripts/train/train.py --stage base --model mozaik-20m --data data/pilot --out checkpoints/pilot --steps 8000
+python scripts/train/train.py --config configs/pilot.toml          # or configs/mozaik-300m-base.toml
 python scripts/eval/evaluate.py all --checkpoint checkpoints/pilot/mozaik-20m-base.pt --data data/pilot \
     --report reports/mozaik-20m.md
 
@@ -154,6 +154,7 @@ mozaik/
 │   ├── eval/        📊 değerlendirme
 │   └── inference/   ⚡ üretim, KV önbelleği
 ├── 🧪 tests/
+├── ⚙️ configs/      model ve eğitim ayarları (TOML)
 ├── ▶️ scripts/      data · train · pilot · eval · inference
 └── 📖 docs/         tasarim · egitim · kullanim · gelistirme
 ```

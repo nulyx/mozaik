@@ -60,7 +60,7 @@ Pilot dört betikle, sırayla çalıştırılır ([betikler.md](../kullanim/beti
 ```bash
 python scripts/data/prepare_data.py --target pilot --out data/pilot   # 1. ~2 GB veri
 python scripts/pilot/lr_sweep.py                                      # 2. öğrenme oranı (isteğe bağlı)
-python scripts/pilot/train_pilot.py --lr 1.5e-3                       # 3. eğitim
+python scripts/train/train.py --config configs/pilot.toml             # 3. eğitim
 python scripts/pilot/evaluate_pilot.py                                # 4. değerlendirme ve rapor
 ```
 
@@ -68,7 +68,7 @@ python scripts/pilot/evaluate_pilot.py                                # 4. değe
 |---|---|
 | `data/prepare_data.py --target pilot` | ~2 GB pilot verisini hazırlar |
 | `pilot/lr_sweep.py` | 7,5e-4 · 1,5e-3 · 3e-3 ile 2.000'er adım; en iyisini `lr_sweep.md`'ye yazar |
-| `pilot/train_pilot.py` | Mozaik-20M'i eğitir; batch ve adım sayısını kendisi seçer, sonunda `curves.png` çizer |
+| `train/train.py --config configs/pilot.toml` | Mozaik-20M'i ana modelle aynı altyapıyla eğitir; batch ve adım sayısı `"auto"`, sonunda `curves.png` |
 | `pilot/evaluate_pilot.py` | BPB, testler, örnek metinler, hız; `reports/mozaik-20m.md` |
 
 Colab'da: repoyu klonlayıp `pip install -e ".[train]"` ile kurun, betikleri terminalden ya da
