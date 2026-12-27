@@ -128,5 +128,13 @@
   (01 veri, 02 eğitim, 03 öğrenme oranı denemesi, 04 değerlendirme). T4'te fp16 + GradScaler, L4'te bf16.
   Checkpoint'ler Drive'a, oturum koparsa kaldığı yerden devam. Çıkarım notebook'ları: üretim, sohbet, hız ölçümü.
 
+## 2026-12-27 — Kod yazımı
+
+### Aşama 1: Bayt girdisi (v0.2.0)
+- `mozaik.tokenizer`: `constants`, `byte_codec` (encode/decode/render), `layout` (blok hizalaması, belge düzeni,
+  kayıp maskesi), `chat_template` (blok hizalı mesajlar, yalnızca asistan maskesi, varsayılan sistem mesajı).
+- Belge düzeni: `<bos> baytlar <eos> <pad>...`; `<pad>` ve `<bos>` hedefleri öğrenilmez.
+- 26 yeni test: rastgele Unicode dahil kayıpsızlık, hizalama, maske.
+
 **Sonraki adım**
-- 1. kod aşaması: bayt girdisi (`encode`/`decode`, özel tokenler, sohbet şablonu, blok hizalaması).
+- 2. kod aşaması: veri hattı.

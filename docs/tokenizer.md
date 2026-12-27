@@ -54,7 +54,13 @@ Ortalama: Türkçe kelime ~6,8 bayt, İngilizce kelime ~6 bayt (boşluk dahil).
 
 ## Blok hizalaması
 
-Model 16 baytlık bloklarla çalışır.
+Model 16 baytlık bloklarla çalışır. Ön eğitimde bir belge şöyle dizilir:
+
+```
+<bos> baytlar <eos> <pad>...   (16'nın katına tamamlanır)
+```
+
+Kayıp `<pad>` ve `<bos>` hedeflerinde hesaplanmaz (`<bos>` önceden tahmin edilemez); `<eos>` öğrenilir.
 
 - Belge sonu (`<eos>`) ya da mesaj sonu (`<|end|>`) blok ortasına gelirse bloğun kalanı
   `<pad>` ile 16'nın katına tamamlanır. `<pad>` hedeflerinin kaybı maskelenir.
@@ -85,8 +91,9 @@ kadardır. Modele giren diziler `uint16`'dır.
 ```
 src/mozaik/tokenizer/
 ├── constants.py        # özel token id'leri, sözlük boyutu (272), blok boyutu (16)
-├── byte_codec.py       # encode, decode
-└── chat_template.py    # sohbet şablonu, mesaj hizalaması, kayıp maskesi
+├── byte_codec.py       # encode, decode, render (özel tokenleri adıyla gösterir)
+├── layout.py           # blok hizalaması, belge düzeni, ön eğitim kayıp maskesi
+└── chat_template.py    # sohbet şablonu, mesaj hizalaması, kayıp maskesi, varsayılan sistem mesajı
 ```
 
 ## Testler
@@ -94,5 +101,6 @@ src/mozaik/tokenizer/
 ```
 tests/tokenizer/
 ├── test_byte_codec.py     # kayıpsızlık: Türkçe, İngilizce, emoji, kod, rastgele Unicode
+├── test_layout.py         # belge düzeni, blok hizalaması, kayıp maskesi
 └── test_chat_template.py  # şablon, 16'nın katına hizalama, maske yalnızca asistan mesajlarında
 ```
