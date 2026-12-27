@@ -228,5 +228,15 @@
 - `tests/test_docs.py` artık belgelerde geçen her betik ve yapılandırma dosyasının varlığını da denetliyor.
 - Yeni minor sürüm (0.8.0): betik arayüzü değişti.
 
+### Veri indirme ve işleme ayrı (v0.8.1)
+- **Karar:** Veri hazırlama iki ayrı betik: `scripts/data/download.py` (Hugging Face'ten akışla ham
+  `.jsonl.gz` dosyalarına, `--raw-dir`) ve `scripts/data/process.py` (ham → temizlik, tekrar ayıklama,
+  train/val, eğitim dosyaları, `--data-dir`; internet gerekmez). `prepare_data.py` kaldırıldı.
+- İndirme hedefin 1,4 katını alır (`--overfetch`); işleme sonunda hedefin altında kalan kaynak için
+  yeniden indirme ve işleme komutları yazılır (`--force`). Yarım ham dosyalar `.part` olarak kalır.
+- SFT işlemesine tam tekrar, 16.384 baytı aşan ve geçersiz konuşma ayıklaması eklendi.
+- Kod: `mozaik.data.raw` (indirme), `mozaik.data.prepare` (işleme), `mozaik.cli.data`.
+- README "Kullanım": pilot, base ve SFT için ayrı ayrı indir → işle → eğit adımları ve Drive örneği.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

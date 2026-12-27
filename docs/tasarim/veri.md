@@ -124,11 +124,17 @@ src/mozaik/data/
 ├── loader.py     # ağırlıklı kaynak karışımı, <bos>…<eos> + 16'ya hizalı paketleme
 ├── sft.py        # SFT kaynak uyarlayıcıları, konuşma doğrulama, SftDataset
 ├── identity.py   # Mozaik kimlik ve dil değiştirme konuşmaları (çekirdek set, elle genişletilecek)
-└── prepare.py    # akış → temizlik → tekrar ayıklama → bayt dosyaları + report.json
+├── raw.py        # 1. adım, indirme: akış → ham .jsonl.gz + download.json
+└── prepare.py    # 2. adım, işleme: ham → temizlik → tekrar ayıklama → bayt dosyaları + report.json
 ```
 
+İndirme ve işleme ayrı adımlardır (`scripts/data/download.py`, `scripts/data/process.py`). Ham veri
+kaynakta geldiği gibi (yalnızca metin alanları seçilmiş) saklanır; böylece temizlik ya da tekrar
+ayıklama ayarı değişince yeniden indirmeden tekrar işlenebilir. Temizlik ve ayıklama metnin bir
+kısmını eleyeceği için indirme hedefin 1,4 katını alır (`--overfetch`).
+
 - Her kaynağın örnekleme ağırlığı `report.json`'daki `seen_bytes` (benzersiz bayt × tur) değeridir.
-- Tamamlanan kaynaklar `<ad>.done` ile işaretlenir; yarıda kalan hazırlık yeniden çalıştırılınca devam eder.
+- İndirmede ham dosyası tamamlanmış, işlemede `<ad>.done` ile işaretlenmiş kaynaklar atlanır; yarıda kalan adım yeniden çalıştırılınca devam eder.
   (Tekrar ayıklama hafızası yeniden başlatmada sıfırlanır.)
 - Doğrulanması gerekenler (ilk çalıştırmada): OzenliDerlem alt kümelerinin `data_dir` ile yüklenmesi,
   FineWeb2-HQ'da `columns=["text"]`, Wikisource'un Türkçe boyutu (koddaki 50 MB tahmindir),

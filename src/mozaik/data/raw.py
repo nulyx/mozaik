@@ -1,0 +1,174 @@
+"""Download step: stream sources from the Hugging Face Hub into raw, gzipped JSONL files.
+
+Downloading and processing are separate steps (``scripts/data/download.py`` and
+``scripts/data/process.py``). The raw files keep the text as it came from the source
+(after picking the text fields), so processing can be repeated with other cleaning or
+deduplication settings without downloading again.
+
+Layout of a raw directory::
+
+    <raw_dir>/<source>.jsonl.gz    one {"text": ...} (or {"messages": [...]}) per line
+    <raw_dir>/download.json        per source: documents, bytes, goal, exhausted
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+import os
+from collections.abc import Callable, Iterable, Iterator
+from pathlib import Path
+
+from tqdm.auto import tqdm
+
+from mozaik.data.sft import SFT_SOURCES, Conversation, SftSource, stream_conversations
+from mozaik.data.sources import MB, Source, get_sources, stream_texts
+
+TextStreams = Callable[[Source], Iterable[str]]
+ConversationStreams = Callable[[SftSource], Iterable[Conversation]]
+
+DEFAULT_OVERFETCH = 1.4  # cleaning and deduplication drop part of the raw text
+
+
+def raw_path(raw_dir: str | Path, name: str) -> Path:
+    return Path(raw_dir) / f"{name}.jsonl.gz"
+
+
+def _load(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"sources": {}}
+
+
+def _save(path: Path, report: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _write_rows(path: Path, rows: Iterator[dict]) -> None:
+    """Write to ``<path>.part`` and rename at the end, so a file is either complete or absent."""
+    part = path.with_name(path.name + ".part")
+    with gzip.open(part, "wt", encoding="utf-8", compresslevel=5) as f:
+        for row in rows:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    os.replace(part, path)
+
+
+def download_pretraining(
+    raw_dir: str | Path,
+    target: str = "pilot",
+    source_names: list[str] | None = None,
+    text_streams: TextStreams | None = None,
+    validation_bytes: int = 1 * MB,
+    overfetch: float = DEFAULT_OVERFETCH,
+    force: bool = False,
+    quiet: bool = False,
+) -> dict:
+    """Stream ``(target bytes + validation bytes) x overfetch`` of raw text per source.
+
+    Sources whose raw file already exists are skipped (unless ``force``), so an
+    interrupted download can be restarted.
+    """
+    raw_dir = Path(raw_dir)
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    report_path = raw_dir / "download.json"
+    report = _load(report_path)
+    report.update(target=target, overfetch=overfetch)
+    streams = text_streams or stream_texts
+
+    outer = tqdm(get_sources(source_names), desc="indirme", unit="kaynak", disable=quiet)
+    for source in outer:
+        outer.set_postfix_str(source.name)
+        path = raw_path(raw_dir, source.name)
+        if path.exists() and not force:
+            continue
+        goal = int((source.target_bytes(target) + validation_bytes) * overfetch)
+        stats = {"lang": source.lang, "docs": 0, "bytes": 0, "goal_bytes": goal, "exhausted": True}
+        bar = tqdm(
+            total=goal, desc=source.name, unit="B", unit_scale=True, leave=False, disable=quiet
+        )
+
+        def rows(source=source, stats=stats, bar=bar, goal=goal) -> Iterator[dict]:
+            for text in streams(source):
+                n = len(text.encode("utf-8"))
+                stats["docs"] += 1
+                stats["bytes"] += n
+                bar.update(n)
+                yield {"text": text}
+                if stats["bytes"] >= goal:
+                    stats["exhausted"] = False
+                    return
+
+        _write_rows(path, rows())
+        bar.close()
+        report["sources"][source.name] = stats
+        _save(report_path, report)
+    _save(report_path, report)
+    return report
+
+
+def download_sft(
+    raw_dir: str | Path,
+    source_names: list[str] | None = None,
+    conversation_streams: ConversationStreams | None = None,
+    overfetch: float = 1.2,
+    force: bool = False,
+    quiet: bool = False,
+) -> dict:
+    """Stream ``take x overfetch`` conversations per SFT source into raw files."""
+    raw_dir = Path(raw_dir)
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    report_path = raw_dir / "download.json"
+    report = _load(report_path)
+    report.update(target="sft", overfetch=overfetch)
+    streams = conversation_streams or stream_conversations
+    sources = [s for s in SFT_SOURCES if not source_names or s.name in source_names]
+
+    outer = tqdm(sources, desc="indirme", unit="kaynak", disable=quiet)
+    for source in outer:
+        outer.set_postfix_str(source.name)
+        path = raw_path(raw_dir, source.name)
+        if path.exists() and not force:
+            continue
+        goal = int(source.take * overfetch)
+        stats = {"lang": source.lang, "conversations": 0, "goal": goal, "exhausted": True}
+        bar = tqdm(total=goal, desc=source.name, unit="konuşma", leave=False, disable=quiet)
+
+        def rows(source=source, stats=stats, bar=bar, goal=goal) -> Iterator[dict]:
+            for conv in streams(source):
+                stats["conversations"] += 1
+                bar.update(1)
+                yield {"messages": conv}
+                if stats["conversations"] >= goal:
+                    stats["exhausted"] = False
+                    return
+
+        _write_rows(path, rows())
+        bar.close()
+        report["sources"][source.name] = stats
+        _save(report_path, report)
+    _save(report_path, report)
+    return report
+
+
+def read_raw(raw_dir: str | Path, name: str) -> Iterator[dict]:
+    path = raw_path(raw_dir, name)
+    if not path.exists():
+        raise FileNotFoundError(f"{path} yok: önce scripts/data/download.py çalıştırın")
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                yield json.loads(line)
+
+
+def raw_texts(raw_dir: str | Path) -> TextStreams:
+    """A ``text_streams`` callable for :func:`~mozaik.data.prepare.prepare_pretraining`."""
+    return lambda source: (row["text"] for row in read_raw(raw_dir, source.name))
+
+
+def raw_conversations(raw_dir: str | Path) -> ConversationStreams:
+    """A ``conversation_streams`` callable for :func:`~mozaik.data.prepare.prepare_sft`."""
+    return lambda source: (row["messages"] for row in read_raw(raw_dir, source.name))
+
+
+def available_sources(raw_dir: str | Path) -> list[str]:
+    """Names of sources with a complete raw file."""
+    return sorted(p.name.removesuffix(".jsonl.gz") for p in Path(raw_dir).glob("*.jsonl.gz"))

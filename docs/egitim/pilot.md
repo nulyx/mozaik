@@ -62,7 +62,8 @@ Pilot betikleri `scripts/pilot/` altındadır ve ana modelle aynı kodu kullanı
 ([betikler.md](../kullanim/betikler.md)):
 
 ```bash
-python scripts/data/prepare_data.py --target pilot                 # 1. ~2 GB veri, %50 TR / %50 EN
+python scripts/data/download.py --target pilot                     # 1a. veri indirme
+python scripts/data/process.py  --target pilot                     # 1b. veri işleme: ~2 GB, %50 TR / %50 EN
 python scripts/pilot/train.py --lr-sweep 7.5e-4,1.5e-3,3e-3        # 2. öğrenme oranı (isteğe bağlı)
 python scripts/pilot/train.py                                      # 3. eğitim
 python scripts/pilot/evaluate.py                                   # 4. değerlendirme ve rapor
@@ -71,7 +72,8 @@ python scripts/pilot/generate.py                                   # 5. kendi is
 
 | Betik | Görev |
 |---|---|
-| `data/prepare_data.py --target pilot` | ~2 GB pilot verisini hazırlar (`--data-dir` ile istenen klasöre) |
+| `data/download.py --target pilot` | Kaynakları Hugging Face'ten indirir (`--raw-dir` ile istenen klasöre) |
+| `data/process.py --target pilot` | Ham veriden ~2 GB pilot verisini hazırlar (`--data-dir` ile istenen klasöre) |
 | `pilot/train.py --lr-sweep ...` | Her oranla 2.000 adım; en iyisini `<checkpoint-dir>/lr_sweep/lr_sweep.md`'ye yazar |
 | `pilot/train.py` | Mozaik-20M'i `configs/pilot.toml` ile eğitir; batch ve adım sayısı `"auto"`; canlı BPB; sonunda `curves.png` |
 | `pilot/evaluate.py` | BPB (TR/EN), testler, örnek metinler, hız; `reports/pilot.md` |
@@ -83,7 +85,7 @@ Pilot en kolay **`notebooks/pilot_train.ipynb`** ile Colab'da eğitilir. Noteboo
 
 1. Drive'ı bağlar, repoyu klonlar ya da günceller (`git pull`) ve paketi kurar,
 2. GPU'yu gösterir (T4: fp16, L4: bf16),
-3. pilot verisi Drive'da yoksa hazırlar (bir kez) ve hızlı okuma için yerel diske kopyalar,
+3. pilot verisini indirip işler (ikisi de Drive'a, tamamlananlar atlanır) ve yerel diske kopyalar,
 4. `scripts/pilot/train.py` ile eğitir; `--checkpoint-dir` ile checkpoint'ler Drive'a yazılır,
 5. BPB grafiğini ve son örnek metinleri gösterir.
 

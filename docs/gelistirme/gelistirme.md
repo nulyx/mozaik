@@ -35,7 +35,7 @@ Durum README'deki **testler** rozetinde görünür; elle çalıştırmak için A
 Proje `scripts/` klasöründeki betiklerle çalıştırılır:
 
 ```bash
-python scripts/data/prepare_data.py --help
+python scripts/data/download.py --help
 ```
 
 Tüm betiklerin ayrıntıları: [betikler.md](../kullanim/betikler.md). Betikler yalnızca `mozaik` paketini çağıran ince sarmalayıcılardır; mantık `src/mozaik/` altında

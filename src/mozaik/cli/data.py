@@ -1,32 +1,124 @@
-"""``scripts/data/prepare_data.py``: download (streaming), clean, deduplicate and write data."""
+"""``scripts/data/download.py`` and ``scripts/data/process.py``: two separate data steps.
+
+1. download: stream sources from the Hugging Face Hub into raw files (``data/raw/<target>``).
+2. process: clean, deduplicate and write training data (``data/<target>``) from the raw files.
+"""
 
 from __future__ import annotations
 
 import argparse
-import json
+import sys
+from pathlib import Path
 
 from mozaik.cli import add_common_args, seed_everything
 
-DEFAULT_DIRS = {"pilot": "data/pilot", "full": "data/full", "sft": "data/sft"}
+TARGETS = {
+    "pilot": "pilot: ~2 GB, 50% TR / 50% EN (pilot model)",
+    "full": "full: ~26.7 GB seen, 50% TR / 50% EN (base model)",
+    "sft": "sft: ~50k chat conversations (SFT model)",
+}
 
 
-def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(
-        description="Veriyi Hugging Face'ten akışla indirir, temizler, tekrarları ayıklar ve yazar."
-    )
+def _target_arg(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--target",
         required=True,
-        choices=["pilot", "full", "sft"],
-        help="pilot: ~2 GB (pilot), full: ~26.7 GB (base), sft: chat data",
+        choices=list(TARGETS),
+        help="; ".join(TARGETS.values()).replace("%", "%%"),  # argparse formats help with %
     )
+
+
+def _raw_dir_arg(parser: argparse.ArgumentParser, help_text: str) -> None:
+    parser.add_argument("--raw-dir", help=help_text + " (default: data/raw/<target>)")
+
+
+def _names(text: str) -> list[str] | None:
+    return [s for s in text.split(",") if s] or None
+
+
+def _gb(n: float) -> str:
+    return f"{n / 1e9:.2f} GB"
+
+
+def download_main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        description="1. adım: kaynakları Hugging Face'ten akışla indirir ve ham dosyalara yazar. "
+        "Temizlik ve tekrar ayıklama yapılmaz; onlar process.py'de."
+    )
+    _target_arg(parser)
+    _raw_dir_arg(parser, "where to write the raw files, e.g. a mounted Google Drive folder")
+    parser.add_argument("--sources", default="", help="comma-separated source names (default: all)")
+    parser.add_argument(
+        "--overfetch",
+        type=float,
+        help="download this many times the target, since processing drops text "
+        "(default: 1.4; sft 1.2)",
+    )
+    parser.add_argument(
+        "--validation-bytes", type=int, default=1_000_000, help="held-out bytes per source"
+    )
+    parser.add_argument(
+        "--force", action="store_true", help="download again even if a raw file exists"
+    )
+    add_common_args(parser)
+    args = parser.parse_args(argv)
+    seed_everything(args.seed)
+    raw_dir = args.raw_dir or f"data/raw/{args.target}"
+    print(f"indirme: {TARGETS[args.target]} → {raw_dir}")
+
+    from mozaik.data.raw import DEFAULT_OVERFETCH, download_pretraining, download_sft
+
+    if args.target == "sft":
+        report = download_sft(
+            raw_dir,
+            _names(args.sources),
+            overfetch=args.overfetch or 1.2,
+            force=args.force,
+            quiet=args.quiet,
+        )
+        total = sum(s["conversations"] for s in report["sources"].values())
+        print(f"bitti: {total:,} konuşma, {len(report['sources'])} kaynak")
+    else:
+        report = download_pretraining(
+            raw_dir,
+            args.target,
+            _names(args.sources),
+            validation_bytes=args.validation_bytes,
+            overfetch=args.overfetch or DEFAULT_OVERFETCH,
+            force=args.force,
+            quiet=args.quiet,
+        )
+        by_lang: dict[str, int] = {}
+        for s in report["sources"].values():
+            by_lang[s["lang"]] = by_lang.get(s["lang"], 0) + s["bytes"]
+        print(
+            "bitti: "
+            + " · ".join(f"{k.upper()} {_gb(v)}" for k, v in sorted(by_lang.items(), reverse=True))
+        )
+    exhausted = [k for k, s in report["sources"].items() if s.get("exhausted")]
+    if exhausted:
+        print(f"not: bu kaynaklar hedeften önce bitti (veri seti küçük): {', '.join(exhausted)}")
+    print(
+        f"sonraki adım: python scripts/data/process.py --target {args.target} --raw-dir {raw_dir}"
+    )
+
+
+def process_main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        description="2. adım: ham dosyaları temizler, tekrarları ayıklar, train/val ayırır ve "
+        "eğitim verisini yazar. İnternet gerekmez."
+    )
+    _target_arg(parser)
+    _raw_dir_arg(parser, "raw files from download.py")
     parser.add_argument(
         "--data-dir",
         "--out",
         dest="data_dir",
-        help="where to write the data, e.g. a mounted Google Drive folder (default: data/<target>)",
+        help="where to write the training data, e.g. a mounted Google Drive folder (default: data/<target>)",
     )
-    parser.add_argument("--sources", default="", help="comma-separated source names (default: all)")
+    parser.add_argument(
+        "--sources", default="", help="comma-separated source names (default: all downloaded)"
+    )
     parser.add_argument(
         "--validation-bytes", type=int, default=1_000_000, help="held-out bytes per source"
     )
@@ -36,19 +128,46 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--identity-count", type=int, default=1500, help="identity conversations (sft)"
     )
+    parser.add_argument(
+        "--force", action="store_true", help="process again sources that are already done"
+    )
     add_common_args(parser)
     args = parser.parse_args(argv)
     seed_everything(args.seed)
-    out = args.data_dir or DEFAULT_DIRS[args.target]
-    names = [s for s in args.sources.split(",") if s] or None
-    print(f"veri: {args.target} → {out}")
+    raw_dir = args.raw_dir or f"data/raw/{args.target}"
+    out = args.data_dir or f"data/{args.target}"
+
+    from mozaik.data.raw import available_sources, raw_conversations, raw_texts
+
+    available = available_sources(raw_dir)
+    wanted = _names(args.sources)
+    names = [n for n in (wanted or available) if n in available]
+    missing = sorted(set(wanted or []) - set(available))
+    if missing:
+        print(
+            f"uyarı: ham dosyası olmayan kaynaklar atlandı: {', '.join(missing)}", file=sys.stderr
+        )
+    if not names:
+        raise SystemExit(
+            f"{raw_dir} içinde ham dosya yok: önce scripts/data/download.py --target {args.target}"
+        )
+    print(f"işleme: {TARGETS[args.target]} · {len(names)} kaynak · {raw_dir} → {out}")
+    if args.force and args.target != "sft":
+        for name in names:
+            Path(out, f"{name}.done").unlink(missing_ok=True)
 
     if args.target == "sft":
         from mozaik.data.prepare import prepare_sft
 
         report = prepare_sft(
-            out, names, identity_count=args.identity_count, seed=args.seed, quiet=args.quiet
+            out,
+            names,
+            raw_conversations(raw_dir),
+            identity_count=args.identity_count,
+            seed=args.seed,
+            quiet=args.quiet,
         )
+        print(f"bitti: {report['train']:,} eğitim, {report['validation']:,} doğrulama konuşması")
     else:
         from mozaik.data.prepare import prepare_pretraining
 
@@ -56,8 +175,30 @@ def main(argv: list[str] | None = None) -> None:
             out,
             args.target,
             names,
+            raw_texts(raw_dir),
             validation_bytes=args.validation_bytes,
             near_dedup=not args.no_near_dedup,
             quiet=args.quiet,
         )
-    print(json.dumps(report, ensure_ascii=False, indent=2))
+        seen: dict[str, int] = {}
+        for s in report["sources"].values():
+            seen[s["lang"]] = seen.get(s["lang"], 0) + s["seen_bytes"]
+        total = sum(seen.values()) or 1
+        print(
+            "bitti, eğitimde görülecek: "
+            + " · ".join(
+                f"{k.upper()} {_gb(v)} (%{100 * v / total:.0f})"
+                for k, v in sorted(seen.items(), reverse=True)
+            )
+        )
+    short = [k for k, s in report["sources"].items() if s.get("short")]
+    if short:
+        print(
+            f"uyarı: hedefin altında kalan kaynaklar: {', '.join(short)}. Daha fazla indirmek için:\n"
+            f"  python scripts/data/download.py --target {args.target} --sources {','.join(short)} "
+            "--force --overfetch 2.0\n"
+            f"  python scripts/data/process.py --target {args.target} --sources {','.join(short)} "
+            "--force",
+            file=sys.stderr,
+        )
+    print(f"veri hazır: {out}")

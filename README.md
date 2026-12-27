@@ -11,7 +11,7 @@
 <br>
 
 ![Durum](https://img.shields.io/badge/durum-geliştirme-orange?style=for-the-badge)
-![Sürüm](https://img.shields.io/badge/sürüm-0.8.0-blue?style=for-the-badge)
+![Sürüm](https://img.shields.io/badge/sürüm-0.8.1-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=testler&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -99,22 +99,64 @@ flowchart LR
 
 ## ⚡ Kullanım
 
-```bash
-# Pilot (Mozaik-20M): data, training, evaluation, text completion
-python scripts/data/prepare_data.py --target pilot --data-dir data/pilot
-python scripts/pilot/train.py --checkpoint-dir checkpoints/pilot
-python scripts/pilot/evaluate.py
-python scripts/pilot/generate.py --prompt "Bir varmış bir yokmuş,"
+Her model üç adımla hazırlanır: **veriyi indir → veriyi işle → eğit**. İndirme ve işleme ayrı
+betiklerdir; işleme internet gerektirmez ve indirilen ham veriden istendiği kadar tekrarlanabilir.
 
-# Mozaik-300M: base pretraining, then chat fine-tuning from it
-torchrun --nproc_per_node=4 scripts/base/train.py
-torchrun --nproc_per_node=4 scripts/sft/train.py --base checkpoints/base/mozaik-300m-base.pt
-python scripts/sft/chat.py
+### 🧪 Pilot: Mozaik-20M (tek T4 / L4)
+
+```bash
+python scripts/data/download.py --target pilot   # 1. download → data/raw/pilot
+python scripts/data/process.py  --target pilot   # 2. process  → data/pilot (~2 GB, 50% TR / 50% EN)
+python scripts/pilot/train.py                    # 3. train    → checkpoints/pilot
+
+python scripts/pilot/evaluate.py                 # report → reports/pilot.md
+python scripts/pilot/generate.py                 # type your own prompts
 ```
 
-KV önbelleği yalnızca bloklar için tutulduğundan tam bağlamda bile ~25 MB'tır.
+### 🧠 Base: Mozaik-300M (15 × T4)
 
-▶️ Tüm betikler: [docs/kullanim/betikler.md](docs/kullanim/betikler.md) · 🧪 Pilot: [docs/egitim/pilot.md](docs/egitim/pilot.md)
+```bash
+python scripts/data/download.py --target full    # 1. download → data/raw/full
+python scripts/data/process.py  --target full    # 2. process  → data/full (~26.7 GB seen, 50% TR / 50% EN)
+torchrun --nnodes=4 --nproc_per_node=4 --rdzv_endpoint=<ana_makine>:29500 \
+    scripts/base/train.py                        # 3. train    → checkpoints/base/mozaik-300m-base.pt
+
+python scripts/base/evaluate.py                  # report → reports/base.md
+python scripts/base/generate.py
+```
+
+### 💬 Sohbet (SFT): base modelden
+
+```bash
+python scripts/data/download.py --target sft     # 1. download → data/raw/sft
+python scripts/data/process.py  --target sft     # 2. process  → data/sft (~50k conversations)
+torchrun --nproc_per_node=4 scripts/sft/train.py \
+    --base checkpoints/base/mozaik-300m-base.pt  # 3. train    → checkpoints/sft/mozaik-300m-chat.pt
+
+python scripts/sft/evaluate.py                   # report → reports/sft.md
+python scripts/sft/chat.py                       # chat with the model
+```
+
+### ☁️ Colab: Google Drive'a kaydetmek
+
+Kayıt yerleri argümanla verilir: ham veri `--raw-dir`, işlenmiş veri `--data-dir`, checkpoint'ler
+`--checkpoint-dir`. Drive bağlanıp oraya yazılırsa oturum kapansa da hiçbir şey kaybolmaz:
+
+```bash
+D=/content/drive/MyDrive/mozaik
+python scripts/data/download.py --target pilot --raw-dir $D/data/raw/pilot
+python scripts/data/process.py  --target pilot --raw-dir $D/data/raw/pilot --data-dir $D/data/pilot
+python scripts/pilot/train.py --data-dir $D/data/pilot --checkpoint-dir $D/checkpoints/pilot
+```
+
+Pilotun tamamı için hazır notebook: [`notebooks/pilot_train.ipynb`](notebooks/pilot_train.ipynb).
+Eğitimde ilerleme çubuğu kalan süreyi ve canlı BPB'yi gösterir; yarıda kalan her adım aynı komutla
+kaldığı yerden devam eder.
+
+▶️ Tüm betikler ve seçenekler: [docs/kullanim/betikler.md](docs/kullanim/betikler.md) ·
+🧪 Pilot: [docs/egitim/pilot.md](docs/egitim/pilot.md) · ⚙️ Ayarlar: [configs/](configs/)
+
+Python'dan kullanım:
 
 ```python
 from mozaik.inference import Generator
@@ -122,6 +164,8 @@ from mozaik.inference import Generator
 gen = Generator.load("checkpoints/pilot/mozaik-20m-base.pt")
 print(gen.complete("Bir varmış bir yokmuş,", max_bytes=200))
 ```
+
+KV önbelleği yalnızca bloklar için tutulduğundan tam bağlamda bile ~25 MB'tır.
 
 ---
 

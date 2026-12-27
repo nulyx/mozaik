@@ -57,16 +57,29 @@ def test_prepare_pretraining_drops_dirty_and_duplicate(tmp_path, monkeypatch):
 
 
 def test_prepare_sft(tmp_path):
-    conv = [{"role": "user", "content": "Soru"}, {"role": "assistant", "content": "Cevap"}]
-
     def convs(source):
-        for _ in range(source.take + 10):
-            yield conv
+        for i in range(source.take + 10):
+            q = f"{source.name} soru {i}"
+            yield [{"role": "user", "content": q}, {"role": "assistant", "content": "Cevap"}]
 
     report = prepare_sft(tmp_path, ["aya_tr", "dolly_en"], convs, identity_count=20, quiet=True)
     rows = read_jsonl(tmp_path / "train.jsonl") + read_jsonl(tmp_path / "validation.jsonl")
     assert report["sources"]["aya_tr"]["conversations"] == 10_000
     assert len(rows) == 10_000 + 4_000 + 20
+
+
+def test_prepare_sft_drops_duplicates_long_and_invalid(tmp_path):
+    ok = [{"role": "user", "content": "Selam"}, {"role": "assistant", "content": "Merhaba"}]
+    long = [{"role": "user", "content": "x" * 20_000}, {"role": "assistant", "content": "y"}]
+    bad = [{"role": "assistant", "content": "önce asistan"}]
+
+    def convs(source):
+        yield from (ok, ok, long, bad)
+
+    report = prepare_sft(tmp_path, ["aya_tr"], convs, identity_count=0, quiet=True)
+    stats = report["sources"]["aya_tr"]
+    assert stats["conversations"] == 1 and stats["short"]
+    assert (stats["dropped_dup"], stats["dropped_long"], stats["dropped_invalid"]) == (1, 1, 1)
 
 
 def test_pilot_and_full_mixtures_are_half_turkish_half_english():

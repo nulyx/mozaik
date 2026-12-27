@@ -7,7 +7,7 @@ koduyla** çalışır, farkı yalnızca yapılandırma dosyası belirler ([yapil
 
 ```
 scripts/
-├── data/    prepare_data.py               veri indirme ve işleme (pilot, full, sft)
+├── data/    download.py  process.py                 1. veri indirme · 2. veri işleme
 ├── pilot/   train.py  evaluate.py  generate.py      Mozaik-20M · configs/pilot.toml
 ├── base/    train.py  evaluate.py  generate.py      Mozaik-300M · configs/mozaik-300m-base.toml
 └── sft/     train.py  evaluate.py  chat.py          Mozaik-300M sohbet · configs/mozaik-300m-sft.toml
@@ -16,14 +16,15 @@ scripts/
 ## Genel akış
 
 ```
-data/prepare_data.py --target pilot → pilot/train.py → pilot/evaluate.py → pilot/generate.py
-data/prepare_data.py --target full  → base/train.py  → base/evaluate.py  → base/generate.py
-data/prepare_data.py --target sft   → sft/train.py (base modelden) → sft/evaluate.py → sft/chat.py
+data/download.py → data/process.py --target pilot → pilot/train.py → pilot/evaluate.py → pilot/generate.py
+data/download.py → data/process.py --target full  → base/train.py  → base/evaluate.py  → base/generate.py
+data/download.py → data/process.py --target sft   → sft/train.py (base modelden) → sft/evaluate.py → sft/chat.py
 ```
 
 | Betik | Görev | Belge |
 |---|---|---|
-| `data/prepare_data.py` | Veriyi akışla indirir, temizler, tekrarları ayıklar, bayt dosyalarına yazar | [veri.md](../tasarim/veri.md) |
+| `data/download.py` | 1. adım: kaynakları Hugging Face'ten akışla indirip ham dosyalara yazar | [veri.md](../tasarim/veri.md) |
+| `data/process.py` | 2. adım: ham veriyi temizler, tekrarları ayıklar, train/val ayırır, eğitim dosyalarını yazar | [veri.md](../tasarim/veri.md) |
 | `pilot/train.py` | Pilot eğitimi; `--lr-sweep` ile öğrenme oranı denemesi | [pilot.md](../egitim/pilot.md) |
 | `pilot/evaluate.py` | Pilot değerlendirmesi: BPB, testler, örnek metinler, hız, rapor | [degerlendirme.md](degerlendirme.md) |
 | `pilot/generate.py` | Pilot ile metin tamamlama; istemi biz yazarız | [cikarim.md](cikarim.md) |
@@ -50,29 +51,65 @@ data/prepare_data.py --target sft   → sft/train.py (base modelden) → sft/eva
 | `--seed` | `42` | Rastgelelik tohumu |
 | `--quiet` | kapalı | İlerleme çubuklarını kapatır |
 
-## `data/prepare_data.py`
+## Veri: `data/download.py` ve `data/process.py`
 
-Kaynakları Hugging Face'ten **akışla indirir** (önce tamamını diske indirmez), temizler, tekrarları
-ayıklar ve `uint8` bayt + `uint64` dizin dosyalarına yazar. Pilot ve full karışımları
-**%50 Türkçe, %50 İngilizcedir**.
+Veri iki ayrı adımda hazırlanır. Pilot ve full karışımları **%50 Türkçe, %50 İngilizcedir**.
 
 ```bash
-python scripts/data/prepare_data.py --target pilot                     # → data/pilot (~2 GB)
-python scripts/data/prepare_data.py --target full                      # → data/full (~26.7 GB görülen)
-python scripts/data/prepare_data.py --target sft                       # → data/sft
-python scripts/data/prepare_data.py --target pilot --data-dir /content/drive/MyDrive/mozaik/data/pilot
+python scripts/data/download.py --target pilot     # → data/raw/pilot
+python scripts/data/process.py  --target pilot     # → data/pilot (~2 GB)
+
+python scripts/data/download.py --target full      # → data/raw/full
+python scripts/data/process.py  --target full      # → data/full (~26.7 GB seen)
+
+python scripts/data/download.py --target sft       # → data/raw/sft
+python scripts/data/process.py  --target sft       # → data/sft
 ```
+
+### 1. `download.py`: indirme
+
+Kaynakları Hugging Face'ten **akışla** okur (veri setinin tamamını indirmez), yalnızca metin
+alanlarını alır ve `<raw-dir>/<kaynak>.jsonl.gz` dosyalarına yazar. Temizlik ve tekrar ayıklama veriyi
+azaltacağı için hedefin `--overfetch` katı kadar indirir. Dosyası tamamlanmış kaynaklar atlanır;
+yarım kalan dosya `.part` olarak kalır ve bir sonraki çalıştırmada baştan yazılır.
 
 | Seçenek | Anlamı |
 |---|---|
 | `--target` | `pilot`, `full` ya da `sft` ([veri.md](../tasarim/veri.md)) |
-| `--data-dir` | **Verinin yazılacağı klasör** (varsayılan `data/<target>`); ör. Drive |
+| `--raw-dir` | **Ham verinin yazılacağı klasör** (varsayılan `data/raw/<target>`); ör. Drive |
 | `--sources` | Virgülle ayrılmış kaynak adları; boşsa hepsi |
+| `--overfetch` | Hedefin kaç katı indirileceği (varsayılan 1,4; SFT 1,2) |
+| `--force` | Ham dosyası olan kaynakları yeniden indir |
+
+İlerleme: dış çubuk kaynakları, iç çubuk hedef bayt (SFT'de konuşma) sayısını sayar.
+
+### 2. `process.py`: işleme
+
+İnternet gerekmez; yalnızca `--raw-dir`'deki ham dosyaları okur. Ön eğitim verisinde metni
+temizler, tam ve yakın tekrarları (MinHash) ayıklar, her kaynaktan ~1 MB'ı doğrulamaya ayırır ve
+`uint8` bayt + `uint64` dizin dosyalarına yazar. SFT'de konuşmaları denetler, tekrarları ve 16.384
+baytı aşanları ayıklar, kimlik setini ekler ve %2'sini doğrulamaya ayırır.
+
+| Seçenek | Anlamı |
+|---|---|
+| `--target` | `pilot`, `full` ya da `sft` |
+| `--raw-dir` | `download.py`'nin yazdığı ham veri (varsayılan `data/raw/<target>`) |
+| `--data-dir` | **Eğitim verisinin yazılacağı klasör** (varsayılan `data/<target>`); ör. Drive |
+| `--sources` | Virgülle ayrılmış kaynak adları; boşsa indirilmiş olanların hepsi |
 | `--validation-bytes` | Kaynak başına ayrılan doğrulama metni (varsayılan 1 MB) |
 | `--no-near-dedup` | Yalnızca tam tekrar ayıklama (daha hızlı, daha az bellek) |
 | `--identity-count` | SFT için kimlik konuşması sayısı (varsayılan 1.500) |
+| `--force` | Tamamlanmış kaynakları yeniden işle |
+
+Bir kaynak işlendikten sonra hedefin altında kalırsa betik, o kaynağı daha fazla indirip yeniden
+işlemek için gereken iki komutu yazar (`download.py --force --overfetch 2.0`, `process.py --force`).
 
 ```
+data/raw/pilot/
+├── fineweb2_hq_tr.jsonl.gz     # ham metin, satır başına bir belge
+├── ...
+└── download.json               # kaynak başına indirilen belge ve bayt, kaynak bitti mi
+
 data/pilot/
 ├── fineweb2_hq_tr.bin / .idx   # train: baytlar ve belge sınırları
 ├── ...

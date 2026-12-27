@@ -1,9 +1,13 @@
-"""Data preparation: stream sources, clean, deduplicate and write byte shards."""
+"""Processing step: clean, deduplicate and write byte shards (pretraining) or JSONL (SFT).
+
+The input is a text or conversation stream per source; ``scripts/data/process.py`` reads it
+from the raw files written by the download step (:mod:`mozaik.data.raw`).
+"""
 
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from tqdm.auto import tqdm
@@ -120,27 +124,54 @@ def prepare_sft(
     conversation_streams: ConversationStreams | None = None,
     identity_count: int = 1500,
     validation_fraction: float = 0.02,
+    max_bytes: int = 16_384,
     seed: int = 42,
     quiet: bool = False,
 ) -> dict:
-    """Write ``train.jsonl`` and ``validation.jsonl`` with ``{"source", "lang", "messages"}`` rows."""
+    """Write ``train.jsonl`` and ``validation.jsonl`` with ``{"source", "lang", "messages"}`` rows.
+
+    Per source: normalize, drop exact duplicates and conversations longer than ``max_bytes``
+    (with the chat template), keep at most ``source.take``.
+    """
+    import hashlib
     import random
+
+    from mozaik.data.sft import normalize_conversation
+    from mozaik.tokenizer.chat_template import encode_chat, with_system_prompt
 
     out_dir = Path(out_dir)
     streams = conversation_streams or stream_conversations
     sources = [s for s in SFT_SOURCES if not source_names or s.name in source_names]
     rows: list[dict] = []
     report: dict = {"sources": {}}
-    for source in tqdm(sources, desc="sft kaynakları", disable=quiet):
-        taken = 0
-        for conv in _take(streams(source), source.take):
+    seen: set[bytes] = set()
+    for source in tqdm(sources, desc="sft kaynakları", unit="kaynak", disable=quiet):
+        stats = {"lang": source.lang, "conversations": 0, "target": source.take}
+        stats.update(dropped_invalid=0, dropped_dup=0, dropped_long=0)
+        bar = tqdm(total=source.take, desc=source.name, unit="konuşma", leave=False, disable=quiet)
+        for raw in streams(source):
+            conv = normalize_conversation(raw)
+            if conv is None:
+                stats["dropped_invalid"] += 1
+                continue
+            key = hashlib.blake2b(
+                json.dumps(conv, ensure_ascii=False).encode("utf-8"), digest_size=16
+            ).digest()
+            if key in seen:
+                stats["dropped_dup"] += 1
+                continue
+            seen.add(key)
+            if len(encode_chat(with_system_prompt(conv))) > max_bytes:
+                stats["dropped_long"] += 1
+                continue
             rows.append({"source": source.name, "lang": source.lang, "messages": conv})
-            taken += 1
-        report["sources"][source.name] = {
-            "lang": source.lang,
-            "conversations": taken,
-            "target": source.take,
-        }
+            stats["conversations"] += 1
+            bar.update(1)
+            if stats["conversations"] >= source.take:
+                break
+        bar.close()
+        stats["short"] = stats["conversations"] < source.take
+        report["sources"][source.name] = stats
     identity = identity_conversations(identity_count, seed=seed)
     rows += [{"source": "identity", "lang": "mixed", "messages": c} for c in identity]
     report["sources"]["identity"] = {"lang": "mixed", "conversations": len(identity)}
@@ -151,10 +182,3 @@ def prepare_sft(
     report["train"] = write_jsonl(out_dir / "train.jsonl", rows[n_val:])
     _save_report(out_dir / "report.json", report)
     return report
-
-
-def _take(it: Iterable[Conversation], n: int) -> Iterator[Conversation]:
-    for i, x in enumerate(it):
-        if i >= n:
-            return
-        yield x

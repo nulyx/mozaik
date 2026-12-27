@@ -269,6 +269,75 @@ def test_base_then_sft_scripts(work):
     assert "| sft |" in text and "Hız ve bellek" in text
 
 
-def test_data_script_help_names_the_output_dir():
-    out = run("data/prepare_data.py", "--help")
-    assert "--data-dir" in out and "Google Drive" in out
+def test_data_scripts_are_separate_steps():
+    assert "--raw-dir" in run("data/download.py", "--help")
+    out = run("data/process.py", "--help")
+    assert "--raw-dir" in out and "--data-dir" in out and "Google Drive" in out
+
+
+def test_process_script_reads_raw_files(tmp_path):
+    from mozaik.data.raw import download_pretraining, download_sft
+
+    def texts(source):
+        rng = random.Random(source.name)
+        for i in range(30):
+            yield f"{source.name} {i} " + " ".join(
+                f"kelime{rng.randrange(5000)}" for _ in range(80)
+            )
+
+    raw, out = tmp_path / "raw", tmp_path / "drive" / "data"
+    download_pretraining(
+        raw, "pilot", ["havadis", "wiki_en"], texts, validation_bytes=2000, quiet=True
+    )
+    result = run(
+        "data/process.py",
+        "--target",
+        "pilot",
+        "--raw-dir",
+        str(raw),
+        "--data-dir",
+        str(out),
+        "--validation-bytes",
+        "2000",
+        "--quiet",
+    )
+    assert "veri hazır" in result and "TR" in result and "EN" in result
+    report = json.loads((out / "report.json").read_text())
+    assert set(report["sources"]) == {"havadis", "wiki_en"}
+    assert (out / "validation" / "havadis.idx").exists()
+
+    def convs(source):
+        for i in range(20):
+            yield [
+                {"role": "user", "content": f"soru {i}"},
+                {"role": "assistant", "content": "cevap"},
+            ]
+
+    download_sft(tmp_path / "raw_sft", ["aya_tr"], convs, quiet=True)
+    result = run(
+        "data/process.py",
+        "--target",
+        "sft",
+        "--raw-dir",
+        str(tmp_path / "raw_sft"),
+        "--data-dir",
+        str(tmp_path / "sft"),
+        "--identity-count",
+        "5",
+        "--quiet",
+    )
+    assert "eğitim" in result and (tmp_path / "sft" / "train.jsonl").exists()
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts/data/process.py"),
+            "--target",
+            "full",
+            "--raw-dir",
+            str(tmp_path / "empty"),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode != 0 and "download.py" in proc.stderr
