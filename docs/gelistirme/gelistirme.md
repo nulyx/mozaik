@@ -19,6 +19,17 @@ pytest
 
 Commit atmadan önce üçü de geçmelidir.
 
+### GitHub Actions
+
+`.github/workflows/ci.yml` her `main` push'unda ve pull request'te çalışır:
+
+- **lint:** `ruff check .` ve `ruff format --check .`
+- **test:** Python 3.11 ve 3.12'de, CPU sürümü PyTorch ile `pytest` (~3–5 dakika). Testler GPU ya da
+  ağ gerektirmez; betikler de küçük modelle uçtan uca çalıştırılır.
+
+Durum README'deki **testler** rozetinde görünür; elle çalıştırmak için Actions sekmesinden
+*Run workflow* kullanılabilir.
+
 ## Betikler ve ilerleme göstergesi
 
 Proje `scripts/` klasöründeki betiklerle çalıştırılır:

@@ -188,5 +188,8 @@
   (otomatik batch ve adım, grafik), `pilot/lr_sweep.py`, `pilot/evaluate_pilot.py`,
   `inference/benchmark.py`. Yardımcılar `mozaik.train.pilot` modülünde. `docs/notebooklar.md` kaldırıldı.
 
+### CI
+- GitHub Actions: lint + Python 3.11/3.12'de CPU PyTorch ile `pytest`; README'ye rozet eklendi.
+
 **Sonraki adım**: Pilot: `data/prepare_data.py --target pilot` → `pilot/lr_sweep.py` → `pilot/train_pilot.py`
 → `pilot/evaluate_pilot.py`; sonuçlar `docs/egitim/pilot.md` kontrol listesine işlenecek.
