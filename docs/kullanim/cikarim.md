@@ -1,17 +1,17 @@
 # Çıkarım (Inference)
 
 Eğitilmiş Mozaik ile metin üretmek ve sohbet etmek. Kod: `src/mozaik/inference/` ·
-Betikler: `scripts/generate.py`, `scripts/chat.py`
+Betikler: `scripts/inference/generate.py`, `scripts/inference/chat.py`
 
 ## Kullanım
 
 ```bash
 # Text completion (base model)
-python scripts/generate.py --checkpoint checkpoints/base/mozaik-300m-base.pt \
+python scripts/inference/generate.py --checkpoint checkpoints/base/mozaik-300m-base.pt \
     --prompt "Bir varmış bir yokmuş," --max-bytes 300 --temperature 0.8
 
 # Interactive chat (SFT model)
-python scripts/chat.py --checkpoint checkpoints/sft/mozaik-300m-chat.pt
+python scripts/inference/chat.py --checkpoint checkpoints/sft/mozaik-300m-chat.pt
 ```
 
 ```python
@@ -123,7 +123,7 @@ Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır
 ### Gelecek optimizasyonlar (ertelendi)
 
 - **Çoklu bayt tahmini / spekülatif çözme:** Decoder 1'in bir birimin 4 baytını birden önerip
-  tek adımda doğrulaması ([PLAN.md](../PLAN.md#ertelenen-fikirler)'deki MTP fikri).
+  tek adımda doğrulaması ([PLAN.md](../../PLAN.md#ertelenen-fikirler)'deki MTP fikri).
 - **Bağlam kaydırma:** 16K baytı aşan sohbetlerde en eski blokları KV önbelleğinden atmak.
 
 ## Beklenen performans (tahmin)

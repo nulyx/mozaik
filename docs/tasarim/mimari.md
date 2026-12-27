@@ -65,7 +65,7 @@ flowchart LR
 İşlemin ~%63'ü global transformer'da (16 baytta bir çalışır), kalanı yerel katmanlarda.
 15 T4 ile (fp16, gerçekçi ~20 TFLOPS/kart) ön eğitim teorik olarak ~4 saat eder. Bayt düzeyindeki
 katmanlar küçük matrislerle uzun diziler üzerinde çalıştığı için gerçekçi tahmin **~6–8 saat**.
-Donanım ve eğitim ayarları: [egitim.md](egitim.md).
+Donanım ve eğitim ayarları: [egitim.md](../egitim/egitim.md).
 
 ## Parçalar
 
@@ -193,7 +193,7 @@ loss = cross_entropy(logits, targets, ignore_index=PAD)
 ## Üretim
 
 Global transformer'a KV önbelleği, konvolüsyonlara durum önbelleği tutulur. Ayrıntılar ve
-optimizasyonlar: [cikarim.md](cikarim.md).
+optimizasyonlar: [cikarim.md](../kullanim/cikarim.md).
 
 ```
 1. İstemi baytlara çevir. Tam blokları encoder → global'den geçir.
@@ -214,7 +214,7 @@ Yarım blok ya da birim için `<pad>` gerekmez; decoder zaten bayt bayt çalış
 
 ## Pilot (Mozaik-20M)
 
-Ayrıntılar: [pilot.md](pilot.md). Pilot, ana modelle **aynı mimariyi** (bayt + 16×) küçük ölçekte dener; başka model ya da
+Ayrıntılar: [pilot.md](../egitim/pilot.md). Pilot, ana modelle **aynı mimariyi** (bayt + 16×) küçük ölçekte dener; başka model ya da
 sıkıştırma oranıyla karşılaştırma yapılmaz. Amaç:
 
 - Kodun, veri hattının ve nedenselliğin doğru çalıştığını göstermek.
@@ -235,7 +235,7 @@ src/mozaik/model/
 └── model.py          # MozaikModel, lm_loss, count_parameters
 ```
 
-Önbellekli üretim `src/mozaik/inference/` altındadır (bkz. [cikarim.md](cikarim.md)).
+Önbellekli üretim `src/mozaik/inference/` altındadır (bkz. [cikarim.md](../kullanim/cikarim.md)).
 
 ```
 tests/model/

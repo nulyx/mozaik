@@ -11,7 +11,7 @@
 <br>
 
 ![Durum](https://img.shields.io/badge/durum-geliştirme-orange?style=for-the-badge)
-![Sürüm](https://img.shields.io/badge/sürüm-0.7.1-blue?style=for-the-badge)
+![Sürüm](https://img.shields.io/badge/sürüm-0.7.2-blue?style=for-the-badge)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
 ![Lisans](https://img.shields.io/badge/lisans-Apache_2.0-green?style=for-the-badge)
@@ -76,7 +76,7 @@ flowchart LR
 | 🧠 **Global transformer** | 1.024 blok üzerinde asıl düşünmeyi yapar | ~271M |
 | 🔓 **Yerel decoder** | Blokları önce birimlere, sonra baytlara açar | ~11M |
 
-📖 Ayrıntılar: [docs/mimari.md](docs/mimari.md) · 🏋️ Eğitim: [docs/egitim.md](docs/egitim.md) · 📊 Değerlendirme: [docs/degerlendirme.md](docs/degerlendirme.md) · ⚡ Çıkarım: [docs/cikarim.md](docs/cikarim.md)
+📖 Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md) · 🏋️ Eğitim: [docs/egitim.md](docs/egitim/egitim.md) · 📊 Değerlendirme: [docs/degerlendirme.md](docs/kullanim/degerlendirme.md) · ⚡ Çıkarım: [docs/cikarim.md](docs/kullanim/cikarim.md)
 
 ---
 
@@ -92,7 +92,7 @@ flowchart LR
 - ✅ **Evrensel:** Türkçe, İngilizce, emoji, kod; bilinmeyen token yok
 - ✅ **İki dile eşit:** Dil seçimi, heceleme ya da sözlük kararı gerekmez
 
-📖 Ayrıntılar: [docs/tokenizer.md](docs/tokenizer.md) · 📚 Veri setleri: [docs/veri.md](docs/veri.md)
+📖 Ayrıntılar: [docs/tokenizer.md](docs/tasarim/tokenizer.md) · 📚 Veri setleri: [docs/veri.md](docs/tasarim/veri.md)
 
 ---
 
@@ -100,21 +100,21 @@ flowchart LR
 
 ```bash
 # Data, training, evaluation
-python scripts/prepare_data.py --target pilot --out data/pilot
-python scripts/train.py --stage base --model mozaik-20m --data data/pilot --out checkpoints/pilot --steps 8000
-python scripts/evaluate.py all --checkpoint checkpoints/pilot/mozaik-20m-base.pt --data data/pilot \
+python scripts/data/prepare_data.py --target pilot --out data/pilot
+python scripts/train/train.py --stage base --model mozaik-20m --data data/pilot --out checkpoints/pilot --steps 8000
+python scripts/eval/evaluate.py all --checkpoint checkpoints/pilot/mozaik-20m-base.pt --data data/pilot \
     --report reports/mozaik-20m.md
 
 # Text completion
-python scripts/generate.py --checkpoint checkpoints/base/mozaik-300m-base.pt --prompt "Bir varmış bir yokmuş,"
+python scripts/inference/generate.py --checkpoint checkpoints/base/mozaik-300m-base.pt --prompt "Bir varmış bir yokmuş,"
 
 # Chat
-python scripts/chat.py --checkpoint checkpoints/sft/mozaik-300m-chat.pt
+python scripts/inference/chat.py --checkpoint checkpoints/sft/mozaik-300m-chat.pt
 ```
 
 KV önbelleği yalnızca bloklar için tutulduğundan tam bağlamda bile ~25 MB'tır.
 
-▶️ Tüm betikler: [docs/betikler.md](docs/betikler.md) · 📓 Colab: [docs/notebooklar.md](docs/notebooklar.md)
+▶️ Tüm betikler: [docs/kullanim/betikler.md](docs/kullanim/betikler.md) · 🧪 Pilot: [docs/egitim/pilot.md](docs/egitim/pilot.md)
 
 ```python
 from mozaik.inference import Generator
@@ -130,8 +130,8 @@ print(gen.complete("Bir varmış bir yokmuş,", max_bytes=200))
 | | Aşama | Durum |
 |:-:|:--|:-:|
 | 0️⃣ | Tasarım: veri, girdi, mimari, eğitim | ✅ |
-| 1️⃣ | Kod: bayt girdisi, veri hattı, model, eğitim, çıkarım, değerlendirme, betikler, notebook'lar | ✅ |
-| 2️⃣ | [Pilot](docs/pilot.md) (Mozaik-20M, bayt + 16×, ~2 GB, Colab T4 / L4) | 🔜 |
+| 1️⃣ | Kod: bayt girdisi, veri hattı, model, eğitim, çıkarım, değerlendirme, betikler | ✅ |
+| 2️⃣ | [Pilot](docs/egitim/pilot.md) (Mozaik-20M, bayt + 16×, ~2 GB, tek T4 / L4) | 🔜 |
 | 3️⃣ | Ön eğitim: Mozaik-300M | ⏳ |
 | 4️⃣ | Sohbet eğitimi (SFT) | ⏳ |
 | 5️⃣ | Karşılaştırma ve rapor | ⏳ |
@@ -153,9 +153,8 @@ mozaik/
 │   ├── eval/        📊 değerlendirme
 │   └── inference/   ⚡ üretim, KV önbelleği
 ├── 🧪 tests/
-├── ▶️ scripts/      çalıştırma betikleri
-├── 📓 notebooks/    Colab: pilot eğitimi ve çıkarım
-└── 📖 docs/
+├── ▶️ scripts/      data · train · pilot · eval · inference
+└── 📖 docs/         tasarim · egitim · kullanim · gelistirme
 ```
 
 ---
@@ -174,7 +173,7 @@ ruff check . && ruff format --check .   # lint
 pytest                                  # tests
 ```
 
-🛠️ Geliştirme rehberi: [docs/gelistirme.md](docs/gelistirme.md) · 🤖 Ajan kuralları: [AGENTS.md](AGENTS.md)
+🛠️ Geliştirme rehberi: [docs/gelistirme.md](docs/gelistirme/gelistirme.md) · 🤖 Ajan kuralları: [AGENTS.md](AGENTS.md)
 
 ---
 

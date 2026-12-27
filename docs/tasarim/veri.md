@@ -22,7 +22,7 @@ Her dilde tek bir dev web derlemi yerine çok sayıda farklı alandan seçilmiş
 - Token = bayt; metnin boyutu doğrudan token sayısıdır (1 GB ≈ 1 milyar bayt).
 - **Bütçe:** Parametre başına ~90 bayt. Bilgi miktarı olarak parametre başına ~40 heceye ya da
   ~20 BPE tokenine (Chinchilla oranı) denk gelir.
-- Pilot: aynı karışımdan ~2 GB (parametre başına ~90 bayt); bkz. [pilot.md](pilot.md).
+- Pilot: aynı karışımdan ~2 GB (parametre başına ~90 bayt); bkz. [pilot.md](../egitim/pilot.md).
 
 ## 1. Ön eğitim: Türkçe (%50)
 

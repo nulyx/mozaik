@@ -30,7 +30,7 @@ Mozaik-300M'nin donanımı, ön eğitim (base) ve sohbet eğitimi (instruct / SF
 
 ## 1. Ön eğitim (base)
 
-Modele dili öğreten ana eğitim. Girdi, [veri.md](veri.md)'deki karışımdan gelen düz metin.
+Modele dili öğreten ana eğitim. Girdi, [veri.md](../tasarim/veri.md)'deki karışımdan gelen düz metin.
 
 ### Ayarlar (Mozaik-300M)
 
@@ -52,26 +52,26 @@ Modele dili öğreten ana eğitim. Girdi, [veri.md](veri.md)'deki karışımdan 
 
 ```bash
 # Single GPU (pilot)
-python scripts/train.py --stage base --model mozaik-20m --data data/pilot/
+python scripts/train/train.py --stage base --model mozaik-20m --data data/pilot/
 
 # 15 T4 (e.g. 4 nodes; GPUs per node vary)
 torchrun --nnodes=4 --nproc_per_node=4 --rdzv_endpoint=<ana_makine>:29500 \
-    scripts/train.py --stage base --model mozaik-300m --data data/full/ --out checkpoints/base/
+    scripts/train/train.py --stage base --model mozaik-300m --data data/full/ --out checkpoints/base/
 
 # Resume from checkpoint
-python scripts/train.py ... --resume checkpoints/base/last.pt
+python scripts/train/train.py ... --resume checkpoints/base/last.pt
 ```
 
 ### Akış
 
-1. Veri yükleyici her dil ve kaynaktan, [veri.md](veri.md)'deki oranlarla örnekler. Belgeler
+1. Veri yükleyici her dil ve kaynaktan, [veri.md](../tasarim/veri.md)'deki oranlarla örnekler. Belgeler
    `<eos>` ile biter, 16'nın katına `<pad>` ile tamamlanır ve 16.384 baytlık dizilere paketlenir.
 2. **Soğuma:** WSD'nin son %10'unda yüksek kaliteli kaynakların payı artırılır, dil oranı korunur.
 3. Sonuç: `checkpoints/base/mozaik-300m-base.pt`. Bu model metni tamamlar, ama talimat izlemez.
 
 ## 2. Sohbet eğitimi (instruct / SFT)
 
-Base modeli soru-cevap ve sohbet formatına alıştırır. Girdi, [veri.md](veri.md#4-sohbet-eğitimi-sft)'deki
+Base modeli soru-cevap ve sohbet formatına alıştırır. Girdi, [veri.md](../tasarim/veri.md#4-sohbet-eğitimi-sft)'deki
 ~50 bin konuşma (%50 TR, %50 EN) ve Mozaik kimlik seti.
 
 ### Ayarlar
@@ -79,7 +79,7 @@ Base modeli soru-cevap ve sohbet formatına alıştırır. Girdi, [veri.md](veri
 | Ayar | Değer |
 |---|---|
 | Başlangıç | `mozaik-300m-base.pt` |
-| Veri | ~50 bin konuşma, sohbet şablonunda ([tokenizer.md](tokenizer.md#sohbet-şablonu)) |
+| Veri | ~50 bin konuşma, sohbet şablonunda ([tokenizer.md](../tasarim/tokenizer.md#sohbet-şablonu)) |
 | Kayıp | Yalnızca asistan mesajlarının baytları ve `<\|end\|>` |
 | Tur | 2–3 |
 | Öğrenme oranı | Tepe 2e-5, 100 adım ısınma, kosinüs azalma |
@@ -89,7 +89,7 @@ Base modeli soru-cevap ve sohbet formatına alıştırır. Girdi, [veri.md](veri
 ### Çalıştırma
 
 ```bash
-torchrun ... scripts/train.py --stage sft --model mozaik-300m \
+torchrun ... scripts/train/train.py --stage sft --model mozaik-300m \
     --init checkpoints/base/mozaik-300m-base.pt \
     --data data/sft/ --out checkpoints/sft/
 ```
@@ -169,5 +169,5 @@ verimsizliğiyle gerçekçi ~6–8 saat.
 - Her adımda: kayıp, gradyan normu, öğrenme oranı, saniyedeki bayt, GradScaler ölçeği.
 - Her 1.000 adımda: dil ve kaynak bazında doğrulama BPB'si ve örnek çıktılar.
 - Kayıp birden düşerse nedensellik sızıntısından şüphelenilir ve test çalıştırılır.
-- İlerleme tqdm ile yalnızca ana süreçte gösterilir ([gelistirme.md](gelistirme.md#betikler-ve-ilerleme-göstergesi)).
-- Değerlendirme: [degerlendirme.md](degerlendirme.md). Eğitilen modeli kullanmak: [cikarim.md](cikarim.md).
+- İlerleme tqdm ile yalnızca ana süreçte gösterilir ([gelistirme.md](../gelistirme/gelistirme.md#betikler-ve-ilerleme-göstergesi)).
+- Değerlendirme: [degerlendirme.md](../kullanim/degerlendirme.md). Eğitilen modeli kullanmak: [cikarim.md](../kullanim/cikarim.md).

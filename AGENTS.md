@@ -34,4 +34,4 @@ ruff check . && ruff format --check . && pytest
 - Bloklar 16 bayt (4 × 4); belgeler ve sohbet mesajları blok sınırında başlar.
 - Uzun süren işlemler tqdm ile ilerleme ve kalan süre gösterir.
 
-Proje yapısı ve geliştirme akışı: [docs/gelistirme.md](docs/gelistirme.md)
+Proje yapısı ve geliştirme akışı: [docs/gelistirme/gelistirme.md](docs/gelistirme/gelistirme.md)

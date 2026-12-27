@@ -14,7 +14,7 @@ ve 300M için her şey hazır mı?**
 
 ## Model
 
-Ana modelle aynı yapı, daha küçük boyutlar ([mimari.md](mimari.md#yapılandırmalar)):
+Ana modelle aynı yapı, daha küçük boyutlar ([mimari.md](../tasarim/mimari.md#yapılandırmalar)):
 
 | Ayar | Mozaik-20M | Mozaik-300M |
 |---|---:|---:|
@@ -30,7 +30,7 @@ Ana modelle aynı yapı, daha küçük boyutlar ([mimari.md](mimari.md#yapıland
 | | Değer |
 |---|---|
 | Miktar | **~2 GB** (parametre başına ~90 bayt; ana modelle aynı oran) |
-| Karışım | Ana karışımla aynı oranlar: %50 TR, %50 EN, aynı kaynaklar ([veri.md](veri.md)) |
+| Karışım | Ana karışımla aynı oranlar: %50 TR, %50 EN, aynı kaynaklar ([veri.md](../tasarim/veri.md)) |
 | Tekrar | Yok; her bayt bir kez görülür |
 | Doğrulama | Her kaynaktan ayrılmış ~1 MB, ana modelle **aynı** doğrulama kümeleri |
 
@@ -41,32 +41,39 @@ tam verinin bir alt kümesidir; tam veri hazırlanırken yeniden kullanılır.
 
 | Ayar | Değer |
 |---|---|
-| Donanım | **Google Colab, tek T4 ya da L4** |
-| Mikro batch | T4: 4 dizi · L4: 6–8 dizi (× 16.384 bayt) |
-| Gradyan biriktirme | Global batch ~256K bayt olacak şekilde (T4: 4 adım) |
+| Donanım | **Tek T4 ya da L4** (ör. Google Colab'da terminalden) |
+| Mikro batch | T4: 4 dizi · L4: 8 dizi (× 16.384 bayt), GPU'ya göre otomatik |
+| Gradyan biriktirme | Global batch ~256K bayt olacak şekilde (T4: 4, L4: 2 adım) |
 | Global batch | ~256K bayt |
 | Adım sayısı | ~8 bin |
 | Optimizer | AdamW (β₁ 0,9, β₂ 0,95), ağırlık azaltma 0,1 |
 | Öğrenme oranı | Tepe 1,5e-3 (küçük model daha yüksek oran kaldırır) |
 | Program | WSD: 300 adım ısınma → sabit → son %20'de azalma |
-| Hassasiyet | T4: fp16 + GradScaler · L4: bf16; `torch.compile` |
-| Checkpoint | Her 1.000 adımda ve 15 dakikada bir, Google Drive'a |
+| Hassasiyet | T4: fp16 + GradScaler · L4: bf16 (otomatik) |
+| Checkpoint | Her 1.000 adımda ve 15 dakikada bir; yarıda kalırsa otomatik devam |
 | Süre | T4: ~45–60 dakika · L4: ~25–35 dakika |
 
-**Pilot eğitimi Colab notebook'larında yapılır** ([notebooklar.md](notebooklar.md)):
+## Pilotu çalıştırma
 
-| Notebook | Görev |
-|---|---|
-| `01_pilot_data.ipynb` | ~2 GB pilot verisini hazırlar, Drive'a yazar |
-| `02_pilot_train.ipynb` | Mozaik-20M'i eğitir, ara örnek çıktıları gösterir |
-| `03_pilot_lr_sweep.ipynb` | Öğrenme oranı denemesi |
-| `04_pilot_eval.ipynb` | BPB, örnek üretim, kontrol listesi |
-
-Notebook'lar yalnızca paketi çağırır; aynı eğitim betikle de çalıştırılabilir:
+Pilot dört betikle, sırayla çalıştırılır ([betikler.md](../kullanim/betikler.md#pilot-betikleri)):
 
 ```bash
-python scripts/train.py --stage base --model mozaik-20m --data data/pilot/ --out checkpoints/pilot/
+python scripts/data/prepare_data.py --target pilot --out data/pilot   # 1. ~2 GB veri
+python scripts/pilot/lr_sweep.py                                      # 2. öğrenme oranı (isteğe bağlı)
+python scripts/pilot/train_pilot.py --lr 1.5e-3                       # 3. eğitim
+python scripts/pilot/evaluate_pilot.py                                # 4. değerlendirme ve rapor
 ```
+
+| Betik | Görev |
+|---|---|
+| `data/prepare_data.py --target pilot` | ~2 GB pilot verisini hazırlar |
+| `pilot/lr_sweep.py` | 7,5e-4 · 1,5e-3 · 3e-3 ile 2.000'er adım; en iyisini `lr_sweep.md`'ye yazar |
+| `pilot/train_pilot.py` | Mozaik-20M'i eğitir; batch ve adım sayısını kendisi seçer, sonunda `curves.png` çizer |
+| `pilot/evaluate_pilot.py` | BPB, testler, örnek metinler, hız; `reports/mozaik-20m.md` |
+
+Colab'da: repoyu klonlayıp `pip install -e ".[train]"` ile kurun, betikleri terminalden ya da
+`!python scripts/...` ile çalıştırın. Checkpoint'lerin oturum kapanınca kaybolmaması için `--out`
+olarak Google Drive'daki bir klasör verin.
 
 ## Ara örnek çıktılar
 
@@ -79,7 +86,7 @@ ve aynı tohum kullanılır ([egitim.md](egitim.md#3-ara-örnek-çıktılar)):
 ```
 
 - Sıcaklık 0,8, top-p 0,95, en fazla 256 bayt.
-- Notebook'ta hücre çıktısında (terminalde `tqdm.write` ile) gösterilir ve `checkpoints/pilot/samples.jsonl`
+- Terminalde ilerleme çubuğunun üstünde (`tqdm.write` ile) gösterilir ve `checkpoints/pilot/samples.jsonl`
   dosyasına yazılır.
 
 Pilot küçük olduğu için örnekler şu sırayla gelişmeli; bu, modelin öğrendiğinin gözle görülen kanıtıdır:
@@ -101,7 +108,7 @@ Pilot ancak bunların hepsi sağlanınca başarılı sayılır:
 - [ ] Türkçe ve İngilizce BPB ayrı ayrı raporlanıyor
 - [ ] Ara örnek çıktılar yukarıdaki sırayla gelişiyor; dil istemle uyumlu
 - [ ] Checkpoint'ten devam etme aynı kayıp eğrisini sürdürüyor
-- [ ] Çıkarım çalışıyor: `scripts/generate.py` metin üretiyor, Türkçe harfler bozulmuyor
+- [ ] Çıkarım çalışıyor: `scripts/inference/generate.py` metin üretiyor, Türkçe harfler bozulmuyor
 - [ ] Ölçümler kaydedildi: T4 başına bayt/saniye, bellek, GradScaler davranışı
 
 ## Öğrenme oranı denemesi

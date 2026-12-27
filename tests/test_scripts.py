@@ -61,7 +61,7 @@ def test_end_to_end(workdir):
         "1",
     ]
     run(
-        "train.py",
+        "train/train.py",
         "--stage",
         "base",
         "--data",
@@ -86,7 +86,7 @@ def test_end_to_end(workdir):
     assert base.exists()
 
     out = run(
-        "generate.py",
+        "inference/generate.py",
         "--checkpoint",
         str(base),
         "--prompt",
@@ -99,7 +99,7 @@ def test_end_to_end(workdir):
     assert out.startswith("Bugün")
 
     run(
-        "evaluate.py",
+        "eval/evaluate.py",
         "bpb",
         "--checkpoint",
         str(base),
@@ -117,7 +117,7 @@ def test_end_to_end(workdir):
     assert set(bpb["languages"]) == {"tr", "en"}
 
     run(
-        "train.py",
+        "train/train.py",
         "--stage",
         "sft",
         "--data",
@@ -140,7 +140,7 @@ def test_end_to_end(workdir):
     assert chat_model.exists()
 
     out = run(
-        "chat.py",
+        "inference/chat.py",
         "--checkpoint",
         str(chat_model),
         "--max-bytes",
@@ -152,7 +152,7 @@ def test_end_to_end(workdir):
     assert "Mozaik:" in out and "sıfırlandı" in out
 
     run(
-        "evaluate.py",
+        "eval/evaluate.py",
         "speed",
         "--checkpoint",
         str(chat_model),
@@ -164,3 +164,76 @@ def test_end_to_end(workdir):
         str(workdir / "rapor.md"),
     )
     assert "Hız ve bellek" in (workdir / "rapor.md").read_text(encoding="utf-8")
+
+
+def test_pilot_and_benchmark(workdir):
+    data = str(workdir / "data")
+    out = workdir / "pilot"
+    common = ["--model", "mozaik-tiny", "--seq-len", "128", "--device", "cpu", "--quiet"]
+    run(
+        "pilot/lr_sweep.py",
+        "--data",
+        data,
+        "--out",
+        str(workdir / "sweep"),
+        "--lrs",
+        "1e-3,3e-3",
+        "--steps",
+        "4",
+        "--warmup",
+        "1",
+        *common,
+    )
+    assert "En iyi" in (workdir / "sweep" / "lr_sweep.md").read_text(encoding="utf-8")
+
+    run(
+        "pilot/train_pilot.py",
+        "--data",
+        data,
+        "--out",
+        str(out),
+        "--steps",
+        "6",
+        "--sample-every",
+        "3",
+        "--eval-every",
+        "3",
+        *common,
+    )
+    ckpt = out / "mozaik-tiny-base.pt"
+    assert ckpt.exists()
+
+    report = workdir / "pilot_report.md"
+    run(
+        "pilot/evaluate_pilot.py",
+        "--checkpoint",
+        str(ckpt),
+        "--data",
+        data,
+        "--tasks",
+        "",
+        "--seq-len",
+        "128",
+        "--report",
+        str(report),
+        "--device",
+        "cpu",
+        "--quiet",
+    )
+    text = report.read_text(encoding="utf-8")
+    assert "Örnek metinler" in text and report.with_suffix(".json").exists()
+
+    out_text = run(
+        "inference/benchmark.py",
+        "--checkpoint",
+        str(ckpt),
+        "--precisions",
+        "fp32,int8",
+        "--prompt-bytes",
+        "32",
+        "--new-bytes",
+        "16",
+        "--device",
+        "cpu",
+    )
+    assert "CPU float32" in out_text and "CPU int8" in out_text

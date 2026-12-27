@@ -1,7 +1,7 @@
 # Değerlendirme
 
 Mozaik'in ne kadar iyi olduğunu ölçmek: dil modelleme kalitesi, testler ve sohbet örnekleri.
-Kod: `src/mozaik/eval/` · Betik: `scripts/evaluate.py`
+Kod: `src/mozaik/eval/` · Betik: `scripts/eval/evaluate.py`
 
 ## Ölçütler
 
@@ -19,7 +19,7 @@ BPB = total_loss_nats / (ln(2) * num_bytes)
 ```
 
 - Tokenizer'dan bağımsızdır; ileride Mozaik başka modellerle karşılaştırılmak istenirse adil bir ölçüt olur.
-- [veri.md](veri.md)'de her kaynaktan ayrılan ~1 MB'lık doğrulama kümeleri üzerinde hesaplanır.
+- [veri.md](../tasarim/veri.md)'de her kaynaktan ayrılan ~1 MB'lık doğrulama kümeleri üzerinde hesaplanır.
 - Rapor: **dil bazında** (TR / EN) ve **kaynak bazında** (haber, forum, Vikipedi…).
 - `<pad>` baytları sayılmaz.
 
@@ -50,16 +50,16 @@ BPB = total_loss_nats / (ln(2) * num_bytes)
 
 ```bash
 # Validation BPB (per language and source)
-python scripts/evaluate.py bpb --checkpoint checkpoints/base/mozaik-300m-base.pt --data data/full/validation/
+python scripts/eval/evaluate.py bpb --checkpoint checkpoints/base/mozaik-300m-base.pt --data data/full/validation/
 
 # Multiple-choice benchmarks
-python scripts/evaluate.py tasks --checkpoint ... --tasks arc_tr,hellaswag_tr,piqa_tr,belebele
+python scripts/eval/evaluate.py tasks --checkpoint ... --tasks arc_tr,hellaswag_tr,piqa_tr,belebele
 
 # Chat samples
-python scripts/evaluate.py chat --checkpoint checkpoints/sft/mozaik-300m-chat.pt
+python scripts/eval/evaluate.py chat --checkpoint checkpoints/sft/mozaik-300m-chat.pt
 
 # Everything, single report
-python scripts/evaluate.py all --checkpoint ... --report reports/mozaik-300m.md
+python scripts/eval/evaluate.py all --checkpoint ... --report reports/mozaik-300m.md
 ```
 
 Her komut tqdm ile ilerleme ve kalan süreyi gösterir.
@@ -94,6 +94,6 @@ src/mozaik/eval/
 
 ## Kurallar
 
-- Değerlendirme setleri eğitim verisinden çıkarılır (bkz. [veri.md](veri.md#temizlik)).
+- Değerlendirme setleri eğitim verisinden çıkarılır (bkz. [veri.md](../tasarim/veri.md#temizlik)).
 - Tüm değerlendirmeler sabit tohumla, tekrarlanabilir şekilde yapılır.
 - Sonuçlar ve kullanılan checkpoint `DEVLOG.md`'ye yazılır.

@@ -180,5 +180,13 @@
   `tests/test_notebooks.py` biçimi, temiz çıktıları ve derlenebilirliği denetler.
 - Bütün kod aşamaları (1–6) ve pilot araçları tamam: 132 test.
 
-**Sonraki adım**: Colab'da `01_pilot_data` → `03_pilot_lr_sweep` → `02_pilot_train` → `04_pilot_eval`;
-sonuçlar `docs/pilot.md` kontrol listesine işlenecek.
+### Yeniden düzenleme (v0.7.2)
+- Belgeler kategorilere ayrıldı: `docs/tasarim/`, `docs/egitim/`, `docs/kullanim/`, `docs/gelistirme/`.
+  Tüm bağlantılar güncellendi; `tests/test_docs.py` kırık bağlantıları yakalar.
+- Betikler klasörlere ayrıldı: `scripts/data/`, `train/`, `pilot/`, `eval/`, `inference/`.
+- **Karar:** Notebook'lardan vazgeçildi, silindi. İşlevleri betiklere taşındı: `pilot/train_pilot.py`
+  (otomatik batch ve adım, grafik), `pilot/lr_sweep.py`, `pilot/evaluate_pilot.py`,
+  `inference/benchmark.py`. Yardımcılar `mozaik.train.pilot` modülünde. `docs/notebooklar.md` kaldırıldı.
+
+**Sonraki adım**: Pilot: `data/prepare_data.py --target pilot` → `pilot/lr_sweep.py` → `pilot/train_pilot.py`
+→ `pilot/evaluate_pilot.py`; sonuçlar `docs/egitim/pilot.md` kontrol listesine işlenecek.

@@ -24,10 +24,10 @@ Commit atmadan önce üçü de geçmelidir.
 Proje `scripts/` klasöründeki betiklerle çalıştırılır:
 
 ```bash
-python scripts/prepare_data.py --help
+python scripts/data/prepare_data.py --help
 ```
 
-Tüm betiklerin ayrıntıları: [betikler.md](betikler.md). Betikler yalnızca `mozaik` paketini çağıran ince sarmalayıcılardır; mantık `src/mozaik/` altında
+Tüm betiklerin ayrıntıları: [betikler.md](../kullanim/betikler.md). Betikler yalnızca `mozaik` paketini çağıran ince sarmalayıcılardır; mantık `src/mozaik/` altında
 kalır, böylece test edilebilir.
 
 **Uzun süren her işlem tqdm ile ilerleme gösterir.** Çubuk şunları göstermelidir:
@@ -73,7 +73,7 @@ Sürüm iki yerde tutulur ve aynı olmalıdır (bir test bunu kontrol eder):
 | `train` | torch, datasets | model ve eğitim |
 | `dev` | pytest, ruff | geliştirme |
 
-`tqdm`, ilk betikle birlikte temel bağımlılıklara eklenecek.
+`tqdm` temel bağımlılıktır. Pilot grafikleri için `matplotlib` isteğe bağlıdır; yoksa grafik atlanır.
 
 ## Proje yapısı
 
@@ -88,8 +88,12 @@ mozaik/
 │   └── inference/   # önbellekli üretim, örnekleme, sohbet
 ├── tests/           # pytest testleri (paket yapısını izler)
 ├── scripts/         # komut satırı betikleri (çalıştırma noktası)
-├── notebooks/       # Colab notebook'ları
-├── docs/            # mimari ve tasarım belgeleri
+│   ├── data/  train/  pilot/  eval/  inference/
+├── docs/            # Türkçe belgeler
+│   ├── tasarim/     # veri, bayt girdisi, mimari
+│   ├── egitim/      # ön eğitim, SFT, pilot
+│   ├── kullanim/    # betikler, çıkarım, değerlendirme
+│   ├── gelistirme/  # bu belge
 │   └── assets/      # logo ve görseller
 ├── PLAN.md          # plan ve aşamalar
 └── DEVLOG.md        # geliştirme günlüğü
@@ -104,4 +108,4 @@ mozaik/
 4. Önemli kararları `DEVLOG.md`'ye yazın, `PLAN.md`'deki aşamayı işaretleyin.
 5. Test ve lint geçince commit atıp pushlayın.
 
-Kuralların tamamı: [AGENTS.md](../AGENTS.md)
+Kuralların tamamı: [AGENTS.md](../../AGENTS.md)

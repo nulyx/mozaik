@@ -10,7 +10,7 @@ Amaç: CV ve hobi için özgün, iki dilde basit düzeyde sohbet edebilen bir mo
 - Kayıpsız ve evrensel: Türkçe, İngilizce, emoji, kod; bilinmeyen token yok.
 - Anlamlı birimleri (harf, hece, kelime parçası) iki aşamalı CNN encoder öğrenir.
 
-Ayrıntılar: [docs/tokenizer.md](docs/tokenizer.md)
+Ayrıntılar: [docs/tokenizer.md](docs/tasarim/tokenizer.md)
 
 ### Mimari: hiyerarşik, Mozaik-300M
 1. Bayt gömmesi (d=384)
@@ -20,7 +20,7 @@ Ayrıntılar: [docs/tokenizer.md](docs/tokenizer.md)
 
 Toplam 294,90M parametre; bayt başına ~27M işlem. Pilot (Mozaik-20M): 22,73M.
 
-Ayrıntılar: [docs/mimari.md](docs/mimari.md)
+Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md)
 
 ### Blok kuralları
 - Belge ya da mesaj sonu blok ortasına gelirse bloğun kalanı `<pad>`; kaybı maskelenir.
@@ -32,18 +32,18 @@ Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 - Pay: **%50 Türkçe (~13,4B bayt), %50 İngilizce (~13,3B bayt).**
 - Bağlam: **16.384 bayt → 1.024 blok** (16× sıkıştırma), tüm eğitim boyunca.
 - Veri: 20 kaynaktan ~24,4 GB benzersiz metin (TR 15 kaynak ~11,1 GB, EN 5 kaynak ~13,3 GB).
-  Ayrıntılar: [docs/veri.md](docs/veri.md)
+  Ayrıntılar: [docs/veri.md](docs/tasarim/veri.md)
 - SFT: ~50 bin konuşma (~25 bin TR, ~25 bin EN) + iki dilli Mozaik kimlik seti.
 - Eğitim sırasında belirli aralıklarla TR ve EN örnek çıktılar üretilir.
 - Donanım: **15 × T4**, veri paralelliği (DDP). Ön eğitim ~6–8 saat.
 - fp16 + GradScaler (T4 bf16 desteklemiyor), torch.compile, AdamW, WSD öğrenme oranı programı.
 - Global batch ~1M bayt, ~27 bin adım. Checkpoint 30 dakikada bir.
-- Ayrıntılar: [docs/egitim.md](docs/egitim.md) · Değerlendirme: [docs/degerlendirme.md](docs/degerlendirme.md)
+- Ayrıntılar: [docs/egitim.md](docs/egitim/egitim.md) · Değerlendirme: [docs/degerlendirme.md](docs/kullanim/degerlendirme.md)
 
 ### Çıkarım
 - KV önbelleği (~25 MB, tam bağlam), konvolüsyon durum önbelleği, ön doldurma, akışlı UTF-8 çözme,
   fp16 / int8 / int4, `torch.compile` + CUDA graphs.
-- Ayrıntılar: [docs/cikarim.md](docs/cikarim.md)
+- Ayrıntılar: [docs/cikarim.md](docs/kullanim/cikarim.md)
 
 ### Lisans
 - Kod ve ağırlıklar: Apache 2.0.
@@ -53,7 +53,7 @@ Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 
 - [x] 0. Tasarım: veri setleri, girdi, mimari, eğitim (`docs/`)
 - [ ] 1. Kod: bayt girdisi, veri hattı, model, eğitim, değerlendirme
-- [ ] 2. Pilot (Mozaik-20M): yalnızca bayt + 16×, ~2 GB veri, Colab notebook'larında T4 / L4 ile ([docs/pilot.md](docs/pilot.md))
+- [ ] 2. Pilot (Mozaik-20M): yalnızca bayt + 16×, ~2 GB veri, tek T4 / L4 ile, `scripts/pilot/` betikleriyle ([docs/pilot.md](docs/egitim/pilot.md))
 - [ ] 3. Ön eğitim (Mozaik-300M)
 - [ ] 4. SFT: iki dilli sohbet
 - [ ] 5. Karşılaştırma ve rapor: BPB, hız, testler, sohbet kalitesi
@@ -66,12 +66,12 @@ Her aşama kendi testleriyle biter. Sürüm, aşama tamamlanınca yükseltilir.
 | # | Aşama | Konum | Sürüm | Bitti sayılması için | Durum |
 |---:|---|---|---|---|:-:|
 | 1 | Bayt girdisi: `encode`/`decode`, özel tokenler, sohbet şablonu, blok hizalaması | `src/mozaik/tokenizer/` | 0.2.0 | Kayıpsızlık ve hizalama testleri geçer | ✅ |
-| 2 | Veri hattı: akışla okuma, temizlik, tekrar ayıklama, `uint8` dosyalar + dizin, veri yükleyici | `src/mozaik/data/`, `scripts/prepare_data.py` | 0.3.0 | ~2 GB pilot verisi hazır | 🟡 kod hazır, veri Colab'da hazırlanacak |
+| 2 | Veri hattı: akışla okuma, temizlik, tekrar ayıklama, `uint8` dosyalar + dizin, veri yükleyici | `src/mozaik/data/`, `scripts/data/prepare_data.py` | 0.3.0 | ~2 GB pilot verisi hazır | 🟡 kod hazır, veri hazırlanacak |
 | 3 | Model: katmanlar, iki aşamalı encoder, global transformer, iki aşamalı decoder | `src/mozaik/model/` | 0.4.0 | Şekil, parametre ve nedensellik testleri geçer | ✅ |
-| 4 | Eğitim döngüsü: DDP, fp16 + GradScaler, WSD, checkpoint, tqdm, ara örnek çıktılar | `src/mozaik/train/`, `scripts/train.py` | 0.5.0 | Tek GPU'da minik eğitimde kayıp düşer; checkpoint'ten devam çalışır | ✅ CPU'da doğrulandı |
-| 5 | Çıkarım: KV ve konvolüsyon önbelleği, örnekleme, akışlı UTF-8, sohbet | `src/mozaik/inference/`, `scripts/generate.py`, `scripts/chat.py` | 0.6.0 | Önbellekli üretim = önbelleksiz forward; pilot model metin üretir | 🟡 eşdeğerlik ✅, pilot bekleniyor |
-| 6 | Değerlendirme: dil ve kaynak bazında BPB, TR/EN testler, sohbet seti | `src/mozaik/eval/`, `scripts/evaluate.py` | 0.7.0 | Pilot modeli uçtan uca değerlendirilir | 🟡 kod hazır, pilot bekleniyor |
-| 7 | Pilot (Mozaik-20M, bayt + 16×): uçtan uca deneme, ara örnek çıktılar, öğrenme oranı denemesi | `notebooks/` (Colab, T4 / L4) | 0.7.1 | [docs/pilot.md](docs/pilot.md) kontrol listesi tamam | 🟡 notebook'lar hazır, Colab'da çalıştırılacak |
+| 4 | Eğitim döngüsü: DDP, fp16 + GradScaler, WSD, checkpoint, tqdm, ara örnek çıktılar | `src/mozaik/train/`, `scripts/train/train.py` | 0.5.0 | Tek GPU'da minik eğitimde kayıp düşer; checkpoint'ten devam çalışır | ✅ CPU'da doğrulandı |
+| 5 | Çıkarım: KV ve konvolüsyon önbelleği, örnekleme, akışlı UTF-8, sohbet | `src/mozaik/inference/`, `scripts/inference/generate.py`, `scripts/inference/chat.py` | 0.6.0 | Önbellekli üretim = önbelleksiz forward; pilot model metin üretir | 🟡 eşdeğerlik ✅, pilot bekleniyor |
+| 6 | Değerlendirme: dil ve kaynak bazında BPB, TR/EN testler, sohbet seti | `src/mozaik/eval/`, `scripts/eval/evaluate.py` | 0.7.0 | Pilot modeli uçtan uca değerlendirilir | 🟡 kod hazır, pilot bekleniyor |
+| 7 | Pilot (Mozaik-20M, bayt + 16×): uçtan uca deneme, ara örnek çıktılar, öğrenme oranı denemesi | `scripts/pilot/` (tek T4 / L4) | 0.7.2 | [docs/pilot.md](docs/egitim/pilot.md) kontrol listesi tamam | 🟡 betikler hazır, çalıştırılacak |
 | 8 | Tam veri ve ön eğitim (Mozaik-300M, ~26,7B bayt, 15 T4) | `data/`, `train/` | 0.8.0 | Eğitim biter, BPB raporlanır | ⬜ |
 | 9 | SFT: sohbet verisi, kimlik seti, sohbet eğitimi | `data/`, `train/` | 0.9.0 | İki dilde sohbet örnekleri | ⬜ |
 | 10 | Yayın: model kartı, `ATTRIBUTION.md`, Hugging Face, demo | kök dizin | 1.0.0 | Model yayında | ⬜ |
