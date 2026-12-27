@@ -1,0 +1,448 @@
+"""Training loop for pretraining (base) and chat fine-tuning (sft).
+
+Works on CPU, a single GPU and with ``torchrun`` (DDP). See docs/egitim.md.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import time
+from collections.abc import Iterator
+from contextlib import nullcontext
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.distributed as dist
+from tqdm.auto import tqdm
+
+from mozaik.model.config import get_config
+from mozaik.model.model import MozaikModel, lm_loss
+from mozaik.train.checkpoint import (
+    export_model,
+    latest_checkpoint,
+    load_checkpoint,
+    prune_checkpoints,
+    save_checkpoint,
+)
+from mozaik.train.samples import format_samples, generate_samples
+from mozaik.train.schedule import cosine_lr, wsd_lr
+
+
+@dataclass
+class TrainConfig:
+    stage: str = "base"  # "base" or "sft"
+    model: str = "mozaik-20m"
+    data: str = "data/pilot"
+    out: str = "checkpoints/pilot"
+    init: str | None = None  # weights to start from (SFT starts from the base model)
+    resume: str | None = None  # checkpoint path, or "auto" for the latest one in ``out``
+
+    seq_len: int = 16_384
+    micro_batch: int = 4
+    grad_accum: int = 4
+    steps: int | None = None  # base: required; sft: derived from epochs if None
+    epochs: int = 3  # sft only
+    lr: float = 1.5e-3
+    warmup: int = 300
+    decay_fraction: float = 0.2
+    min_lr_ratio: float = 0.0
+    weight_decay: float = 0.1
+    beta2: float = 0.95
+    grad_clip: float = 1.0
+
+    precision: str = "auto"  # auto, fp32, fp16, bf16
+    compile: bool = False
+    gradient_checkpointing: bool = False
+    seed: int = 42
+    device: str = "auto"
+
+    log_every: int = 10
+    sample_every: int = 250
+    sample_bytes: int = 256
+    eval_every: int = 1000
+    eval_bytes: int = 1_000_000  # validation bytes per source
+    ckpt_every_steps: int = 1000
+    ckpt_every_minutes: float = 15.0
+    keep_checkpoints: int = 3
+    quiet: bool = False
+
+
+def default_config(stage: str, model: str, **overrides) -> TrainConfig:
+    """Defaults from docs/pilot.md and docs/egitim.md."""
+    if model == "mozaik-300m" and stage == "base":
+        base = TrainConfig(
+            stage="base",
+            model=model,
+            micro_batch=2,
+            grad_accum=2,
+            lr=6e-4,
+            warmup=1000,
+            decay_fraction=0.1,
+            sample_every=1000,
+            ckpt_every_minutes=30.0,
+        )
+    elif stage == "sft":
+        base = TrainConfig(
+            stage="sft",
+            model=model,
+            micro_batch=8,
+            grad_accum=1,
+            lr=2e-5,
+            warmup=100,
+            epochs=3,
+            sample_every=200,
+            eval_every=200,
+            weight_decay=0.0,
+        )
+    else:
+        base = TrainConfig(stage=stage, model=model)
+    for k, v in overrides.items():
+        if v is not None:
+            setattr(base, k, v)
+    return base
+
+
+# ---- distributed helpers -------------------------------------------------------------------
+
+
+@dataclass
+class Dist:
+    rank: int = 0
+    world: int = 1
+    local_rank: int = 0
+
+    @property
+    def main(self) -> bool:
+        return self.rank == 0
+
+
+def setup_distributed() -> Dist:
+    world = int(os.environ.get("WORLD_SIZE", "1"))
+    if world == 1:
+        return Dist()
+    backend = "nccl" if torch.cuda.is_available() else "gloo"
+    dist.init_process_group(backend)
+    local = int(os.environ.get("LOCAL_RANK", "0"))
+    if torch.cuda.is_available():
+        torch.cuda.set_device(local)
+    return Dist(dist.get_rank(), world, local)
+
+
+def resolve_device(name: str, d: Dist) -> torch.device:
+    if name == "auto":
+        return (
+            torch.device(f"cuda:{d.local_rank}")
+            if torch.cuda.is_available()
+            else torch.device("cpu")
+        )
+    return torch.device(name)
+
+
+def resolve_dtype(precision: str, device: torch.device) -> torch.dtype:
+    if precision == "auto":
+        if device.type != "cuda":
+            return torch.float32
+        major, _ = torch.cuda.get_device_capability(device)
+        return torch.bfloat16 if major >= 8 else torch.float16
+    return {"fp32": torch.float32, "fp16": torch.float16, "bf16": torch.bfloat16}[precision]
+
+
+def build_optimizer(
+    model: torch.nn.Module, cfg: TrainConfig, device: torch.device
+) -> torch.optim.Optimizer:
+    """AdamW; no weight decay on norms, biases, embeddings and start vectors."""
+    decay, no_decay = [], []
+    for name, p in model.named_parameters():
+        if not p.requires_grad:
+            continue
+        if p.dim() < 2 or "embed" in name or name.endswith("_pos.weight"):
+            no_decay.append(p)
+        else:
+            decay.append(p)
+    groups = [
+        {"params": decay, "weight_decay": cfg.weight_decay},
+        {"params": no_decay, "weight_decay": 0.0},
+    ]
+    kwargs = {"lr": cfg.lr, "betas": (0.9, cfg.beta2), "eps": 1e-8}
+    if device.type == "cuda":
+        kwargs["fused"] = True
+    return torch.optim.AdamW(groups, **kwargs)
+
+
+# ---- data ----------------------------------------------------------------------------------
+
+
+def _pretrain_batches(cfg: TrainConfig, d: Dist) -> Iterator[tuple[np.ndarray, None]]:
+    from mozaik.data.loader import PretrainStream, load_mixture
+
+    stream = PretrainStream(load_mixture(cfg.data), cfg.seq_len, seed=cfg.seed, rank=d.rank)
+    for batch in stream.batches(cfg.micro_batch):
+        yield batch, None
+
+
+def _sft_batches(cfg: TrainConfig, d: Dist, dataset) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+    epoch = 0
+    while True:
+        yield from dataset.batches(
+            cfg.micro_batch, seed=cfg.seed + epoch, rank=d.rank, world_size=d.world
+        )
+        epoch += 1
+
+
+def _validation_sets(cfg: TrainConfig):
+    """Per-source validation sequences (base) or the SFT validation set."""
+    data = Path(cfg.data)
+    if cfg.stage == "sft":
+        from mozaik.data.sft import SftDataset
+
+        path = data / "validation.jsonl"
+        return {"sft": SftDataset.from_jsonl(path, cfg.seq_len)} if path.exists() else {}
+    from mozaik.data.loader import validation_sequences
+    from mozaik.data.shards import ShardReader, list_shards
+
+    sets = {}
+    for name, prefix in list_shards(data / "validation").items():
+        reader = ShardReader(prefix)
+        if len(reader):
+            sets[name] = np.stack(list(validation_sequences(reader, cfg.seq_len, cfg.eval_bytes)))
+    return sets
+
+
+# ---- trainer -------------------------------------------------------------------------------
+
+
+class Trainer:
+    def __init__(self, cfg: TrainConfig) -> None:
+        self.cfg = cfg
+        self.d = setup_distributed()
+        self.device = resolve_device(cfg.device, self.d)
+        self.dtype = resolve_dtype(cfg.precision, self.device)
+        self.out = Path(cfg.out)
+        if self.d.main:
+            self.out.mkdir(parents=True, exist_ok=True)
+        torch.manual_seed(cfg.seed + self.d.rank)
+
+        model_cfg = get_config(
+            cfg.model,
+            max_seq_len=max(cfg.seq_len, 16),
+            gradient_checkpointing=cfg.gradient_checkpointing,
+        )
+        self.model = MozaikModel(model_cfg).to(self.device)
+        if cfg.init:
+            load_checkpoint(cfg.init, self.model, map_location=self.device)
+        self.optimizer = build_optimizer(self.model, cfg, self.device)
+        self.scaler = torch.amp.GradScaler(self.device.type, enabled=self.dtype == torch.float16)
+        self.step = 0
+
+        resume = latest_checkpoint(self.out) if cfg.resume == "auto" else cfg.resume
+        if resume:
+            state = load_checkpoint(
+                resume, self.model, self.optimizer, self.scaler, map_location=self.device
+            )
+            self.step = int(state["step"])
+            self._log(f"devam: {resume} (adım {self.step})")
+
+        self.train_model = self.model
+        if cfg.compile:
+            self.train_model = torch.compile(self.train_model)
+        if self.d.world > 1:
+            from torch.nn.parallel import DistributedDataParallel
+
+            ids = [self.d.local_rank] if self.device.type == "cuda" else None
+            self.train_model = DistributedDataParallel(self.train_model, device_ids=ids)
+
+        if cfg.stage == "sft":
+            from mozaik.data.sft import SftDataset
+
+            self.sft = SftDataset.from_jsonl(Path(cfg.data) / "train.jsonl", cfg.seq_len)
+            per_step = cfg.micro_batch * cfg.grad_accum * self.d.world
+            self.total_steps = cfg.steps or max(1, math.ceil(len(self.sft) * cfg.epochs / per_step))
+            self.batches = _sft_batches(cfg, self.d, self.sft)
+        else:
+            if cfg.steps is None:
+                raise ValueError("base training needs --steps")
+            self.total_steps = cfg.steps
+            self.batches = _pretrain_batches(cfg, self.d)
+        self.validation = _validation_sets(cfg) if self.d.main else {}
+        self._log_file = self.out / "log.jsonl"
+        self._samples_file = self.out / "samples.jsonl"
+
+    # ---- utilities ----
+
+    def _log(self, msg: str) -> None:
+        if self.d.main and not self.cfg.quiet:
+            tqdm.write(msg)
+
+    def _write_jsonl(self, path: Path, row: dict) -> None:
+        if self.d.main:
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+    def _autocast(self):
+        if self.dtype == torch.float32:
+            return nullcontext()
+        return torch.autocast(self.device.type, dtype=self.dtype)
+
+    def lr_at(self, step: int) -> float:
+        c = self.cfg
+        if c.stage == "sft":
+            return cosine_lr(step, self.total_steps, c.lr, c.warmup)
+        return wsd_lr(step, self.total_steps, c.lr, c.warmup, c.decay_fraction, c.min_lr_ratio)
+
+    def _to_tensors(self, ids: np.ndarray, mask: np.ndarray | None):
+        ids_t = torch.from_numpy(ids.astype(np.int64)).to(self.device, non_blocking=True)
+        mask_t = None if mask is None else torch.from_numpy(mask).to(self.device, non_blocking=True)
+        return ids_t, mask_t
+
+    # ---- evaluation and samples ----
+
+    @torch.no_grad()
+    def evaluate(self) -> dict:
+        """Validation loss and bits per byte (BPB) per source."""
+        from mozaik.eval.bpb import bpb_from_sequences, bpb_from_sft
+
+        model = self.model
+        model.eval()
+        results = {}
+        for name, data in self.validation.items():
+            with self._autocast():
+                if self.cfg.stage == "sft":
+                    results[name] = bpb_from_sft(model, data, self.cfg.micro_batch, self.device)
+                else:
+                    results[name] = bpb_from_sequences(
+                        model, data, self.cfg.micro_batch, self.device
+                    )
+        model.train()
+        return results
+
+    def samples(self) -> None:
+        if not self.d.main:
+            return
+        self.model.eval()
+        with self._autocast():
+            outs = generate_samples(self.model, self.cfg.stage, self.cfg.sample_bytes)
+        self.model.train()
+        self._log(format_samples(outs, f"adım {self.step}"))
+        for s in outs:
+            self._write_jsonl(self._samples_file, {"step": self.step, **s})
+
+    def save(self, final: bool = False) -> None:
+        if not self.d.main:
+            return
+        cfg_dict = asdict(self.cfg)
+        path = save_checkpoint(
+            self.out / f"step_{self.step:06d}.pt",
+            self.model,
+            self.optimizer,
+            self.scaler,
+            self.step,
+            cfg_dict,
+        )
+        save_checkpoint(
+            self.out / "last.pt", self.model, self.optimizer, self.scaler, self.step, cfg_dict
+        )
+        prune_checkpoints(self.out, self.cfg.keep_checkpoints)
+        if final:
+            name = f"{self.cfg.model}-{'chat' if self.cfg.stage == 'sft' else 'base'}.pt"
+            export_model(self.out / name, self.model, {"step": self.step, "stage": self.cfg.stage})
+            self._log(f"model kaydedildi: {self.out / name}")
+        else:
+            self._log(f"checkpoint: {path.name}")
+
+    # ---- main loop ----
+
+    def train(self) -> dict:
+        cfg = self.cfg
+        model = self.train_model
+        model.train()
+        bar = tqdm(
+            total=self.total_steps,
+            initial=self.step,
+            desc="eğitim",
+            unit="adım",
+            disable=not self.d.main or cfg.quiet,
+            dynamic_ncols=True,
+        )
+        last_ckpt = time.time()
+        tokens_since = 0
+        t0 = time.time()
+        history = []
+        loss_value = float("nan")
+        while self.step < self.total_steps:
+            lr = self.lr_at(self.step)
+            for group in self.optimizer.param_groups:
+                group["lr"] = lr
+            total_loss = 0.0
+            for micro in range(cfg.grad_accum):
+                ids, mask = next(self.batches)
+                ids_t, mask_t = self._to_tensors(ids, mask)
+                sync = micro == cfg.grad_accum - 1
+                ctx = model.no_sync() if self.d.world > 1 and not sync else nullcontext()
+                with ctx:
+                    with self._autocast():
+                        logits = model(ids_t)
+                    loss, _ = lm_loss(logits, ids_t, mask_t)
+                    self.scaler.scale(loss / cfg.grad_accum).backward()
+                total_loss += loss.item() / cfg.grad_accum
+                tokens_since += ids.size
+            self.scaler.unscale_(self.optimizer)
+            grad_norm = torch.nn.utils.clip_grad_norm_(
+                self.model.parameters(), cfg.grad_clip
+            ).item()
+            self.scaler.step(self.optimizer)
+            self.scaler.update()
+            self.optimizer.zero_grad(set_to_none=True)
+            self.step += 1
+            loss_value = total_loss
+            history.append(loss_value)
+            bar.update(1)
+            bar.set_postfix(kayıp=f"{loss_value:.3f}", lr=f"{lr:.1e}")
+
+            if self.step % cfg.log_every == 0 or self.step == self.total_steps:
+                elapsed = max(time.time() - t0, 1e-9)
+                row = {
+                    "step": self.step,
+                    "loss": loss_value,
+                    "lr": lr,
+                    "grad_norm": grad_norm,
+                    "bytes_per_s": tokens_since * self.d.world / elapsed,
+                    "scale": self.scaler.get_scale() if self.scaler.is_enabled() else None,
+                }
+                self._write_jsonl(self._log_file, row)
+                tokens_since, t0 = 0, time.time()
+            if cfg.sample_every and self.step % cfg.sample_every == 0:
+                self.samples()
+            if cfg.eval_every and self.step % cfg.eval_every == 0 and self.validation:
+                results = self.evaluate()
+                self._write_jsonl(self._log_file, {"step": self.step, "validation": results})
+                summary = " · ".join(f"{k} {v['bpb']:.3f}" for k, v in results.items())
+                self._log(f"doğrulama BPB (adım {self.step}): {summary}")
+            minutes = (time.time() - last_ckpt) / 60
+            if (
+                cfg.ckpt_every_steps and self.step % cfg.ckpt_every_steps == 0
+            ) or minutes >= cfg.ckpt_every_minutes:
+                self.save()
+                last_ckpt = time.time()
+        bar.close()
+        if cfg.sample_every:
+            self.samples()
+        results = self.evaluate() if self.validation else {}
+        if results:
+            self._write_jsonl(self._log_file, {"step": self.step, "validation": results})
+        self.save(final=True)
+        if self.d.world > 1:
+            dist.barrier()
+        return {"step": self.step, "loss": loss_value, "history": history, "validation": results}
+
+
+def train(cfg: TrainConfig) -> dict:
+    trainer = Trainer(cfg)
+    try:
+        return trainer.train()
+    finally:
+        if trainer.d.world > 1 and dist.is_initialized():
+            dist.destroy_process_group()

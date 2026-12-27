@@ -135,6 +135,24 @@ sft:   "Fotosentez nedir? Kısaca anlat."  "What is the capital of France?"
 train:  44%|████▍     | 12000/27161 [2:41:10<3:24:02, 1.24step/s, loss=0.94, lr=6e-4]
 ```
 
+## Kod
+
+```
+src/mozaik/train/
+├── trainer.py      # TrainConfig, Trainer: DDP, karma hassasiyet, tqdm, doğrulama, örnekler, checkpoint
+├── schedule.py     # WSD (base) ve kosinüs (SFT) öğrenme oranı
+├── checkpoint.py   # kaydet/yükle (atomik), dışa aktar, en son checkpoint, eski checkpoint'leri sil
+└── samples.py      # sabit TR/EN istemler ve örnek üretimi
+```
+
+- `default_config(stage, model)` belgelerdeki varsayılanları verir; komut satırından gelenler üstüne yazılır.
+- Hassasiyet `auto`: CUDA'da Ampere ve sonrası (L4, A100) bf16, T4 fp16 + GradScaler, CPU fp32.
+- Ağırlık azaltma yalnızca 2B matrislere uygulanır (normlar, gömmeler ve başlangıç vektörleri hariç).
+- `resume="auto"`, çıktı klasöründeki `last.pt`'den devam eder. Veri akışı kaldığı yerden değil,
+  yeni rastgele sırayla devam eder.
+- CPU testinde (`tests/train/test_trainer.py`) küçük model kaybı belirgin düşürüyor, kaldığı yerden
+  devam ediyor ve SFT base modelin üzerinden çalışıyor.
+
 ## Süre
 
 | Aşama | Veri | Süre (15 T4) |

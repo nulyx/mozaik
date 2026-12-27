@@ -17,9 +17,11 @@ python scripts/chat.py --checkpoint checkpoints/sft/mozaik-300m-chat.pt
 ```python
 from mozaik.inference import Generator
 
-generator = Generator.load("checkpoints/sft/mozaik-300m-chat.pt", device="cuda")
-for chunk in generator.chat([{"role": "user", "content": "Merhaba!"}], stream=True):
+generator = Generator.load("checkpoints/sft/mozaik-300m-chat.pt")  # device and precision: auto
+for chunk in generator.chat_stream([{"role": "user", "content": "Merhaba!"}], temperature=0.7):
     print(chunk, end="", flush=True)
+
+print(generator.complete("Bir varmış bir yokmuş,", max_bytes=200, seed=1))
 ```
 
 ## Üretim döngüsü
@@ -41,6 +43,13 @@ Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır
    Blok dolduysa: global transformer'ı bir adım ilerlet (KV önbelleğine 1 blok eklenir).
 5. <eos> ya da <|end|> gelene veya üst sınıra ulaşana kadar 3'e dön.
 ```
+
+## Uygulama notları
+
+- `Generator.prefill` istemi paralel işler; `next_logits` ve `feed` her bayt için sırayla çağrılır.
+- Doğruluk testi: önbellekli üretimin logit'leri, önbelleksiz tam forward ile her pozisyonda aynıdır
+  (`tests/inference/test_cache.py`, 11 farklı ön doldurma uzunluğu).
+- `ChatSession` geçmişi tutar ve bağlam dolarsa en eski mesajları çıkarır.
 
 ## Optimizasyonlar
 
@@ -79,19 +88,23 @@ Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır
 |---|---:|---|
 | fp32 | ~1,2 GB | Referans |
 | fp16 | ~590 MB | GPU'da varsayılan (T4 dahil) |
-| int8 (ağırlık) | ~300 MB | CPU ve küçük GPU'lar için; kalite kaybı BPB ile ölçülür |
-| int4 (ağırlık) | ~160 MB | Telefon ve tarayıcı denemeleri için; isteğe bağlı |
+| int8 (ağırlık) | ~300 MB | CPU için gerçek int8: `dynamic_int8` (PyTorch'un `torch.ao` API'si; kaldırılınca `torchao`'ya geçilecek) |
+| int4 (ağırlık) | ~160 MB | Şimdilik yalnızca kalite ölçümü: `fake_quantize(model, bits=4)` ağırlıkları yuvarlar, bellek kazanmaz |
 
 - RMSNorm ve logit hesapları her zaman fp32.
 - Bayt gömmesi ve çıkış katmanı çok küçük (272 satır); nicelemeye gerek yok.
 
-### 6. Derleme ve CUDA graphs
+### 6. Derleme ve CUDA graphs (planlandı)
+
+> Henüz uygulanmadı. Üretici şu an derlemesiz çalışıyor.
 
 - `torch.compile(mode="reduce-overhead")`: üretim adımı küçük ve tekrarlı olduğu için CUDA graph
   ile çekirdek başlatma yükü azalır. Bu, bayt bayt üretimde en büyük hız kazancıdır.
 - Statik önbellek boyutları CUDA graph için gereklidir (bkz. 1).
 
-### 7. Toplu üretim (batching)
+### 7. Toplu üretim (batching) (planlandı)
+
+> Henüz uygulanmadı. `Generator` şu an tek dizi (batch 1) üretiyor.
 
 - Birden çok istem aynı anda üretilebilir; her dizi kendi önbelleğini tutar.
 - Farklı uzunluktaki istemler blok sınırına sola `<pad>` ile hizalanır ve maskelenir.

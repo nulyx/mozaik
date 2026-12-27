@@ -1,0 +1,61 @@
+"""Multi-turn chat session on top of :class:`Generator`."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from pathlib import Path
+
+from mozaik.inference.generator import Generator
+from mozaik.tokenizer.chat_template import encode_chat, with_system_prompt
+
+
+class ChatSession:
+    def __init__(
+        self,
+        generator: Generator,
+        system_prompt: str | None = None,
+        max_bytes: int = 512,
+        **sampling,
+    ) -> None:
+        self.generator = generator
+        self.system_prompt = system_prompt
+        self.max_bytes = max_bytes
+        self.sampling = sampling
+        self.history: list[dict] = []
+
+    def reset(self) -> None:
+        self.history = []
+
+    def set_system(self, prompt: str | None) -> None:
+        self.system_prompt = prompt
+
+    def set(self, **sampling) -> None:
+        self.sampling.update(sampling)
+
+    def _fit_history(self) -> None:
+        """Drop the oldest turns until prompt + reply fit in the context window."""
+        limit = self.generator.cfg.max_seq_len - self.max_bytes
+        while len(self.history) > 1:
+            ids = encode_chat(
+                with_system_prompt(self.history, self.system_prompt), add_generation_prompt=True
+            ).ids
+            if len(ids) <= limit:
+                return
+            self.history = self.history[2:] if len(self.history) > 2 else self.history[1:]
+
+    def ask(self, text: str, seed: int | None = None) -> Iterator[str]:
+        """Stream the reply to ``text`` and store both turns in the history."""
+        self.history.append({"role": "user", "content": text})
+        self._fit_history()
+        pieces: list[str] = []
+        for piece in self.generator.chat_stream(
+            self.history, self.max_bytes, self.system_prompt, seed, **self.sampling
+        ):
+            pieces.append(piece)
+            yield piece
+        self.history.append({"role": "assistant", "content": "".join(pieces)})
+
+    def save(self, path: str | Path) -> None:
+        data = {"system": self.system_prompt, "messages": self.history}
+        Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")

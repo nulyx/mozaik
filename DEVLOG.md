@@ -150,5 +150,16 @@
 - Nedensellik testi 12 farklı kesme noktasında (birim ve blok sınırları dahil) geçti.
 - Parametreler belgeyle uyumlu: 294,905M ve 22,737M. Gradient checkpointing aynı kaybı ve gradyanı veriyor.
 
+### Aşama 4 ve 5: Eğitim döngüsü ve çıkarım (v0.6.0)
+- İki aşama birlikte gönderildi: eğitimdeki ara örnek çıktılar üreticiyi kullanıyor.
+- `mozaik.train`: `TrainConfig`/`Trainer` (DDP, otomatik fp16/bf16, GradScaler, gradyan biriktirme,
+  WSD/kosinüs, tqdm, doğrulama BPB'si, sabit istemlerle örnek çıktılar, atomik checkpoint, devam, dışa aktarma).
+- `mozaik.inference`: paralel ön doldurma + bayt bayt üretim (KV ve konvolüsyon durumu), örnekleme
+  (sıcaklık, top-k/p, tekrar cezası, UTF-8 kısıtı), akışlı UTF-8 çözücü, `ChatSession`, niceleme yardımcıları.
+- `mozaik.eval.bpb`: bayt başına bit; eğitim sırasında doğrulama için kullanılıyor.
+- Önbellekli üretim, 11 ön doldurma uzunluğunda tam forward ile aynı logit'leri veriyor.
+- CPU'da küçük modelle uçtan uca eğitim testi: kayıp düşüyor, devam ve SFT çalışıyor.
+- Henüz yok: üretimde `torch.compile`/CUDA graphs ve toplu üretim (belgede "planlandı").
+
 **Sonraki adım**
-- 4. kod aşaması: eğitim döngüsü.
+- 6. kod aşaması: değerlendirme.
