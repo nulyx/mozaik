@@ -19,6 +19,40 @@ pytest
 
 Commit atmadan önce üçü de geçmelidir.
 
+## Betikler ve ilerleme göstergesi
+
+Proje `scripts/` klasöründeki betiklerle çalıştırılır:
+
+```bash
+python scripts/veri_hazirla.py --help
+```
+
+Betikler yalnızca `seslem` paketini çağıran ince sarmalayıcılardır; mantık `src/seslem/` altında
+kalır, böylece test edilebilir.
+
+**Uzun süren her işlem tqdm ile ilerleme gösterir.** Çubuk şunları göstermelidir:
+
+| Bilgi | Örnek |
+|---|---|
+| Yüzde ve çubuk | `62%|██████▏   |` |
+| İşlenen / toplam | `3,1B/5,0B hece` |
+| Geçen ve kalan süre | `[12:04<07:23]` |
+| Hız | `4,3M hece/s` |
+
+Kurallar:
+
+- Toplam biliniyorsa `total=` verilir, böylece kalan süre hesaplanır. Akışla okunan veride
+  toplam, hedef boyut (ör. hedef hece sayısı) olarak verilir.
+- Birim anlamlı seçilir: `unit="hece"`, `unit="belge"`, `unit="adım"`; büyük sayılar için
+  `unit_scale=True`.
+- İç içe işlemlerde (ör. kaynak → belge) dış çubuk kaynakları, iç çubuk belgeleri sayar
+  (`position=`, `leave=False`).
+- Çok süreçli işlerde ilerleme tek bir ana çubukta toplanır.
+- Eğitimde çubuk yalnızca ana süreçte (rank 0) gösterilir; adım, kayıp ve öğrenme oranı
+  `set_postfix` ile çubuğa yazılır.
+- Çıktı bir dosyaya yönlendirildiğinde (`--sessiz` ya da terminal değilse) çubuk kapatılır,
+  ilerleme belirli aralıklarla tek satır olarak yazılır.
+
 ## Sürümleme
 
 Anlamsal sürümleme kullanılır:
@@ -39,6 +73,8 @@ Sürüm iki yerde tutulur ve aynı olmalıdır (bir test bunu kontrol eder):
 | `train` | torch, datasets | model ve eğitim |
 | `dev` | pytest, ruff | geliştirme |
 
+`tqdm`, ilk betikle birlikte temel bağımlılıklara eklenecek.
+
 ## Proje yapısı
 
 ```
@@ -50,6 +86,7 @@ seslem/
 │   ├── train/       # eğitim döngüsü, checkpoint'ler
 │   └── eval/        # BPB ve Türkçe testler
 ├── tests/           # pytest testleri (paket yapısını izler)
+├── scripts/         # komut satırı betikleri (çalıştırma noktası)
 ├── notebooks/       # Colab notebook'ları
 ├── docs/            # mimari ve tasarım belgeleri
 ├── PLAN.md          # plan ve aşamalar

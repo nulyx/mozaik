@@ -76,5 +76,9 @@
 ### Kod aşamaları
 - `PLAN.md`'ye 10 kod aşaması eklendi (tokenizer → sözlük → veri hattı → model → eğitim → değerlendirme → pilot → ön eğitim → SFT → yayın), her biri sürüm ve bitirme ölçütüyle.
 
+### scripts klasörü
+- Proje `scripts/` klasöründeki betiklerle çalıştırılacak; betikler paketi çağıran ince sarmalayıcılar.
+- Kural: uzun süren her işlem tqdm ile yüzde, miktar, hız ve kalan süre gösterecek (`docs/gelistirme.md`).
+
 **Sonraki adım**
 - 1. kod aşaması, tokenizer: heceleme kuralları, sözlük, harf ve bayt yedeği, kayıpsız geri kurma testleri.

@@ -121,6 +121,7 @@ seslem/
 │   ├── train/       🏋️ eğitim döngüsü
 │   └── eval/        📊 değerlendirme
 ├── 🧪 tests/
+├── ▶️ scripts/      çalıştırma betikleri
 ├── 📓 notebooks/    Colab notebook'ları
 └── 📖 docs/
 ```
