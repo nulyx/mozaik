@@ -117,5 +117,8 @@
   gelişim, kontrol listesi, öğrenme oranı denemesi (7,5e-4 / 1,5e-3 / 3e-3) ve pilottan sonraki kararlar.
 - Pilot verisi ~250 MB → **~2 GB** (parametre başına ~90 bayt, ana modelle aynı oran). 1 T4'te ~45–60 dakika.
 
+### Betik belgesi
+- `docs/betikler.md`: genel akış, ortak seçenekler, her betiğin (veri_hazirla, egit, uret, sohbet, degerlendir) seçenekleri, örnek komutları ve çıktı klasörleri; yeni betik ekleme kuralları.
+
 **Sonraki adım**
 - 1. kod aşaması: bayt girdisi (`encode`/`decode`, özel tokenler, sohbet şablonu, blok hizalaması).

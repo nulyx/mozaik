@@ -108,6 +108,8 @@ python scripts/sohbet.py --checkpoint checkpoints/sft/mozaik-300m-sohbet.pt
 
 KV önbelleği yalnızca bloklar için tutulduğundan tam bağlamda bile ~25 MB'tır.
 
+▶️ Tüm betikler: [docs/betikler.md](docs/betikler.md)
+
 ---
 
 ## 🗺️ Yol haritası

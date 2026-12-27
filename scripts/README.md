@@ -7,6 +7,8 @@ ince sarmalayıcılardır; asıl mantık `src/mozaik/` altındadır.
 python scripts/<betik>.py --help
 ```
 
+Tüm betiklerin seçenekleri, örnekleri ve çıktıları: **[docs/betikler.md](../docs/betikler.md)**
+
 ## Planlanan betikler
 
 | Betik | Aşama | Görev |

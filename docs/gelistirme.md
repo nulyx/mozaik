@@ -27,7 +27,7 @@ Proje `scripts/` klasöründeki betiklerle çalıştırılır:
 python scripts/veri_hazirla.py --help
 ```
 
-Betikler yalnızca `mozaik` paketini çağıran ince sarmalayıcılardır; mantık `src/mozaik/` altında
+Tüm betiklerin ayrıntıları: [betikler.md](betikler.md). Betikler yalnızca `mozaik` paketini çağıran ince sarmalayıcılardır; mantık `src/mozaik/` altında
 kalır, böylece test edilebilir.
 
 **Uzun süren her işlem tqdm ile ilerleme gösterir.** Çubuk şunları göstermelidir:
