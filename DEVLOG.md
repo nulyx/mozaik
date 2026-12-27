@@ -73,5 +73,8 @@
     (`It` → `İt`). Dile özel işaretler eklendi: `⟨B:en⟩`, `⟨BB:en⟩` (ID 12, 13).
 - Mimari: sözlük büyüdüğü için Seslem-300M = 296,04M, Seslem-20M = 22,56M.
 
+### Kod aşamaları
+- `PLAN.md`'ye 10 kod aşaması eklendi (tokenizer → sözlük → veri hattı → model → eğitim → değerlendirme → pilot → ön eğitim → SFT → yayın), her biri sürüm ve bitirme ölçütüyle.
+
 **Sonraki adım**
-- Hece tokenizer'ı: heceleme kuralları, sözlük, harf ve bayt yedeği, kayıpsız geri kurma testleri.
+- 1. kod aşaması, tokenizer: heceleme kuralları, sözlük, harf ve bayt yedeği, kayıpsız geri kurma testleri.

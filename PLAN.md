@@ -60,6 +60,27 @@ Ayrıntılar: [docs/mimari.md](docs/mimari.md)
 - [ ] 6. Karşılaştırma: BPB, hız, Türkçe testler, sohbet kalitesi
 - [ ] 7. Yayın: Hugging Face, GitHub, demo
 
+## Kod aşamaları
+
+Her aşama kendi testleriyle biter. Sürüm, aşama tamamlanınca yükseltilir.
+
+| # | Aşama | Konum | Sürüm | Bitti sayılması için | Durum |
+|---:|---|---|---|---|:-:|
+| 1 | Tokenizer: harf dönüşümleri, ön bölme, TR/EN heceleme, dil seçimi, `encode`/`decode` | `src/seslem/tokenizer/` | 0.2.0 | Her türlü metinde kayıpsızlık testleri geçer | ⬜ |
+| 2 | Sözlük oluşturma: dil tabloları, 8.192'lik sözlük, kapsama raporu | `tokenizer/sozluk.py`, `scripts/` | 0.3.0 | ~1 GB örnekte gerçek hece ve yedek oranları ölçülür | ⬜ |
+| 3 | Veri hattı: akışla okuma, temizlik, tekrar ayıklama, tokenize, `uint16` parçalar, blok hizalaması, sohbet şablonu | `src/seslem/data/` | 0.4.0 | ~250 MB pilot verisi hazır | ⬜ |
+| 4 | Model: katmanlar, encoder, global transformer, yerel decoder | `src/seslem/model/` | 0.5.0 | Şekil, parametre ve nedensellik testleri geçer | ⬜ |
+| 5 | Eğitim döngüsü: DDP, fp16 + GradScaler, WSD, checkpoint, kayıt | `src/seslem/train/` | 0.6.0 | Tek GPU'da minik eğitimde kayıp düşer; checkpoint'ten devam çalışır | ⬜ |
+| 6 | Değerlendirme: kaynak ve dil bazında BPB, TR/EN testler, örnek üretim | `src/seslem/eval/` | 0.7.0 | Pilot modeli uçtan uca değerlendirilir | ⬜ |
+| 7 | Pilot (Seslem-20M): sözlük, boşluk modu, 4×/8×, karşılaştırma modelleri | `notebooks/`, `docs/` | — | Ayarlar kesinleşir, sonuçlar DEVLOG'a yazılır | ⬜ |
+| 8 | Tam veri ve ön eğitim (Seslem-300M, ~6B hece, 15 T4) | `data/`, `train/` | 0.8.0 | Eğitim biter, BPB raporlanır | ⬜ |
+| 9 | Üretim ve SFT: önbellekli üretim, SFT verisi, kimlik seti, sohbet eğitimi | `model/uretim.py`, `train/` | 0.9.0 | İki dilde sohbet örnekleri | ⬜ |
+| 10 | Yayın: model kartı, `ATTRIBUTION.md`, Hugging Face, demo | kök dizin | 1.0.0 | Model yayında | ⬜ |
+
+- 4. ve 5. aşamalar 3. aşamayla paralel yürüyebilir (model sahte veriyle test edilir).
+- 3. aşamanın pilot verisi 7. aşamadan önce hazır olmalı.
+- Tüm veri (8. aşama), pilot ayarları kesinleşmeden tokenize edilmez.
+
 ## Ertelenen fikirler
 - MTP (çıkarım hızı)
 - MoE (global transformer'ın MLP katmanlarında)
