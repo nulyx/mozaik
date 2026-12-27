@@ -1,0 +1,278 @@
+"""Supervised fine-tuning (chat) data: source adapters, filtering and batching."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from mozaik.tokenizer.chat_template import encode_chat, with_system_prompt
+from mozaik.tokenizer.constants import PAD_ID
+from mozaik.tokenizer.layout import padding_needed
+
+Message = dict[str, str]
+Conversation = list[Message]
+
+_ROLE_MAP = {
+    "user": "user",
+    "human": "user",
+    "prompter": "user",
+    "assistant": "assistant",
+    "gpt": "assistant",
+    "bot": "assistant",
+    "model": "assistant",
+    "system": "system",
+}
+
+
+def normalize_conversation(messages: Iterable[dict]) -> Conversation | None:
+    """Map role names, drop system/tool turns and check user/assistant alternation.
+
+    Returns None for conversations that are unusable (tool calls, empty turns, wrong order).
+    """
+    out: Conversation = []
+    for m in messages:
+        role = _ROLE_MAP.get(str(m.get("role") or m.get("from") or "").lower())
+        content = m.get("content") if "content" in m else m.get("value")
+        if role is None or m.get("tool_calls"):
+            return None
+        if role == "system":
+            continue
+        if not isinstance(content, str) or not content.strip():
+            return None
+        out.append({"role": role, "content": content.strip()})
+    if len(out) < 2 or out[0]["role"] != "user" or out[-1]["role"] != "assistant":
+        return None
+    for a, b in zip(out, out[1:], strict=False):
+        if a["role"] == b["role"]:
+            return None
+    return out
+
+
+def _pair(user: str | None, assistant: str | None) -> Conversation | None:
+    if not user or not assistant:
+        return None
+    return normalize_conversation(
+        [{"role": "user", "content": user}, {"role": "assistant", "content": assistant}]
+    )
+
+
+# ---- adapters: row -> list of conversations --------------------------------------------
+
+
+def adapt_messages(row: dict) -> list[Conversation]:
+    if row.get("tools") or row.get("has_tools"):
+        return []
+    if str(row.get("task_type", "")).lower() in {"code", "tool_calling", "tool_use"}:
+        return []
+    msgs = row.get("messages") or row.get("conversations") or []
+    conv = normalize_conversation(msgs)
+    return [conv] if conv else []
+
+
+def adapt_aya(lang_code: str) -> Callable[[dict], list[Conversation]]:
+    def adapter(row: dict) -> list[Conversation]:
+        if row.get("language_code") != lang_code:
+            return []
+        conv = _pair(row.get("inputs"), row.get("targets"))
+        return [conv] if conv else []
+
+    return adapter
+
+
+def adapt_muri(row: dict) -> list[Conversation]:
+    if row.get("language") not in ("tur", "Turkish"):
+        return []
+    conv = _pair(row.get("input"), row.get("output"))
+    return [conv] if conv else []
+
+
+def adapt_wiki_qa(row: dict) -> list[Conversation]:
+    pairs = row.get("aiResponse") or []
+    convs = [_pair(p.get("input"), p.get("output")) for p in pairs if isinstance(p, dict)]
+    return [c for c in convs if c]
+
+
+def adapt_recipe_instruction(row: dict) -> list[Conversation]:
+    conv = _pair(row.get("user"), row.get("assistant"))
+    return [conv] if conv else []
+
+
+def adapt_qa_tr(row: dict) -> list[Conversation]:
+    conv = _pair(row.get("soru"), row.get("cevap"))
+    return [conv] if conv else []
+
+
+def adapt_alignment(row: dict) -> list[Conversation]:
+    conv = _pair(row.get("prompt"), row.get("chosen"))
+    return [conv] if conv else []
+
+
+def adapt_dolly(row: dict) -> list[Conversation]:
+    instruction = row.get("instruction") or ""
+    context = row.get("context") or ""
+    user = f"{instruction}\n\n{context}" if context else instruction
+    conv = _pair(user, row.get("response"))
+    return [conv] if conv else []
+
+
+def oasst_conversations(rows: Iterable[dict], lang: str) -> Iterator[Conversation]:
+    """Rebuild conversations from OpenAssistant message trees (best-ranked path)."""
+    by_id: dict[str, dict] = {}
+    children: dict[str, list[dict]] = {}
+    for r in rows:
+        if r.get("lang") != lang or r.get("deleted"):
+            continue
+        by_id[r["message_id"]] = r
+        if r.get("parent_id"):
+            children.setdefault(r["parent_id"], []).append(r)
+    for root in (r for r in by_id.values() if not r.get("parent_id")):
+        path = [root]
+        node = root
+        while children.get(node["message_id"]):
+            kids = children[node["message_id"]]
+            node = min(kids, key=lambda k: k.get("rank") if k.get("rank") is not None else 99)
+            path.append(node)
+        conv = normalize_conversation({"role": m["role"], "content": m["text"]} for m in path)
+        if conv:
+            yield conv
+
+
+@dataclass(frozen=True)
+class SftSource:
+    name: str
+    hf_id: str
+    lang: str
+    take: int
+    adapter: Callable[[dict], list[Conversation]] | None
+    config: str | None = None
+    split: str = "train"
+
+
+SFT_SOURCES: tuple[SftSource, ...] = (
+    # Turkish (~25k)
+    SftSource("aya_tr", "CohereLabs/aya_dataset", "tr", 10_000, adapt_aya("tur")),
+    SftSource("oasst2_tr", "OpenAssistant/oasst2", "tr", 5_000, None),
+    SftSource("everyday_tr", "SoAp9035/everyday-conversations-tur", "tr", 3_000, adapt_messages),
+    SftSource(
+        "customer_tr",
+        "emreseyhan/Turkish-customer-service-conversations",
+        "tr",
+        2_695,
+        adapt_messages,
+    ),
+    SftSource("marul_tr", "MarulAI/Marul-SFT-TR", "tr", 6_000, adapt_messages),
+    SftSource("chatmax_tr", "cisimcik/turkish-chat-max-25k", "tr", 3_000, adapt_messages),
+    SftSource("muri_tr", "akoksal/muri-it", "tr", 3_000, adapt_muri),
+    SftSource("wikiqa_tr", "Quardo/wikipedia-turkish-qa-v2", "tr", 3_000, adapt_wiki_qa),
+    SftSource(
+        "recipes_tr",
+        "Ethosoft/Turkish-Recipe-Corpus",
+        "tr",
+        2_000,
+        adapt_recipe_instruction,
+        config="instruction",
+    ),
+    SftSource(
+        "genelkultur_tr", "nisancoskun/turkish_general_knowledge_qa", "tr", 1_000, adapt_qa_tr
+    ),
+    SftSource("alignment_tr", "ritterlich/tr-alignment-dataset", "tr", 2_000, adapt_alignment),
+    # English (~25k)
+    SftSource("smoltalk_en", "HuggingFaceTB/smol-smoltalk", "en", 15_000, adapt_messages),
+    SftSource("dolly_en", "databricks/databricks-dolly-15k", "en", 4_000, adapt_dolly),
+    SftSource("oasst2_en", "OpenAssistant/oasst2", "en", 4_000, None),
+    SftSource("aya_en", "CohereLabs/aya_dataset", "en", 2_000, adapt_aya("eng")),
+)
+
+
+def stream_conversations(
+    source: SftSource, seed: int = 42
+) -> Iterator[Conversation]:  # pragma: no cover
+    """Stream conversations of an SFT source from the Hugging Face Hub."""
+    from datasets import load_dataset
+
+    if source.adapter is None:  # OpenAssistant trees need all rows of a split
+        rows = load_dataset(source.hf_id, split=source.split)
+        yield from oasst_conversations(rows, source.lang)
+        return
+    ds = load_dataset(source.hf_id, source.config, split=source.split, streaming=True)
+    for row in ds.shuffle(seed=seed, buffer_size=10_000):
+        yield from source.adapter(row)
+
+
+# ---- dataset and batching ---------------------------------------------------------------
+
+
+def read_jsonl(path: str | Path) -> list[dict]:
+    with open(path, encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def write_jsonl(path: str | Path, rows: Iterable[dict]) -> int:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    n = 0
+    with open(path, "w", encoding="utf-8") as f:
+        for row in rows:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            n += 1
+    return n
+
+
+class SftDataset:
+    """Encoded conversations ready for batching.
+
+    Each conversation gets the default system prompt and is encoded with block-aligned
+    messages. Conversations longer than ``seq_len`` are dropped, not truncated.
+    """
+
+    def __init__(
+        self, conversations: list[Conversation], seq_len: int, system_prompt: str | None = None
+    ):
+        self.items: list[tuple[np.ndarray, np.ndarray]] = []
+        self.dropped = 0
+        for conv in conversations:
+            enc = encode_chat(with_system_prompt(conv, system_prompt))
+            if len(enc) > seq_len:
+                self.dropped += 1
+                continue
+            self.items.append(
+                (np.asarray(enc.ids, dtype=np.uint16), np.asarray(enc.mask, dtype=bool))
+            )
+        self.seq_len = seq_len
+
+    @classmethod
+    def from_jsonl(
+        cls, path: str | Path, seq_len: int, system_prompt: str | None = None
+    ) -> SftDataset:
+        return cls([row["messages"] for row in read_jsonl(path)], seq_len, system_prompt)
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+    def batches(
+        self,
+        batch_size: int,
+        seed: int = 0,
+        rank: int = 0,
+        world_size: int = 1,
+        shuffle: bool = True,
+    ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+        """One epoch of ``(ids, mask)`` batches padded to the longest item (multiple of 16)."""
+        order = np.arange(len(self.items))
+        if shuffle:
+            order = np.random.default_rng(seed).permutation(order)
+        order = order[rank::world_size]
+        for start in range(0, len(order), batch_size):
+            chunk = [self.items[i] for i in order[start : start + batch_size]]
+            length = max(len(ids) for ids, _ in chunk)
+            length += padding_needed(length)
+            ids = np.full((len(chunk), length), PAD_ID, dtype=np.uint16)
+            mask = np.zeros((len(chunk), length), dtype=bool)
+            for row, (i, m) in enumerate(chunk):
+                ids[row, : len(i)] = i
+                mask[row, : len(m)] = m
+            yield ids, mask

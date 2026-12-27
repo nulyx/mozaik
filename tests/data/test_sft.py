@@ -1,0 +1,106 @@
+import numpy as np
+
+from mozaik.data.identity import identity_conversations
+from mozaik.data.sft import (
+    SftDataset,
+    adapt_dolly,
+    adapt_messages,
+    adapt_wiki_qa,
+    normalize_conversation,
+    oasst_conversations,
+    read_jsonl,
+    write_jsonl,
+)
+from mozaik.tokenizer import BLOCK_SIZE, PAD_ID
+
+CONV = [{"role": "user", "content": "Merhaba"}, {"role": "assistant", "content": "Selam!"}]
+
+
+def test_normalize_maps_roles_and_drops_system():
+    conv = normalize_conversation(
+        [
+            {"role": "system", "content": "x"},
+            {"from": "human", "value": "a"},
+            {"from": "gpt", "value": "b"},
+        ]
+    )
+    assert conv == [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}]
+
+
+def test_normalize_rejects_bad_conversations():
+    assert normalize_conversation([{"role": "assistant", "content": "a"}]) is None
+    assert (
+        normalize_conversation([{"role": "user", "content": "a"}, {"role": "user", "content": "b"}])
+        is None
+    )
+    assert normalize_conversation([*CONV, {"role": "tool", "content": "x"}]) is None
+    tool = [
+        {"role": "user", "content": "a"},
+        {"role": "assistant", "content": "b", "tool_calls": [1]},
+    ]
+    assert normalize_conversation(tool) is None
+
+
+def test_adapters():
+    assert adapt_messages({"messages": CONV}) == [CONV]
+    assert adapt_messages({"messages": CONV, "tools": "[...]"}) == []
+    assert (
+        adapt_dolly({"instruction": "Soru", "context": "", "response": "Cevap"})[0][1]["content"]
+        == "Cevap"
+    )
+    qa = adapt_wiki_qa(
+        {"aiResponse": [{"input": "S1", "output": "C1"}, {"input": "S2", "output": "C2"}]}
+    )
+    assert len(qa) == 2
+
+
+def test_oasst_tree():
+    rows = [
+        {"message_id": "1", "parent_id": None, "role": "prompter", "text": "Soru", "lang": "tr"},
+        {
+            "message_id": "2",
+            "parent_id": "1",
+            "role": "assistant",
+            "text": "İyi",
+            "lang": "tr",
+            "rank": 0,
+        },
+        {
+            "message_id": "3",
+            "parent_id": "1",
+            "role": "assistant",
+            "text": "Kötü",
+            "lang": "tr",
+            "rank": 1,
+        },
+        {"message_id": "4", "parent_id": None, "role": "prompter", "text": "Q", "lang": "en"},
+    ]
+    convs = list(oasst_conversations(rows, "tr"))
+    assert convs == [[{"role": "user", "content": "Soru"}, {"role": "assistant", "content": "İyi"}]]
+
+
+def test_identity_conversations():
+    convs = identity_conversations(200, seed=0)
+    assert len(convs) == 200
+    assert all(normalize_conversation(c) == c for c in convs)
+    text = " ".join(c[1]["content"] for c in convs)
+    assert "Mozaik" in text
+
+
+def test_dataset_batches(tmp_path):
+    write_jsonl(tmp_path / "t.jsonl", [{"messages": CONV}] * 5)
+    assert len(read_jsonl(tmp_path / "t.jsonl")) == 5
+    ds = SftDataset.from_jsonl(tmp_path / "t.jsonl", seq_len=1024)
+    batches = list(ds.batches(batch_size=2, seed=0))
+    assert len(batches) == 3
+    ids, mask = batches[0]
+    assert ids.shape[1] % BLOCK_SIZE == 0
+    assert ids.dtype == np.uint16 and mask.dtype == bool
+    assert not mask[ids == PAD_ID].any()
+    assert mask.any()
+
+
+def test_dataset_drops_long_conversations():
+    long_conv = [{"role": "user", "content": "x" * 500}, {"role": "assistant", "content": "y"}]
+    ds = SftDataset([CONV, long_conv], seq_len=256)
+    assert len(ds) == 1 and ds.dropped == 1

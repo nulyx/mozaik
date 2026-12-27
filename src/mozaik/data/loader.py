@@ -1,0 +1,133 @@
+"""Pretraining data loader: weighted source mixture, block-aligned packing.
+
+Each document becomes ``<bos> bytes <eos> <pad>...`` (a multiple of 16) and documents are
+concatenated into fixed-length sequences. Because both documents and sequences are
+multiples of 16, every cut falls on a block boundary. The loader is numpy-only; the
+trainer converts batches to tensors.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from mozaik.data.shards import ShardReader, list_shards
+from mozaik.tokenizer.constants import BLOCK_SIZE, BOS_ID, EOS_ID, PAD_ID
+
+
+def document_ids(data: np.ndarray, block_size: int = BLOCK_SIZE) -> np.ndarray:
+    """``<bos> bytes <eos> <pad>...`` as ``uint16``."""
+    n = len(data) + 2
+    total = n + (-n) % block_size
+    out = np.full(total, PAD_ID, dtype=np.uint16)
+    out[0] = BOS_ID
+    out[1 : 1 + len(data)] = data
+    out[1 + len(data)] = EOS_ID
+    return out
+
+
+@dataclass
+class MixtureEntry:
+    name: str
+    reader: ShardReader
+    weight: float
+
+
+def load_mixture(
+    directory: str | Path, weights: dict[str, float] | None = None
+) -> list[MixtureEntry]:
+    """Open every shard in ``directory``.
+
+    Weights come from ``weights`` if given, otherwise from ``report.json`` (``seen_bytes``)
+    written by the data preparation step, otherwise from shard sizes.
+    """
+    directory = Path(directory)
+    shards = list_shards(directory)
+    if not shards:
+        raise FileNotFoundError(f"no shards (*.idx) in {directory}")
+    if weights is None:
+        report = directory / "report.json"
+        if report.exists():
+            info = json.loads(report.read_text(encoding="utf-8")).get("sources", {})
+            weights = {k: float(v.get("seen_bytes", v.get("bytes", 0))) for k, v in info.items()}
+    entries = []
+    for name, prefix in shards.items():
+        reader = ShardReader(prefix)
+        if len(reader) == 0:
+            continue
+        w = (weights or {}).get(name, float(reader.num_bytes))
+        if w > 0:
+            entries.append(MixtureEntry(name, reader, w))
+    return entries
+
+
+class PretrainStream:
+    """Infinite stream of packed ``uint16`` sequences of length ``seq_len``.
+
+    Args:
+        entries: Sources with sampling weights.
+        seq_len: Sequence length in bytes (multiple of 16).
+        seed: Base seed; combined with ``rank`` so every process sees different data.
+        rank: Process rank for data parallel training.
+    """
+
+    def __init__(self, entries: list[MixtureEntry], seq_len: int, seed: int = 0, rank: int = 0):
+        if seq_len % BLOCK_SIZE:
+            raise ValueError("seq_len must be a multiple of the block size")
+        self.entries = entries
+        self.seq_len = seq_len
+        self.rng = np.random.default_rng([seed, rank])
+        w = np.asarray([e.weight for e in entries], dtype=np.float64)
+        self.probs = w / w.sum()
+        self._orders = [self.rng.permutation(len(e.reader)) for e in entries]
+        self._positions = [0] * len(entries)
+        self.docs_per_source = [0] * len(entries)
+
+    def _next_doc(self) -> np.ndarray:
+        k = int(self.rng.choice(len(self.entries), p=self.probs))
+        if self._positions[k] >= len(self._orders[k]):
+            self._orders[k] = self.rng.permutation(len(self.entries[k].reader))
+            self._positions[k] = 0
+        i = self._orders[k][self._positions[k]]
+        self._positions[k] += 1
+        self.docs_per_source[k] += 1
+        return self.entries[k].reader[int(i)]
+
+    def __iter__(self) -> Iterator[np.ndarray]:
+        buffer = np.zeros(0, dtype=np.uint16)
+        while True:
+            while len(buffer) < self.seq_len:
+                buffer = np.concatenate([buffer, document_ids(self._next_doc())])
+            yield buffer[: self.seq_len]
+            buffer = buffer[self.seq_len :]
+
+    def batches(self, batch_size: int) -> Iterator[np.ndarray]:
+        """Yield ``(batch_size, seq_len)`` arrays."""
+        it = iter(self)
+        while True:
+            yield np.stack([next(it) for _ in range(batch_size)])
+
+
+def validation_sequences(
+    reader: ShardReader, seq_len: int, max_bytes: int | None = None
+) -> Iterator[np.ndarray]:
+    """Deterministic packed sequences from one validation shard (last one is padded)."""
+    buffer = np.zeros(0, dtype=np.uint16)
+    used = 0
+    for i in range(len(reader)):
+        doc = reader[i]
+        if max_bytes is not None and used >= max_bytes:
+            break
+        used += len(doc)
+        buffer = np.concatenate([buffer, document_ids(doc)])
+        while len(buffer) >= seq_len:
+            yield buffer[:seq_len]
+            buffer = buffer[seq_len:]
+    if len(buffer):
+        out = np.full(seq_len, PAD_ID, dtype=np.uint16)
+        out[: len(buffer)] = buffer
+        yield out

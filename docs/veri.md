@@ -113,6 +113,27 @@ Vikipedi, FinePDFs-Edu ve Wikisource'un Türkçe boyutları sayfalarda verilmiyo
 çalıştığında her kaynağın gerçek boyutunu raporlar; eksik kalırsa fark FineWeb2-HQ (Türkçe) ve
 FineWeb-Edu'dan (İngilizce) tamamlanır.
 
+### Kod
+
+```
+src/mozaik/data/
+├── sources.py    # kaynak kaydı: HF kimliği, alt küme, dil, boyut, tur, biçimlendirici
+├── cleaning.py   # NFC, boşluk, kısa/tekrarlı belge filtresi, Gutenberg ve sentetik ön söz temizliği
+├── dedup.py      # tam tekrar (karma) + yakın tekrar (MinHash LSH, ~0,7 benzerlik)
+├── shards.py     # .bin (uint8) + .idx (uint64) yazıcı ve bellek eşlemeli okuyucu
+├── loader.py     # ağırlıklı kaynak karışımı, <bos>…<eos> + 16'ya hizalı paketleme
+├── sft.py        # SFT kaynak uyarlayıcıları, konuşma doğrulama, SftDataset
+├── identity.py   # Mozaik kimlik ve dil değiştirme konuşmaları (çekirdek set, elle genişletilecek)
+└── prepare.py    # akış → temizlik → tekrar ayıklama → bayt dosyaları + report.json
+```
+
+- Her kaynağın örnekleme ağırlığı `report.json`'daki `seen_bytes` (benzersiz bayt × tur) değeridir.
+- Tamamlanan kaynaklar `<ad>.done` ile işaretlenir; yarıda kalan hazırlık yeniden çalıştırılınca devam eder.
+  (Tekrar ayıklama hafızası yeniden başlatmada sıfırlanır.)
+- Doğrulanması gerekenler (ilk çalıştırmada): OzenliDerlem alt kümelerinin `data_dir` ile yüklenmesi,
+  FineWeb2-HQ'da `columns=["text"]`, Wikisource'un Türkçe boyutu (koddaki 50 MB tahmindir),
+  BILGE-Wiki için `quality_score` eşiği (varsayılan: filtre yok), SFT setlerinin sütun adları.
+
 ## 4. Sohbet eğitimi (SFT)
 
 Hedef: **~50 bin konuşma**, ~%50 Türkçe, ~%50 İngilizce; toplam ~150–200 MB. Araç çağrısı

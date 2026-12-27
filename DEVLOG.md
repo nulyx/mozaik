@@ -136,5 +136,13 @@
 - Belge düzeni: `<bos> baytlar <eos> <pad>...`; `<pad>` ve `<bos>` hedefleri öğrenilmez.
 - 26 yeni test: rastgele Unicode dahil kayıpsızlık, hizalama, maske.
 
+### Aşama 2: Veri hattı (v0.3.0)
+- `mozaik.data`: kaynak kaydı (20 kaynak, pilot hedefi aynı karışımdan 2 GB), temizlik, tam + MinHash tekrar
+  ayıklama, `.bin`/`.idx` bayt dosyaları, ağırlıklı karışım ve blok hizalı paketleme, SFT uyarlayıcıları
+  (15 kaynak), kimlik seti üretici, hazırlama akışı ve `report.json`.
+- Ağ erişimi olan kısımlar sahte akışlarla test edildi; gerçek indirme ilk kez Colab'da yapılacak.
+- Ruff'ta E501 kapatıldı (satır uzunluğunu biçimlendirici yönetiyor, uzun metin dizgelerine izin var).
+- `tqdm` temel bağımlılık oldu. 30 yeni test.
+
 **Sonraki adım**
-- 2. kod aşaması: veri hattı.
+- 3. kod aşaması: model.

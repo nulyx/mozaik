@@ -1,0 +1,212 @@
+"""Registry of pretraining sources (see docs/veri.md).
+
+Sizes are *unique* bytes for the full run. ``epochs`` says how many times a source is
+seen; the sampling weight of a source is ``full_bytes * epochs``. The pilot uses the same
+mixture, scaled to ``PILOT_TOTAL_BYTES`` with no repetition.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+
+GB = 1_000_000_000
+MB = 1_000_000
+
+PILOT_TOTAL_BYTES = 2 * GB
+
+
+def _text(row: dict) -> str:
+    return row.get("text") or ""
+
+
+def _forum(row: dict) -> str:
+    texts = row.get("texts") or []
+    return "\n\n".join(t for t in texts if isinstance(t, str))
+
+
+def _recipe(row: dict) -> str:
+    name = row.get("recipe_name") or ""
+    ingredients = row.get("ingredients") or row.get("raw_ingredients") or []
+    steps = row.get("steps") or row.get("raw_steps") or []
+    if isinstance(ingredients, str):
+        ingredients = [ingredients]
+    if isinstance(steps, str):
+        steps = [steps]
+    parts = [name, "", "Malzemeler:", *[f"- {i}" for i in ingredients], "", "Hazırlanışı:"]
+    parts += [f"{n}. {s}" for n, s in enumerate(steps, 1)]
+    return "\n".join(parts).strip()
+
+
+@dataclass(frozen=True)
+class Source:
+    """One pretraining source."""
+
+    name: str
+    hf_id: str
+    lang: str  # "tr" or "en"
+    full_bytes: int
+    epochs: int = 1
+    config: str | None = None
+    split: str = "train"
+    formatter: Callable[[dict], str] = _text
+    columns: tuple[str, ...] | None = None
+    min_quality: float | None = None  # optional filter on a "quality_score" column
+    strip_gutenberg: bool = False
+    synthetic: bool = False
+    data_dir: str | None = None
+    extra: dict = field(default_factory=dict)
+
+    @property
+    def seen_bytes(self) -> int:
+        return self.full_bytes * self.epochs
+
+    def target_bytes(self, target: str) -> int:
+        """Unique bytes to collect for ``target`` ("pilot" or "full")."""
+        if target == "full":
+            return self.full_bytes
+        if target == "pilot":
+            return int(self.seen_bytes * PILOT_TOTAL_BYTES / total_seen_bytes())
+        raise ValueError(f"unknown target {target!r}")
+
+    def epochs_for(self, target: str) -> int:
+        return self.epochs if target == "full" else 1
+
+
+OZENLI = "turkish-nlp-suite/OzenliDerlem"
+
+SOURCES: tuple[Source, ...] = (
+    # Turkish (50%)
+    Source(
+        "fineweb2_hq_tr", "epfml/FineWeb2-HQ", "tr", int(4.7 * GB), 1, "tur_Latn", columns=("text",)
+    ),
+    Source("wiki_tr", "BILGEM-AI/BILGE-Wiki-Tr-Plus", "tr", 800 * MB, 2),
+    Source(
+        "finepdfs_edu_tr",
+        "HuggingFaceFW/finepdfs-edu",
+        "tr",
+        900 * MB,
+        2,
+        "tur_Latn",
+        columns=("text",),
+    ),
+    Source("havadis", "turkish-nlp-suite/Havadis", "tr", 1 * GB, 1),
+    Source("forum_tr", "turkish-nlp-suite/ForumSohbetleri", "tr", 1 * GB, 1, formatter=_forum),
+    Source("ozenli_kultur", OZENLI, "tr", 485 * MB, 1, data_dir="KulturHaritasi"),
+    Source("ozenli_tekno", OZENLI, "tr", 373 * MB, 1, data_dir="TeknoYazilar"),
+    Source("ozenli_gezi", OZENLI, "tr", 173 * MB, 1, data_dir="GeziNotlari"),
+    Source("ozenli_bilim", OZENLI, "tr", 97 * MB, 2, data_dir="PopularBilim"),
+    Source("ozenli_kose", OZENLI, "tr", 60 * MB, 1, data_dir="YazarinKaleminden"),
+    Source("ozenli_masal", OZENLI, "tr", 9 * MB, 2, data_dir="MasalMasal"),
+    Source("wikisource_tr", "wikimedia/wikisource", "tr", 50 * MB, 2, "20231201.tr"),
+    Source("bilge_stories", "BILGEM-AI/BILGE-Synthetic-Stories", "tr", 900 * MB, 1, synthetic=True),
+    Source("bilge_math", "BILGEM-AI/BILGE-Synthetic-Math", "tr", 500 * MB, 2, synthetic=True),
+    Source(
+        "recipes_tr",
+        "Ethosoft/Turkish-Recipe-Corpus",
+        "tr",
+        60 * MB,
+        1,
+        "structured",
+        formatter=_recipe,
+    ),
+    # English (50%)
+    Source(
+        "fineweb_edu_en",
+        "HuggingFaceFW/fineweb-edu",
+        "en",
+        int(6.5 * GB),
+        1,
+        "sample-10BT",
+        columns=("text",),
+    ),
+    Source(
+        "cosmopedia_en",
+        "HuggingFaceTB/cosmopedia",
+        "en",
+        int(2.5 * GB),
+        1,
+        "openstax",
+        synthetic=True,
+        extra={
+            "configs": (
+                "openstax",
+                "khanacademy",
+                "wikihow",
+                "stories",
+                "stanford",
+                "auto_math_text",
+            )
+        },
+    ),
+    Source("wiki_en", "wikimedia/wikipedia", "en", 2 * GB, 1, "20231101.en"),
+    Source(
+        "gutenberg_en",
+        "manu/project_gutenberg",
+        "en",
+        int(1.3 * GB),
+        1,
+        split="en",
+        strip_gutenberg=True,
+    ),
+    Source(
+        "finemath_en",
+        "HuggingFaceTB/finemath",
+        "en",
+        1 * GB,
+        1,
+        "finemath-4plus",
+        columns=("text",),
+    ),
+)
+
+SOURCES_BY_NAME = {s.name: s for s in SOURCES}
+
+
+def total_seen_bytes() -> int:
+    return sum(s.seen_bytes for s in SOURCES)
+
+
+def get_sources(names: list[str] | None = None) -> list[Source]:
+    if not names:
+        return list(SOURCES)
+    unknown = [n for n in names if n not in SOURCES_BY_NAME]
+    if unknown:
+        raise KeyError(f"unknown sources: {unknown}; known: {sorted(SOURCES_BY_NAME)}")
+    return [SOURCES_BY_NAME[n] for n in names]
+
+
+def stream_rows(source: Source, seed: int = 42) -> Iterator[dict]:  # pragma: no cover - network
+    """Stream rows of a source from the Hugging Face Hub (shuffled with a buffer)."""
+    from datasets import load_dataset
+
+    configs = source.extra.get("configs") or (source.config,)
+    streams = []
+    for config in configs:
+        kwargs = {"split": source.split, "streaming": True}
+        if source.data_dir:
+            kwargs["data_dir"] = source.data_dir
+        if source.columns:
+            kwargs["columns"] = list(source.columns)
+        try:
+            ds = load_dataset(source.hf_id, config, **kwargs)
+        except (TypeError, ValueError):
+            kwargs.pop("columns", None)
+            ds = load_dataset(source.hf_id, config, **kwargs)
+        streams.append(iter(ds.shuffle(seed=seed, buffer_size=10_000)))
+    # Round-robin across configs so that every subset is represented.
+    while streams:
+        for it in list(streams):
+            try:
+                yield next(it)
+            except StopIteration:
+                streams.remove(it)
+
+
+def stream_texts(source: Source, seed: int = 42) -> Iterator[str]:  # pragma: no cover - network
+    for row in stream_rows(source, seed):
+        if source.min_quality is not None and row.get("quality_score", 1.0) < source.min_quality:
+            continue
+        text = source.formatter(row)
+        if text:
+            yield text
