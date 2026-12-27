@@ -74,6 +74,19 @@ class Source:
 
 
 OZENLI = "turkish-nlp-suite/OzenliDerlem"
+FORUMS = (
+    "donanimarsivi",
+    "donanimhaber",
+    "forumum",
+    "iyinet",
+    "kadinlarklubu",
+    "memurlar",
+    "tahribat",
+    "technopatsosyal",
+    "turkiyeforum",
+    "wardom",
+    "wmaraci",
+)
 
 SOURCES: tuple[Source, ...] = (
     # Turkish (50%)
@@ -91,13 +104,24 @@ SOURCES: tuple[Source, ...] = (
         columns=("text",),
     ),
     Source("havadis", "turkish-nlp-suite/Havadis", "tr", 1 * GB, 1),
-    Source("forum_tr", "turkish-nlp-suite/ForumSohbetleri", "tr", 1 * GB, 1, formatter=_forum),
-    Source("ozenli_kultur", OZENLI, "tr", 485 * MB, 1, data_dir="KulturHaritasi"),
-    Source("ozenli_tekno", OZENLI, "tr", 373 * MB, 1, data_dir="TeknoYazilar"),
-    Source("ozenli_gezi", OZENLI, "tr", 173 * MB, 1, data_dir="GeziNotlari"),
-    Source("ozenli_bilim", OZENLI, "tr", 97 * MB, 2, data_dir="PopularBilim"),
-    Source("ozenli_kose", OZENLI, "tr", 60 * MB, 1, data_dir="YazarinKaleminden"),
-    Source("ozenli_masal", OZENLI, "tr", 9 * MB, 2, data_dir="MasalMasal"),
+    # ForumSohbetleri has one config per forum; all are read round-robin.
+    Source(
+        "forum_tr",
+        "turkish-nlp-suite/ForumSohbetleri",
+        "tr",
+        1 * GB,
+        1,
+        "donanimhaber",
+        formatter=_forum,
+        extra={"configs": FORUMS},
+    ),
+    # OzenliDerlem: one config per subset (config names = folder names on the Hub).
+    Source("ozenli_kultur", OZENLI, "tr", 485 * MB, 1, "KulturHaritasi"),
+    Source("ozenli_tekno", OZENLI, "tr", 373 * MB, 1, "TeknoYazilar"),
+    Source("ozenli_gezi", OZENLI, "tr", 173 * MB, 1, "GeziNotlari"),
+    Source("ozenli_bilim", OZENLI, "tr", 97 * MB, 2, "PopulerBilim"),
+    Source("ozenli_kose", OZENLI, "tr", 60 * MB, 1, "YazarinKaleminden"),
+    Source("ozenli_masal", OZENLI, "tr", 9 * MB, 2, "MasalMasal"),
     Source("wikisource_tr", "wikimedia/wikisource", "tr", 50 * MB, 2, "20231201.tr"),
     Source("bilge_stories", "BILGEM-AI/BILGE-Synthetic-Stories", "tr", 900 * MB, 1, synthetic=True),
     Source("bilge_math", "BILGEM-AI/BILGE-Synthetic-Math", "tr", 500 * MB, 2, synthetic=True),

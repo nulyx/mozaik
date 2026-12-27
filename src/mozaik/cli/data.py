@@ -95,9 +95,21 @@ def download_main(argv: list[str] | None = None) -> None:
             "bitti: "
             + " · ".join(f"{k.upper()} {_gb(v)}" for k, v in sorted(by_lang.items(), reverse=True))
         )
-    exhausted = [k for k, s in report["sources"].items() if s.get("exhausted")]
+    exhausted = [k for k, s in report["sources"].items() if s.get("exhausted") and "error" not in s]
     if exhausted:
         print(f"not: bu kaynaklar hedeften önce bitti (veri seti küçük): {', '.join(exhausted)}")
+    from mozaik.data.raw import missing_sources
+
+    failed = {k: s["error"] for k, s in report["sources"].items() if "error" in s}
+    missing = missing_sources(raw_dir, args.target)
+    if args.sources:
+        missing = [n for n in missing if n in _names(args.sources)]
+    if failed or missing:
+        print(f"\nHATA: {len(missing)} kaynak inmedi:", file=sys.stderr)
+        for name in missing:
+            print(f"  {name}: {failed.get(name, 'indirilmedi')}", file=sys.stderr)
+        print("Aynı komutu yeniden çalıştırın: inen kaynaklar atlanır.", file=sys.stderr)
+        raise SystemExit(1)
     print(
         f"sonraki adım: python scripts/data/process.py --target {args.target} --raw-dir {raw_dir}"
     )
@@ -131,18 +143,30 @@ def process_main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--force", action="store_true", help="process again sources that are already done"
     )
+    parser.add_argument(
+        "--allow-missing",
+        action="store_true",
+        help="process the downloaded sources even if some are missing (changes the mixture)",
+    )
     add_common_args(parser)
     args = parser.parse_args(argv)
     seed_everything(args.seed)
     raw_dir = args.raw_dir or f"data/raw/{args.target}"
     out = args.data_dir or f"data/{args.target}"
 
-    from mozaik.data.raw import available_sources, raw_conversations, raw_texts
+    from mozaik.data.raw import available_sources, missing_sources, raw_conversations, raw_texts
 
     available = available_sources(raw_dir)
     wanted = _names(args.sources)
     names = [n for n in (wanted or available) if n in available]
-    missing = sorted(set(wanted or []) - set(available))
+    missing = sorted(set(wanted)) if wanted else missing_sources(raw_dir, args.target)
+    missing = [n for n in missing if n not in available]
+    if missing and not args.allow_missing:
+        raise SystemExit(
+            f"HATA: ham dosyası olmayan kaynaklar: {', '.join(missing)}\n"
+            f"Önce indirin: python scripts/data/download.py --target {args.target} --raw-dir {raw_dir}\n"
+            "(Eksik kaynaklarla işlemek karışımı bozar; yine de istiyorsanız --allow-missing.)"
+        )
     if missing:
         print(
             f"uyarı: ham dosyası olmayan kaynaklar atlandı: {', '.join(missing)}", file=sys.stderr
@@ -192,13 +216,29 @@ def process_main(argv: list[str] | None = None) -> None:
             )
         )
     short = [k for k, s in report["sources"].items() if s.get("short")]
-    if short:
+    downloaded = _download_report(raw_dir)
+    small = [k for k in short if downloaded.get(k, {}).get("exhausted")]
+    more = [k for k in short if k not in small]
+    if small:
         print(
-            f"uyarı: hedefin altında kalan kaynaklar: {', '.join(short)}. Daha fazla indirmek için:\n"
-            f"  python scripts/data/download.py --target {args.target} --sources {','.join(short)} "
+            f"not: bu kaynakların tamamı kullanıldı (veri seti hedeften küçük): {', '.join(small)}"
+        )
+    if more:
+        print(
+            f"uyarı: hedefin altında kalan kaynaklar: {', '.join(more)}. Daha fazla indirmek için:\n"
+            f"  python scripts/data/download.py --target {args.target} --sources {','.join(more)} "
             "--force --overfetch 2.0\n"
-            f"  python scripts/data/process.py --target {args.target} --sources {','.join(short)} "
+            f"  python scripts/data/process.py --target {args.target} --sources {','.join(more)} "
             "--force",
             file=sys.stderr,
         )
     print(f"veri hazır: {out}")
+
+
+def _download_report(raw_dir: str) -> dict:
+    import json
+
+    path = Path(raw_dir) / "download.json"
+    if not path.exists():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8")).get("sources", {})

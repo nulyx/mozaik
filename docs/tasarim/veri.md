@@ -22,7 +22,58 @@ Her dilde tek bir dev web derlemi yerine çok sayıda farklı alandan seçilmiş
 - Token = bayt; metnin boyutu doğrudan token sayısıdır (1 GB ≈ 1 milyar bayt).
 - **Bütçe:** Parametre başına ~90 bayt. Bilgi miktarı olarak parametre başına ~40 heceye ya da
   ~20 BPE tokenine (Chinchilla oranı) denk gelir.
-- Pilot: aynı karışımdan ~2 GB (parametre başına ~90 bayt); bkz. [pilot.md](../egitim/pilot.md).
+- Pilot: aynı karışımdan ~2 GB (parametre başına ~90 bayt); kaynak kaynak miktarlar aşağıda
+  [Pilot verisi](#pilot-verisi-mozaik-20m) bölümünde, eğitim ayarları [pilot.md](../egitim/pilot.md)'de.
+
+## Pilot verisi (Mozaik-20M)
+
+Pilot, ana karışımın **aynı 20 kaynağını aynı oranlarda** kullanır; yalnızca toplam ~2 GB'a
+küçültülür ve hiçbir kaynak tekrar edilmez (her kaynak bir tur). Kaynak payı, ana eğitimdeki
+görülen bayt payıyla aynıdır: `pay = benzersiz bayt × tur ÷ toplam`. Sonuç **%50,3 Türkçe,
+%49,7 İngilizce**.
+
+- **Eğitim verisi:** temizlik ve tekrar ayıklamadan sonra kaynaktan alınan metin (`data/pilot`).
+  Ayrıca her kaynaktan ~1 MB doğrulamaya ayrılır.
+- **İndirilen (ham):** temizlik ve ayıklama metnin bir kısmını eleyeceği için indirme hedefin
+  1,4 katını alır (`data/raw/pilot`).
+- Wikisource'un Türkçe bölümü küçüktür (7,2 bin metin); hedefe ulaşmazsa tamamı kullanılır.
+
+**Türkçe**
+
+| Kaynak | Veri seti | Alt küme | Eğitim verisi | İndirilen (ham) | Pay |
+|---|---|---|---:|---:|---:|
+| `fineweb2_hq_tr` | [epfml/FineWeb2-HQ](https://huggingface.co/datasets/epfml/FineWeb2-HQ) | `tur_Latn` | 351,2 MB | 493,1 MB | %17,6 |
+| `wiki_tr` | [BILGEM-AI/BILGE-Wiki-Tr-Plus](https://huggingface.co/datasets/BILGEM-AI/BILGE-Wiki-Tr-Plus) | — | 119,6 MB | 168,8 MB | %6,0 |
+| `finepdfs_edu_tr` | [HuggingFaceFW/finepdfs-edu](https://huggingface.co/datasets/HuggingFaceFW/finepdfs-edu) | `tur_Latn` | 134,5 MB | 189,7 MB | %6,7 |
+| `havadis` | [turkish-nlp-suite/Havadis](https://huggingface.co/datasets/turkish-nlp-suite/Havadis) | — | 74,7 MB | 106,0 MB | %3,7 |
+| `forum_tr` | [turkish-nlp-suite/ForumSohbetleri](https://huggingface.co/datasets/turkish-nlp-suite/ForumSohbetleri) | 11 alt küme | 74,7 MB | 106,0 MB | %3,7 |
+| `ozenli_kultur` | [turkish-nlp-suite/OzenliDerlem](https://huggingface.co/datasets/turkish-nlp-suite/OzenliDerlem) | `KulturHaritasi` | 36,2 MB | 52,1 MB | %1,8 |
+| `ozenli_tekno` | [turkish-nlp-suite/OzenliDerlem](https://huggingface.co/datasets/turkish-nlp-suite/OzenliDerlem) | `TeknoYazilar` | 27,9 MB | 40,4 MB | %1,4 |
+| `ozenli_gezi` | [turkish-nlp-suite/OzenliDerlem](https://huggingface.co/datasets/turkish-nlp-suite/OzenliDerlem) | `GeziNotlari` | 12,9 MB | 19,5 MB | %0,6 |
+| `ozenli_bilim` | [turkish-nlp-suite/OzenliDerlem](https://huggingface.co/datasets/turkish-nlp-suite/OzenliDerlem) | `PopulerBilim` | 14,5 MB | 21,7 MB | %0,7 |
+| `ozenli_kose` | [turkish-nlp-suite/OzenliDerlem](https://huggingface.co/datasets/turkish-nlp-suite/OzenliDerlem) | `YazarinKaleminden` | 4,5 MB | 7,7 MB | %0,2 |
+| `ozenli_masal` | [turkish-nlp-suite/OzenliDerlem](https://huggingface.co/datasets/turkish-nlp-suite/OzenliDerlem) | `MasalMasal` | 1,3 MB | 3,3 MB | %0,1 |
+| `wikisource_tr` | [wikimedia/wikisource](https://huggingface.co/datasets/wikimedia/wikisource) | `20231201.tr` | 7,5 MB | 11,9 MB | %0,4 |
+| `bilge_stories` | [BILGEM-AI/BILGE-Synthetic-Stories](https://huggingface.co/datasets/BILGEM-AI/BILGE-Synthetic-Stories) | — | 67,3 MB | 95,6 MB | %3,4 |
+| `bilge_math` | [BILGEM-AI/BILGE-Synthetic-Math](https://huggingface.co/datasets/BILGEM-AI/BILGE-Synthetic-Math) | — | 74,7 MB | 106,0 MB | %3,7 |
+| `recipes_tr` | [Ethosoft/Turkish-Recipe-Corpus](https://huggingface.co/datasets/Ethosoft/Turkish-Recipe-Corpus) | `structured` | 4,5 MB | 7,7 MB | %0,2 |
+| **Toplam** | | | **1.006,1 MB** | **1.429,5 MB** | **%50,3** |
+
+**İngilizce**
+
+| Kaynak | Veri seti | Alt küme | Eğitim verisi | İndirilen (ham) | Pay |
+|---|---|---|---:|---:|---:|
+| `fineweb_edu_en` | [HuggingFaceFW/fineweb-edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu) | `sample-10BT` | 485,7 MB | 681,4 MB | %24,3 |
+| `cosmopedia_en` | [HuggingFaceTB/cosmopedia](https://huggingface.co/datasets/HuggingFaceTB/cosmopedia) | 6 alt küme | 186,8 MB | 263,0 MB | %9,3 |
+| `wiki_en` | [wikimedia/wikipedia](https://huggingface.co/datasets/wikimedia/wikipedia) | `20231101.en` | 149,5 MB | 210,6 MB | %7,5 |
+| `gutenberg_en` | [manu/project_gutenberg](https://huggingface.co/datasets/manu/project_gutenberg) | — | 97,1 MB | 137,4 MB | %4,9 |
+| `finemath_en` | [HuggingFaceTB/finemath](https://huggingface.co/datasets/HuggingFaceTB/finemath) | `finemath-4plus` | 74,7 MB | 106,0 MB | %3,7 |
+| **Toplam** | | | **993,9 MB** | **1.398,5 MB** | **%49,7** |
+
+Kontrol: `scripts/data/process.py` sonunda `TR … GB · EN … GB` satırında iki dil de görünmelidir.
+İlk Colab denemesinde indirme 5. kaynakta (ForumSohbetleri, alt küme adı eksikti) durduğu için
+yalnızca ilk 4 Türkçe kaynakla (~0,68 GB, %100 TR) eğitim yapıldı; bu yüzden işleme artık eksik
+kaynak varsa çalışmaz ([DEVLOG.md](../../DEVLOG.md)).
 
 ## 1. Ön eğitim: Türkçe (%50)
 
@@ -36,7 +87,7 @@ Her dilde tek bir dev web derlemi yerine çok sayıda farklı alandan seçilmiş
 | Kültür ve sanat | [turkish-nlp-suite/OzenliDerlem](https://huggingface.co/datasets/turkish-nlp-suite/OzenliDerlem) | `KulturHaritasi` | Tamamı (133 bin) | 485 MB | 1 | CC BY-SA 4.0 |
 | Teknoloji | OzenliDerlem | `TeknoYazilar` | Tamamı (161 bin) | 373 MB | 1 | CC BY-SA 4.0 |
 | Gezi yazıları | OzenliDerlem | `GeziNotlari` | Tamamı (33 bin) | 173 MB | 1 | CC BY-SA 4.0 |
-| Popüler bilim | OzenliDerlem | `PopularBilim` | Tamamı (23 bin) | 97 MB | 2 | CC BY-SA 4.0 |
+| Popüler bilim | OzenliDerlem | `PopulerBilim` | Tamamı (23 bin) | 97 MB | 2 | CC BY-SA 4.0 |
 | Köşe yazıları | OzenliDerlem | `YazarinKaleminden` | Tamamı (75 bin) | ~60 MB | 1 | CC BY-SA 4.0 |
 | Masallar | OzenliDerlem | `MasalMasal` | Tamamı (2,6 bin) | 9 MB | 2 | CC BY-SA 4.0 |
 | Klasik metinler | [wikimedia/wikisource](https://huggingface.co/datasets/wikimedia/wikisource) | `20231201.tr` | Tamamı (7,2 bin metin) | ölçülecek | 2 | CC BY-SA 3.0 / GFDL |
@@ -136,9 +187,12 @@ kısmını eleyeceği için indirme hedefin 1,4 katını alır (`--overfetch`).
 - Her kaynağın örnekleme ağırlığı `report.json`'daki `seen_bytes` (benzersiz bayt × tur) değeridir.
 - İndirmede ham dosyası tamamlanmış, işlemede `<ad>.done` ile işaretlenmiş kaynaklar atlanır; yarıda kalan adım yeniden çalıştırılınca devam eder.
   (Tekrar ayıklama hafızası yeniden başlatmada sıfırlanır.)
-- Doğrulanması gerekenler (ilk çalıştırmada): OzenliDerlem alt kümelerinin `data_dir` ile yüklenmesi,
-  FineWeb2-HQ'da `columns=["text"]`, Wikisource'un Türkçe boyutu (koddaki 50 MB tahmindir),
-  BILGE-Wiki için `quality_score` eşiği (varsayılan: filtre yok), SFT setlerinin sütun adları.
+- Colab'da indirildi: FineWeb2-HQ (`columns=["text"]` ile), BILGE-Wiki, FinePDFs-Edu, Havadis.
+- Hub sayfalarından kontrol edildi (27 Aralık 2026): ForumSohbetleri ve OzenliDerlem alt kümeleri
+  config adıyla yüklenir (ForumSohbetleri'nde 11 forum; OzenliDerlem'de `PopulerBilim`), diğer
+  kaynakların config, bölüm ve `text` sütunları. Wikisource'un Türkçe bölümü 7,2 bin metin.
+- Hâlâ doğrulanacak: BILGE-Wiki için `quality_score` eşiği (varsayılan: filtre yok), SFT setlerinin
+  sütun adları. Bir kaynak inemezse indirme diğerleriyle devam eder ve hatayı `download.json`'a yazar.
 
 ## 4. Sohbet eğitimi (SFT)
 

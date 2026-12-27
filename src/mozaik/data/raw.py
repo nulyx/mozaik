@@ -96,12 +96,23 @@ def download_pretraining(
                     stats["exhausted"] = False
                     return
 
-        _write_rows(path, rows())
-        bar.close()
+        _download_one(path, rows, stats, bar, source.name)
         report["sources"][source.name] = stats
         _save(report_path, report)
     _save(report_path, report)
     return report
+
+
+def _download_one(path: Path, rows, stats: dict, bar, name: str) -> None:
+    """Write one source; on any error keep going with the next source and record why."""
+    try:
+        _write_rows(path, rows())
+    except Exception as exc:  # network, missing config, bad file: one source must not stop the rest
+        path.with_name(path.name + ".part").unlink(missing_ok=True)
+        stats["error"] = f"{type(exc).__name__}: {exc}"[:500]
+        tqdm.write(f"HATA {name}: {stats['error']}")
+    finally:
+        bar.close()
 
 
 def download_sft(
@@ -140,8 +151,7 @@ def download_sft(
                     stats["exhausted"] = False
                     return
 
-        _write_rows(path, rows())
-        bar.close()
+        _download_one(path, rows, stats, bar, source.name)
         report["sources"][source.name] = stats
         _save(report_path, report)
     _save(report_path, report)
@@ -171,3 +181,27 @@ def raw_conversations(raw_dir: str | Path) -> ConversationStreams:
 def available_sources(raw_dir: str | Path) -> list[str]:
     """Names of sources with a complete raw file."""
     return sorted(p.name.removesuffix(".jsonl.gz") for p in Path(raw_dir).glob("*.jsonl.gz"))
+
+
+def expected_sources(target: str) -> list[str]:
+    """Every source a target needs: the 20 pretraining sources, or the SFT sources."""
+    if target == "sft":
+        return [s.name for s in SFT_SOURCES]
+    return [s.name for s in get_sources()]
+
+
+def missing_sources(raw_dir: str | Path, target: str) -> list[str]:
+    """Sources of ``target`` without a complete raw file (not downloaded, or failed)."""
+    done = set(available_sources(raw_dir)) if Path(raw_dir).exists() else set()
+    return [n for n in expected_sources(target) if n not in done]
+
+
+def missing_processed(data_dir: str | Path, target: str) -> list[str]:
+    """Sources of ``target`` that are not in ``<data_dir>/report.json`` yet."""
+    report = Path(data_dir) / "report.json"
+    done = (
+        set(json.loads(report.read_text(encoding="utf-8")).get("sources", {}))
+        if report.exists()
+        else set()
+    )
+    return [n for n in expected_sources(target) if n not in done]

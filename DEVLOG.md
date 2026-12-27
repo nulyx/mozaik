@@ -267,5 +267,19 @@
   (kullanıcı denedi). Giriş terminal değil de boru (pipe) olduğunda da dinleniyor; satır olarak `q`.
   Borudan `q` gönderilen denemede 237. adımda checkpoint kaydedilip çıkıldı.
 
+### İlk Colab pilotu ve veri düzeltmeleri (v0.8.5)
+- **İlk pilot (L4):** 2.594 adım, 38 dk, lr 5e-3 (kullanıcı seçti), kararlı. Doğrulama BPB (TR):
+  1.000. adım 2,000 → 2.000. adım 1,922 → son 1,731. Türkçe örnekler dilbilgisi olarak büyük ölçüde
+  düzgün, anlam zayıf.
+- **Sorun:** Yalnızca 20 kaynağın ilk 4'ü indi (0,68 GB, %100 TR). İndirme 5. kaynakta durdu:
+  ForumSohbetleri 11 config'e bölünmüş, config verilmeden yüklenemiyor. `%run` hatada hücreyi
+  durdurmadığı için işleme ve eğitim 4 kaynakla sürdü. İngilizce istemler Türkçe devam etti.
+- **Düzeltmeler:** ForumSohbetleri 11 forum config'i (round-robin); OzenliDerlem `data_dir` yerine
+  config adı, `PopularBilim` → `PopulerBilim`. Diğer 14 kaynak Hub'dan kontrol edildi. İndirme bir
+  kaynakta hata olunca devam eder, hatayı `download.json`'a yazar ve sonunda çıkış kodu 1 döner.
+  İşleme eksik kaynak varsa çalışmaz (`--allow-missing` ile zorlanabilir). Notebook'lar eksik
+  kaynakta hata verip durur; yerel veri kopyası Drive'daki veri değişince yenilenir.
+- `docs/tasarim/veri.md`: kaynak kaynak pilot verisi tablosu (eğitim ve ham indirme miktarları).
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

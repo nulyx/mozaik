@@ -96,3 +96,46 @@ def test_sft_download_then_process(tmp_path):
     )
     assert processed["sources"]["aya_tr"]["conversations"] == 10_000
     assert processed["train"] + processed["validation"] == 10_010
+
+
+def test_a_failing_source_does_not_stop_the_download(tmp_path, monkeypatch):
+    """The first Colab run stopped at ForumSohbetleri (missing config) and lost 16 sources."""
+    from mozaik.data.raw import missing_processed, missing_sources
+
+    monkeypatch.setattr("mozaik.data.sources.PILOT_TOTAL_BYTES", 200_000)
+
+    def streams(source):
+        if source.name == "forum_tr":
+            raise ValueError("Config name is missing.")
+        yield from _texts(source)
+
+    names = ["havadis", "forum_tr", "wiki_en"]
+    report = download_pretraining(tmp_path, "pilot", names, streams, validation_bytes=0, quiet=True)
+    assert "Config name is missing" in report["sources"]["forum_tr"]["error"]
+    assert available_sources(tmp_path) == ["havadis", "wiki_en"]
+    assert not list(tmp_path.glob("*.part"))
+    missing = missing_sources(tmp_path, "pilot")
+    assert "forum_tr" in missing and "havadis" not in missing and len(missing) == 18
+    assert len(missing_processed(tmp_path / "none", "pilot")) == 20
+
+    # Running again only retries what is missing.
+    report = download_pretraining(tmp_path, "pilot", names, _texts, validation_bytes=0, quiet=True)
+    assert "error" not in report["sources"]["forum_tr"]
+    assert available_sources(tmp_path) == ["forum_tr", "havadis", "wiki_en"]
+
+
+def test_multi_config_sources_list_their_configs():
+    from mozaik.data.sources import SOURCES_BY_NAME
+
+    forum = SOURCES_BY_NAME["forum_tr"]
+    assert len(forum.extra["configs"]) == 11 and "kadinlarklubu" in forum.extra["configs"]
+    ozenli = [s for s in SOURCES_BY_NAME.values() if s.hf_id == "turkish-nlp-suite/OzenliDerlem"]
+    assert {s.config for s in ozenli} == {
+        "KulturHaritasi",
+        "TeknoYazilar",
+        "GeziNotlari",
+        "PopulerBilim",
+        "YazarinKaleminden",
+        "MasalMasal",
+    }
+    assert all(s.data_dir is None for s in ozenli)

@@ -309,6 +309,25 @@ def test_process_script_reads_raw_files(tmp_path):
     download_pretraining(
         raw, "pilot", ["havadis", "wiki_en"], texts, validation_bytes=2000, quiet=True
     )
+    # Only 2 of 20 sources downloaded: processing everything must refuse instead of
+    # silently changing the mixture (the first Colab pilot trained on 4 Turkish sources).
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts/data/process.py"),
+            "--target",
+            "pilot",
+            "--raw-dir",
+            str(raw),
+            "--data-dir",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode != 0 and "fineweb2_hq_tr" in proc.stderr and "download.py" in proc.stderr
+    assert not (out / "report.json").exists()
+
     result = run(
         "data/process.py",
         "--target",
@@ -317,6 +336,8 @@ def test_process_script_reads_raw_files(tmp_path):
         str(raw),
         "--data-dir",
         str(out),
+        "--sources",
+        "havadis,wiki_en",
         "--validation-bytes",
         "2000",
         "--quiet",
@@ -342,6 +363,7 @@ def test_process_script_reads_raw_files(tmp_path):
         str(tmp_path / "raw_sft"),
         "--data-dir",
         str(tmp_path / "sft"),
+        "--allow-missing",
         "--identity-count",
         "5",
         "--quiet",
