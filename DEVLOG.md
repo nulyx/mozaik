@@ -17,5 +17,12 @@
 - Global transformer 8 hecede bir çalıştığı için ~300M kapasite, ~55M'lik bir modelin maliyetine eğitiliyor.
 - Kısıt işlem değil veri; MoE bu yüzden ertelendi.
 
+### Proje altyapısı (v0.1.0)
+- `AGENTS.md`: commit/push, test/lint, sürümleme, belge ve modüler yapı kuralları.
+- `pyproject.toml`: paket `seslem`, hatchling; `train` (torch, datasets) ve `dev` (pytest, ruff) grupları.
+- Kod `src/seslem/` altında alt paketlere ayrıldı: tokenizer, data, model, train, eval.
+- `tests/`, `notebooks/`, `docs/gelistirme.md` eklendi.
+- Sürüm tutarlılığı testi: `pyproject.toml` ile `__version__` aynı olmalı.
+
 **Sonraki adım**
 - Hece tokenizer'ı: heceleme kuralları, sözlük, harf ve bayt yedeği, kayıpsız geri kurma testleri.
