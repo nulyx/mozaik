@@ -43,7 +43,7 @@ Modele dili öğreten ana eğitim. Girdi, [veri.md](../tasarim/veri.md)'deki kar
 | Toplam | ~26,7 milyar bayt (parametre başına ~90; %50 TR, %50 EN) |
 | Adım sayısı | ~27 bin |
 | Optimizer | AdamW (β₁ 0,9, β₂ 0,95, ε 1e-8), ağırlık azaltma 0,1 |
-| Öğrenme oranı | Tepe 6e-4 |
+| Öğrenme oranı | Tepe 4e-4 |
 | Program | WSD: 1.000 adım ısınma → sabit → son %10'da doğrusal azalma |
 | Gradyan kırpma | 1,0 |
 | Checkpoint | 30 dakikada bir + her aşama sonunda |

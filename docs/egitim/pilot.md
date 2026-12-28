@@ -137,7 +137,7 @@ Pilot ancak bunların hepsi sağlanınca başarılı sayılır:
 
 `configs/pilot.toml`'daki tepe öğrenme oranı 1,5e-3; başka bir değer `--lr` ile verilir. İlk Colab
 pilotunda 5e-3 (L4, bf16) kararlı çalıştı. Büyük modellerde genelde daha düşük oran gerekir;
-300M için başlangıç 6e-4.
+300M için başlangıç 4e-4.
 
 ## Pilottan sonra
 

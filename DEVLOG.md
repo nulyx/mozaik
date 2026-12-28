@@ -320,5 +320,9 @@
 - **Karar:** Uyarı iki kez gözden kaçtığı için, verisini kaydetmeyen (v0.8.8 öncesi) checkpoint'ten
   devam artık engelleniyor; bilerek devam için `--trust-checkpoint`.
 
+### Base öğrenme oranı 4e-4 (v0.8.12)
+- **Karar:** Pilotta 5e-3 tam veride sıfırdan başlayınca çöktü (BPB ~4,3'te takıldı); 1,5e-3 sorunsuz.
+  Bu yüzden 300M base için 6e-4 yerine daha güvenli 4e-4 (T4'te fp16, küçük batch).
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.
