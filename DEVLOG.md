@@ -302,5 +302,10 @@
 - Colab'da hata satırında yeni kod görünüp eski kod çalışıyorsa çekirdek eski modülü tutuyordur:
   kurulum hücresi (v0.8.6+) ya da oturumu yeniden başlatmak çözer.
 
+### Öğrenme oranı denemesi kaldırıldı, sunucu notları (v0.8.9)
+- **Karar:** `scripts/pilot/train.py`'deki `--lr-sweep` / `--sweep-steps` kaldırıldı; öğrenme oranı
+  `--lr` ya da yapılandırma dosyasıyla verilir.
+- README: sunucuda çalıştırma (tmux, telefondan izleme, rsync ile indirme, rclone ile Drive'a gönderme).
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

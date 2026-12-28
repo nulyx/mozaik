@@ -11,7 +11,7 @@
 <br>
 
 ![Durum](https://img.shields.io/badge/durum-geliştirme-orange?style=for-the-badge)
-![Sürüm](https://img.shields.io/badge/sürüm-0.8.8-blue?style=for-the-badge)
+![Sürüm](https://img.shields.io/badge/sürüm-0.8.9-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=testler&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -176,6 +176,45 @@ tamamlanan adımın checkpoint'i kaydedilir ve eğitim düzgünce kapanır. Ayn�
 `--checkpoint-dir` ile çalışır; final model yoksa son checkpoint (`last.pt`) kullanılır.
 
 Eğitimde ilerleme çubuğu kalan süreyi ve canlı BPB'yi gösterir.
+
+### 🖥️ Sunucuda (SSH) çalıştırmak
+
+**tmux:** Komutları bir tmux oturumunda başlatın; SSH bağlantısı kopsa ya da terminal kapansa da
+çalışmaya devam ederler, sonra aynı ekrana geri dönülür.
+
+```bash
+sudo apt install tmux              # if it is not installed
+tmux new -s mozaik                 # new session named "mozaik"
+bash scripts/bash/pilot.sh         # start the job inside it
+```
+
+| İşlem | Nasıl |
+|---|---|
+| Oturumdan ayrılmak (iş sürer) | `Ctrl+B`, sonra `D`; ardından SSH'den çıkılabilir |
+| Geri dönmek | SSH ile bağlanıp `tmux attach -t mozaik` |
+| Oturumları listelemek | `tmux ls` |
+| Eski çıktıda gezinmek | `Ctrl+B`, sonra `[`; ok tuşları, çıkmak için `q` |
+| Eğitimi durdurmak | Oturuma bağlanıp `q` (checkpoint kaydedilir) |
+
+**Telefondan izlemek:** Telefona bir SSH uygulaması (ör. Termius) kurup sunucuya bağlanın ve
+`tmux attach -t mozaik` yazın. `Ctrl` tuşu uygulamanın klavye üstündeki ek tuş sırasındadır.
+
+**Veriyi bilgisayara indirmek (rsync):** Bilgisayarda çalıştırılır; kesilirse aynı komut kaldığı
+yerden sürdürür.
+
+```bash
+rsync -avP kullanici@sunucu_ip:/yol/mozaik/data/pilot/ ./data/pilot/
+```
+
+Windows'ta rsync yoksa `scp -r kullanici@sunucu_ip:/yol/mozaik/data/pilot .` (kesilince baştan
+başlar) ya da WinSCP gibi bir program kullanılabilir.
+
+**Veriyi Google Drive'a göndermek (rclone):** Veriyi Colab'da kullanmak için bilgisayara indirmeden
+doğrudan sunucudan Drive'a gönderin. Sunucuda bir kez `rclone config` ile Drive hesabı bağlanır:
+
+```bash
+rclone copy /yol/mozaik/data/full drive:mozaik/data/full -P
+```
 
 ▶️ Tüm betikler ve seçenekler: [docs/kullanim/betikler.md](docs/kullanim/betikler.md) ·
 🧪 Pilot: [docs/egitim/pilot.md](docs/egitim/pilot.md) · ⚙️ Ayarlar: [configs/](configs/)

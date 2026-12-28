@@ -154,27 +154,6 @@ def test_pilot_scripts(work):
     assert report.with_suffix(".json").exists()
 
 
-def test_pilot_lr_sweep(work):
-    ckpt = work / "sweep"
-    out = run(
-        "pilot/train.py",
-        "--config",
-        TINY,
-        "--data-dir",
-        str(work / "data"),
-        "--checkpoint-dir",
-        str(ckpt),
-        "--lr-sweep",
-        "1e-3,3e-3",
-        "--sweep-steps",
-        "4",
-        "--quiet",
-    )
-    assert "En iyi" in out
-    assert (ckpt / "lr_sweep" / "lr_sweep.md").exists()
-    assert (ckpt / "lr_sweep" / "lr_0.003" / "mozaik-tiny-base.pt").exists()
-
-
 def test_base_then_sft_scripts(work):
     data, base_dir, sft_dir = str(work / "data"), work / "base", work / "sft_ckpt"
     out = run(

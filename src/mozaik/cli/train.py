@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
@@ -53,13 +52,6 @@ def _parser(profile: Profile) -> argparse.ArgumentParser:
     parser.add_argument("--seed", type=int)
     parser.add_argument("--quiet", action="store_true", default=None, help="no progress bars")
     parser.add_argument("--no-plot", action="store_true", help="do not draw curves.png at the end")
-    if profile.name == "pilot":
-        parser.add_argument(
-            "--lr-sweep",
-            metavar="LRS",
-            help="instead of training: short runs with these learning rates, e.g. 7.5e-4,1.5e-3,3e-3",
-        )
-        parser.add_argument("--sweep-steps", type=int, default=2000, help="steps per learning rate")
     return parser
 
 
@@ -142,62 +134,7 @@ def _run(cfg, plot: bool) -> dict:
     return result
 
 
-def _sweep(args: argparse.Namespace, profile: Profile) -> None:
-    from mozaik.train.trainer import summarize_validation
-
-    base = _load(args, profile)
-    root = Path(base.out) / "lr_sweep"
-    results = {}
-    for lr in [float(x) for x in args.lr_sweep.split(",") if x]:
-        print(f"==== öğrenme oranı {lr:g} ====")
-        cfg = _load(
-            args,
-            profile,
-            lr=lr,
-            out=str(root / f"lr_{lr:g}"),
-            steps=args.sweep_steps,
-            warmup=args.warmup or max(args.sweep_steps // 10, 1),
-            sample_every=max(args.sweep_steps // 2, 1),
-            eval_every=args.sweep_steps,
-            resume="auto",
-        )
-        r = _run(cfg, plot=False)
-        if r.get("stopped"):
-            print("öğrenme oranı denemesi durduruldu; aynı komutla kaldığı yerden devam eder")
-            return
-        langs = _langs(cfg)
-        bpb = summarize_validation(r["validation"], langs)["total"] if r["validation"] else None
-        results[f"{lr:g}"] = {"final_loss": r["loss"], "val_bpb": bpb}
-
-    ranked = sorted(results.items(), key=lambda kv: kv[1]["val_bpb"] or kv[1]["final_loss"])
-    lines = [
-        "# Öğrenme oranı denemesi",
-        "",
-        f"{base.model}, {args.sweep_steps} adım ({args.config})",
-        "",
-        "| Öğrenme oranı | Son kayıp | Doğrulama BPB |",
-        "|---|---:|---:|",
-    ]
-    for lr, v in ranked:
-        bpb = f"{v['val_bpb']:.4f}" if v["val_bpb"] is not None else "—"
-        lines.append(f"| {lr} | {v['final_loss']:.4f} | {bpb} |")
-    lines += ["", f"**En iyi:** {ranked[0][0]} → eğitimde `--lr {ranked[0][0]}`"]
-    root.mkdir(parents=True, exist_ok=True)
-    (root / "lr_sweep.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    (root / "lr_sweep.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
-    print("\n".join(lines))
-
-
-def _langs(cfg) -> dict[str, str]:
-    from mozaik.train.trainer import validation_languages
-
-    return validation_languages(cfg)
-
-
 def main(profile_name: str, argv: list[str] | None = None) -> None:
     profile = PROFILES[profile_name]
     args = _parser(profile).parse_args(argv)
-    if getattr(args, "lr_sweep", None):
-        _sweep(args, profile)
-        return
     _run(_load(args, profile), plot=not args.no_plot)

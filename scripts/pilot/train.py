@@ -1,4 +1,4 @@
-"""Pilot (Mozaik-20M) training with configs/pilot.toml; --lr-sweep for a learning-rate sweep."""
+"""Pilot (Mozaik-20M) training with configs/pilot.toml."""
 
 import sys
 from pathlib import Path

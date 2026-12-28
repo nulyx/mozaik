@@ -26,7 +26,7 @@ data/download.py → data/process.py --target sft   → sft/train.py (base model
 |---|---|---|
 | `data/download.py` | 1. adım: kaynakları Hugging Face'ten akışla indirip ham dosyalara yazar | [veri.md](../tasarim/veri.md) |
 | `data/process.py` | 2. adım: ham veriyi temizler, tekrarları ayıklar, train/val ayırır, eğitim dosyalarını yazar | [veri.md](../tasarim/veri.md) |
-| `pilot/train.py` | Pilot eğitimi; `--lr-sweep` ile öğrenme oranı denemesi | [pilot.md](../egitim/pilot.md) |
+| `pilot/train.py` | Pilot eğitimi | [pilot.md](../egitim/pilot.md) |
 | `pilot/evaluate.py` | Pilot değerlendirmesi: BPB, testler, örnek metinler, hız, rapor | [degerlendirme.md](degerlendirme.md) |
 | `pilot/generate.py` | Pilot ile metin tamamlama; istemi biz yazarız | [cikarim.md](cikarim.md) |
 | `base/train.py` | Mozaik-300M ön eğitimi (`torchrun` ile 15 × T4) | [egitim.md](../egitim/egitim.md) |
@@ -128,7 +128,7 @@ SFT'de: `train.jsonl`, `validation.jsonl`, `report.json`.
 
 ```bash
 python scripts/pilot/train.py --data-dir data/pilot --checkpoint-dir checkpoints/pilot
-python scripts/pilot/train.py --lr-sweep 7.5e-4,1.5e-3,3e-3            # learning-rate sweep
+python scripts/pilot/train.py --lr 5e-3                                  # another learning rate
 
 torchrun --nnodes=4 --nproc_per_node=4 --rdzv_endpoint=<ana_makine>:29500 scripts/base/train.py
 
@@ -147,7 +147,6 @@ torchrun ... scripts/sft/train.py --base checkpoints/base/mozaik-300m-base.pt
 | `--sample-every`, `--eval-every`, `--ckpt-minutes` | Örnek, doğrulama ve checkpoint aralıkları |
 | `--precision`, `--compile` | `auto` (L4/A100: bf16, T4: fp16), `torch.compile` |
 | `--no-plot` | Sonda `curves.png` çizme |
-| `--lr-sweep`, `--sweep-steps` | Yalnızca pilot: kısa denemelerle öğrenme oranı seçimi (varsayılan 2.000 adım) |
 
 **Ekranda canlı olarak:**
 
@@ -192,8 +191,7 @@ checkpoints/pilot/
 ├── step_XXXXXX.pt         # son 3 adım checkpoint'i
 ├── log.jsonl              # adım, kayıp, bpb, lr, hız; doğrulama BPB'si (kaynak ve dil)
 ├── samples.jsonl          # ara örnek metinler
-├── curves.png             # eğitim BPB ve TR / EN / toplam doğrulama BPB grafiği
-└── lr_sweep/              # yalnızca --lr-sweep: denemeler ve lr_sweep.md
+└── curves.png             # eğitim BPB ve TR / EN / toplam doğrulama BPB grafiği
 ```
 
 ## Değerlendirme: `pilot/evaluate.py`, `base/evaluate.py`, `sft/evaluate.py`
@@ -305,7 +303,7 @@ Betiğe verilen ek seçenekler (`"$@"`) eğitim betiğine geçer. Ortak kod `scr
 ## Test
 
 `tests/test_scripts.py` bütün betikleri sahte veriyle, `configs/tiny.toml` modeliyle CPU'da uçtan uca
-çalıştırır: pilot (eğitim, öğrenme oranı denemesi, üretim, değerlendirme), base ve SFT (eğitim,
+çalıştırır: pilot (eğitim, üretim, değerlendirme), base ve SFT (eğitim,
 sohbet, değerlendirme), veri işleme. `tests/test_bash_scripts.py` üç bash betiğini aynı şekilde
 baştan sona çalıştırır; CI'da bash betikleri ayrıca `shellcheck` ile denetlenir.
 `tests/train/test_stop.py` `q` ve kesme ile durdurmayı ve devam etmeyi sınar. `tests/test_docs.py`, belgelerde geçen her betik ve yapılandırma dosyasının

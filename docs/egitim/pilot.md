@@ -64,17 +64,15 @@ Pilot betikleri `scripts/pilot/` altındadır ve ana modelle aynı kodu kullanı
 ```bash
 python scripts/data/download.py --target pilot                     # 1a. veri indirme
 python scripts/data/process.py  --target pilot                     # 1b. veri işleme: ~2 GB, %50 TR / %50 EN
-python scripts/pilot/train.py --lr-sweep 7.5e-4,1.5e-3,3e-3        # 2. öğrenme oranı (isteğe bağlı)
-python scripts/pilot/train.py                                      # 3. eğitim
-python scripts/pilot/evaluate.py                                   # 4. değerlendirme ve rapor
-python scripts/pilot/generate.py                                   # 5. kendi istemlerimizle deneme
+python scripts/pilot/train.py                                      # 2. eğitim
+python scripts/pilot/evaluate.py                                   # 3. değerlendirme ve rapor
+python scripts/pilot/generate.py                                   # 4. kendi istemlerimizle deneme
 ```
 
 | Betik | Görev |
 |---|---|
 | `data/download.py --target pilot` | Kaynakları Hugging Face'ten indirir (`--raw-dir` ile istenen klasöre) |
 | `data/process.py --target pilot` | Ham veriden ~2 GB pilot verisini hazırlar (`--data-dir` ile istenen klasöre) |
-| `pilot/train.py --lr-sweep ...` | Her oranla 2.000 adım; en iyisini `<checkpoint-dir>/lr_sweep/lr_sweep.md`'ye yazar |
 | `pilot/train.py` | Mozaik-20M'i `configs/pilot.toml` ile eğitir; batch ve adım sayısı `"auto"`; canlı BPB; sonunda `curves.png` |
 | `pilot/evaluate.py` | BPB (TR/EN), testler, örnek metinler, hız; `reports/pilot.md` |
 | `pilot/generate.py` | İstemi biz yazarız, model devam ettirir (etkileşimli ya da `--prompt`) |
@@ -135,11 +133,11 @@ Pilot ancak bunların hepsi sağlanınca başarılı sayılır:
 - [ ] Çıkarım çalışıyor: `scripts/pilot/generate.py` metin üretiyor, Türkçe harfler bozulmuyor
 - [ ] Ölçümler kaydedildi: T4 başına bayt/saniye, bellek, GradScaler davranışı
 
-## Öğrenme oranı denemesi
+## Öğrenme oranı
 
-Pilot ucuz olduğu için tepe öğrenme oranı üç değerle kısa (~2.000 adım) denenir:
-**7,5e-4 · 1,5e-3 · 3e-3**. En iyi BPB'yi veren değer pilotun tamamında kullanılır ve 300M için
-referans olur (büyük modellerde genelde daha düşük oran gerekir; 300M için başlangıç 6e-4).
+`configs/pilot.toml`'daki tepe öğrenme oranı 1,5e-3; başka bir değer `--lr` ile verilir. İlk Colab
+pilotunda 5e-3 (L4, bf16) kararlı çalıştı. Büyük modellerde genelde daha düşük oran gerekir;
+300M için başlangıç 6e-4.
 
 ## Pilottan sonra
 
