@@ -348,5 +348,9 @@
   `data/base`, `data/raw/base`). `--target full` uyarıyla `base` olarak kabul edilir.
 - Pilot modeli (Mozaik-20M, 7.630 adım) GitHub Releases'ta `mozaik-20m-v1` olarak yayınlanacak.
 
+### Pilot modeli yayında (28 Aralık 2026)
+- Mozaik-20M base (`mozaik-20m-base.pt`, 91 MB) yayınlandı: [mozaik-20m-v1](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v1).
+  Veri atıfları şimdilik release notunda; `ATTRIBUTION.md` 10. aşamada.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

@@ -126,6 +126,9 @@ python scripts/pilot/evaluate.py                 # report → reports/pilot.md
 python scripts/pilot/generate.py                 # type your own prompts
 ```
 
+Eğitmeden denemek için hazır model: [mozaik-20m-v1](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v1).
+`mozaik-20m-base.pt` dosyasını `checkpoints/pilot/` klasörüne koyup `generate.py`'yi çalıştırın.
+
 ### 🧠 Base: Mozaik-300M
 
 ```bash
