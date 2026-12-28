@@ -231,3 +231,71 @@ def test_resume_trims_log_rows_after_the_checkpoint(tmp_path, data, monkeypatch)
     assert t2.step == 5
     rows = [_json.loads(line)["step"] for line in (out / "log.jsonl").read_text().splitlines()]
     assert max(rows) == 5
+
+
+def test_resume_continues_the_data_instead_of_repeating_it(tmp_path, data, monkeypatch):
+    """After resuming, the next batch is the one an uninterrupted run would have seen."""
+    import numpy as np
+
+    from mozaik.data.loader import PretrainStream, load_mixture
+
+    monkeypatch.setattr(trainer_mod, "KeyStop", _StopAfter(5))
+    first = trainer_mod.Trainer(_cfg(tmp_path, data, steps=20))
+    assert first.train()["step"] == 6  # stopped after 6 steps: 6 x 1 x 2 sequences seen
+
+    monkeypatch.setattr(
+        trainer_mod, "KeyStop", lambda enabled=True, fd=None: KeyStop(enabled=False)
+    )
+    resumed = trainer_mod.Trainer(_cfg(tmp_path, data, steps=20))
+    assert resumed.step == 6 and resumed.data_position == 12
+    batch, _ = next(resumed.batches)
+
+    stream = PretrainStream(load_mixture(data), 128, seed=42)
+    it = iter(stream)
+    expected = [next(it) for _ in range(14)][12:]
+    assert np.array_equal(batch, np.stack(expected))
+
+
+def test_interrupt_inside_a_step_saves_position_of_finished_steps(tmp_path, data, monkeypatch):
+    import torch
+
+    cfg = _cfg(tmp_path, data, steps=20)
+    cfg.grad_accum = 2
+    t = trainer_mod.Trainer(cfg)
+    real = t._to_tensors
+    calls = {"n": 0}
+
+    def to_tensors(ids, mask):  # interrupt in the 2nd micro-batch of step 4
+        calls["n"] += 1
+        if calls["n"] == 8:
+            raise KeyboardInterrupt
+        return real(ids, mask)
+
+    monkeypatch.setattr(t, "_to_tensors", to_tensors)
+    assert t.train()["step"] == 3
+    state = torch.load(tmp_path / "ckpt" / "last.pt", weights_only=False)
+    assert state["extra"]["data_position"] == 3 * 2 * 2  # not the half step that was thrown away
+
+
+def test_sft_batches_skip_matches_iterating():
+    import numpy as np
+
+    from mozaik.data.sft import SftDataset
+
+    convs = [
+        [
+            {"role": "user", "content": f"soru {i}"},
+            {"role": "assistant", "content": "cevap " * (i % 5 + 1)},
+        ]
+        for i in range(23)
+    ]
+    dataset = SftDataset(convs, 512)
+    cfg = trainer_mod.default_config("sft", "mozaik-tiny", micro_batch=4, seed=7)
+    d = trainer_mod.Dist()
+    for n in (0, 3, 6, 9, 14):  # 6 batches per epoch: crosses epoch boundaries
+        full = trainer_mod._sft_batches(cfg, d, dataset)
+        expected = [next(full) for _ in range(n + 4)][n:]
+        it = trainer_mod._sft_batches(cfg, d, dataset, n)
+        got = [next(it) for _ in range(4)]
+        for (a_ids, a_mask), (b_ids, b_mask) in zip(expected, got, strict=True):
+            assert np.array_equal(a_ids, b_ids) and np.array_equal(a_mask, b_mask)

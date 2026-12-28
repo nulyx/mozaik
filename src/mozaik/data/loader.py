@@ -85,25 +85,53 @@ class PretrainStream:
         self.probs = w / w.sum()
         self._orders = [self.rng.permutation(len(e.reader)) for e in entries]
         self._positions = [0] * len(entries)
+        self._buffer = np.zeros(0, dtype=np.uint16)
         self.docs_per_source = [0] * len(entries)
 
-    def _next_doc(self) -> np.ndarray:
+    def _next_index(self) -> tuple[int, int]:
         k = int(self.rng.choice(len(self.entries), p=self.probs))
         if self._positions[k] >= len(self._orders[k]):
             self._orders[k] = self.rng.permutation(len(self.entries[k].reader))
             self._positions[k] = 0
-        i = self._orders[k][self._positions[k]]
+        i = int(self._orders[k][self._positions[k]])
         self._positions[k] += 1
         self.docs_per_source[k] += 1
-        return self.entries[k].reader[int(i)]
+        return k, i
+
+    def _next_doc(self) -> np.ndarray:
+        k, i = self._next_index()
+        return self.entries[k].reader[i]
+
+    def skip(self, n: int) -> None:
+        """Advance by ``n`` sequences without building them (to resume training).
+
+        Uses only document lengths from the index, so it is fast; afterwards the stream yields
+        exactly what it would have yielded after ``n`` sequences.
+        """
+        remaining = n * self.seq_len
+        while remaining > 0:
+            if len(self._buffer):
+                take = min(len(self._buffer), remaining)
+                self._buffer = self._buffer[take:]
+                remaining -= take
+                continue
+            k, i = self._next_index()
+            reader = self.entries[k].reader
+            length = int(reader.offsets[i + 1] - reader.offsets[i]) + 2  # <bos> ... <eos>
+            length += (-length) % BLOCK_SIZE
+            if length <= remaining:
+                remaining -= length
+            else:
+                self._buffer = document_ids(reader[i])[remaining:]
+                remaining = 0
 
     def __iter__(self) -> Iterator[np.ndarray]:
-        buffer = np.zeros(0, dtype=np.uint16)
         while True:
-            while len(buffer) < self.seq_len:
-                buffer = np.concatenate([buffer, document_ids(self._next_doc())])
-            yield buffer[: self.seq_len]
-            buffer = buffer[self.seq_len :]
+            while len(self._buffer) < self.seq_len:
+                self._buffer = np.concatenate([self._buffer, document_ids(self._next_doc())])
+            out = self._buffer[: self.seq_len]
+            self._buffer = self._buffer[self.seq_len :]
+            yield out
 
     def batches(self, batch_size: int) -> Iterator[np.ndarray]:
         """Yield ``(batch_size, seq_len)`` arrays."""

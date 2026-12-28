@@ -164,20 +164,29 @@ def build_optimizer(
 # ---- data ----------------------------------------------------------------------------------
 
 
-def _pretrain_batches(cfg: TrainConfig, d: Dist) -> Iterator[tuple[np.ndarray, None]]:
+def _pretrain_batches(
+    cfg: TrainConfig, d: Dist, skip_sequences: int = 0
+) -> Iterator[tuple[np.ndarray, None]]:
     from mozaik.data.loader import PretrainStream, load_mixture
 
     stream = PretrainStream(load_mixture(cfg.data), cfg.seq_len, seed=cfg.seed, rank=d.rank)
+    stream.skip(skip_sequences)  # resume: continue the data where the checkpoint left it
     for batch in stream.batches(cfg.micro_batch):
         yield batch, None
 
 
-def _sft_batches(cfg: TrainConfig, d: Dist, dataset) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+def _sft_batches(
+    cfg: TrainConfig, d: Dist, dataset, skip_batches: int = 0
+) -> Iterator[tuple[np.ndarray, np.ndarray]]:
     epoch = 0
     while True:
-        yield from dataset.batches(
+        for batch in dataset.batches(
             cfg.micro_batch, seed=cfg.seed + epoch, rank=d.rank, world_size=d.world
-        )
+        ):
+            if skip_batches > 0:  # resume: skip what the checkpoint has already seen
+                skip_batches -= 1
+                continue
+            yield batch
         epoch += 1
 
 
@@ -310,6 +319,8 @@ class Trainer:
         self.step = 0
 
         self.data_fingerprint = data_fingerprint(cfg)
+        self.data_position = 0  # training micro-batch rows (pretraining) / micro-batches (sft) seen
+        self._committed_position = 0  # data_position after the last finished optimizer step
         resume = latest_checkpoint(self.out) if cfg.resume == "auto" else cfg.resume
         self._resumed = bool(resume)
         if resume:
@@ -326,6 +337,11 @@ class Trainer:
                 )
             self.step = int(state["step"])
             self._log(f"devam: {resume} (adım {self.step})")
+            position = (state.get("extra") or {}).get("data_position")
+            if position is None:  # checkpoints before v0.8.10: assume settings did not change
+                rows = cfg.micro_batch if cfg.stage != "sft" else 1
+                position = self.step * cfg.grad_accum * rows
+            self.data_position = self._committed_position = int(position)
             if previous is None:
                 self._log(
                     "uyarı: bu checkpoint veri bilgisi taşımıyor (eski sürüm); aynı veriyle devam ettiğinizden emin olun"
@@ -346,12 +362,14 @@ class Trainer:
             self.sft = SftDataset.from_jsonl(Path(cfg.data) / "train.jsonl", cfg.seq_len)
             per_step = cfg.micro_batch * cfg.grad_accum * self.d.world
             self.total_steps = cfg.steps or max(1, math.ceil(len(self.sft) * cfg.epochs / per_step))
-            self.batches = _sft_batches(cfg, self.d, self.sft)
+            self.batches = _sft_batches(cfg, self.d, self.sft, self.data_position)
         else:
             if cfg.steps is None:
                 raise ValueError("base training needs --steps")
             self.total_steps = cfg.steps
-            self.batches = _pretrain_batches(cfg, self.d)
+            self.batches = _pretrain_batches(cfg, self.d, self.data_position)
+            if self.data_position:
+                self._log(f"veri akışı kaldığı yerden: ilk {self.data_position} dizi atlanıyor")
         self.validation = _validation_sets(cfg) if self.d.main else {}
         self.val_langs = validation_languages(cfg)
         self._log_file = self.out / "log.jsonl"
@@ -441,7 +459,11 @@ class Trainer:
         if not self.d.main:
             return
         cfg_dict = asdict(self.cfg)
-        extra = {"data_fingerprint": self.data_fingerprint, "total_steps": self.total_steps}
+        extra = {
+            "data_fingerprint": self.data_fingerprint,
+            "total_steps": self.total_steps,
+            "data_position": self._committed_position,
+        }
         path = save_checkpoint(
             self.out / f"step_{self.step:06d}.pt",
             self.model,
@@ -531,6 +553,7 @@ class Trainer:
                 total_loss = 0.0
                 for micro in range(cfg.grad_accum):
                     ids, mask = next(self.batches)
+                    self.data_position += ids.shape[0] if cfg.stage != "sft" else 1
                     ids_t, mask_t = self._to_tensors(ids, mask)
                     sync = micro == cfg.grad_accum - 1
                     ctx = model.no_sync() if self.d.world > 1 and not sync else nullcontext()
@@ -549,6 +572,7 @@ class Trainer:
                 self.scaler.update()
                 self.optimizer.zero_grad(set_to_none=True)
                 self.step += 1
+                self._committed_position = self.data_position  # data of finished steps only
                 loss_value = total_loss
                 history.append(loss_value)
                 bar.update(1)

@@ -307,5 +307,14 @@
   `--lr` ya da yapılandırma dosyasıyla verilir.
 - README: sunucuda çalıştırma (tmux, telefondan izleme, rsync ile indirme, rclone ile Drive'a gönderme).
 
+### Devamda veri akışı (v0.8.10)
+- **Hata:** Eğitim checkpoint'ten devam ederken veri akışı aynı tohumla baştan başlıyordu; model ilk
+  verileri tekrar görüyor, verinin sonu hiç görülmüyordu (Colab'da oturumlara bölünen base eğitimi için
+  ciddi). SFT'de de devam 1. turun başından başlıyordu.
+- **Düzeltme:** Checkpoint `data_position` taşıyor (tamamlanan adımlarda okunan dizi / SFT'de mikro
+  batch sayısı; yarım kalan adımın verisi sayılmıyor). `PretrainStream.skip(n)` akışı yalnızca belge
+  uzunluklarıyla ileri sarıyor; SFT ilgili mikro batch'leri atlıyor. Testler: atlama ile kesintisiz
+  akış birebir aynı. Eski checkpoint'lerde konum adım × biriktirme × mikro batch'ten hesaplanıyor.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

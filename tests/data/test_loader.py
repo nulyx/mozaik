@@ -76,3 +76,26 @@ def test_validation_sequences_cover_all_docs(tmp_path):
     total = np.concatenate(seqs)
     assert (total == BOS_ID).sum() == len(docs)
     assert all(len(s) == 64 for s in seqs)
+
+
+def test_skip_matches_iterating(tmp_path):
+    """Resuming: skip(n) then iterate == iterate n + k sequences (same seed)."""
+    import random
+
+    from mozaik.data.loader import PretrainStream, load_mixture
+    from mozaik.data.shards import ShardWriter
+
+    rng = random.Random(0)
+    for name in ("a", "b"):
+        with ShardWriter(tmp_path / name) as w:
+            for _ in range(200):
+                w.write_text("x" * rng.randint(1, 300))  # lengths cross sequence boundaries
+    for n in (0, 1, 7, 40, 123):
+        full = PretrainStream(load_mixture(tmp_path), 64, seed=3)
+        it = iter(full)
+        expected = [next(it) for _ in range(n + 5)][n:]
+        resumed = PretrainStream(load_mixture(tmp_path), 64, seed=3)
+        resumed.skip(n)
+        it2 = iter(resumed)
+        got = [next(it2) for _ in range(5)]
+        assert all(np.array_equal(a, b) for a, b in zip(expected, got, strict=True)), n

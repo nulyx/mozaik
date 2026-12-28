@@ -181,6 +181,9 @@ betiğe ulaşmadığı için orada `q` yerine ■ kullanılır.
   `previous-<tarih>/` alt klasörüne taşınır. Böylece kayıtlar karışmaz.
 - Devam ederken `log.jsonl` ve `samples.jsonl`'daki, checkpoint adımından sonraki satırlar silinir;
   o adımlar yeniden eğitildiği için iki kez yazılmazlar.
+- **Veri de kaldığı yerden sürer:** checkpoint, tamamlanan adımlarda okunan dizi (SFT'de mikro
+  batch) sayısını taşır; devam ederken akış o kadar ileri sarılır (belge uzunluklarıyla, birkaç
+  saniyede). Model aynı veriyi tekrar görmez, verinin sonu atlanmaz.
 
 **Çıktı** (`--checkpoint-dir` altında):
 
