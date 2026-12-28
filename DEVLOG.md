@@ -371,5 +371,13 @@
   okunuyor (`raw_jsonl`). Denendi: `donanimhaber`'in tamamı (162.525 konu, 426 MB) ve 11 forumdan
   karışık 300 MB hatasız okundu.
 
+### README görselleri, emojiler kaldırıldı (v0.8.19)
+- README, PLAN ve `docs/README.md`'deki emojiler kaldırıldı. Yol haritasında ve PLAN'da durumlar
+  yazıyla (Tamam, Kısmen, Sıradaki, Bekliyor); dil rozetinde bayraklar yok.
+- Logoyla aynı karo stilinde yeni görseller (`docs/assets/`): `mimari.svg` (bayt → birim → blok →
+  global transformer → birim → bayt; emojili Mermaid şemasının yerine), `bayt-girdisi.svg` ("Çiçek"
+  bir 16 baytlık blokta) ve bölüm başlıkları için 3 × 3 karo ikonlar (`ikonlar/`). Açık ve koyu
+  temada denendi.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

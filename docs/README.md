@@ -1,6 +1,6 @@
 # Mozaik Belgeleri
 
-## 🧩 Tasarım (`tasarim/`)
+## Tasarım (`tasarim/`)
 
 | Belge | İçerik |
 |---|---|
@@ -8,7 +8,7 @@
 | [tokenizer.md](tasarim/tokenizer.md) | Bayt girdisi: özel tokenler, blok hizalaması, sohbet şablonu |
 | [mimari.md](tasarim/mimari.md) | Model mimarisi, parametre ve işlem hesabı, nedensellik, üretim |
 
-## 🏋️ Eğitim (`egitim/`)
+## Eğitim (`egitim/`)
 
 | Belge | İçerik |
 |---|---|
@@ -16,7 +16,7 @@
 | [egitim.md](egitim/egitim.md) | Donanım, ön eğitim ve SFT, ara örnek çıktılar, süre |
 | [yapilandirma.md](egitim/yapilandirma.md) | `configs/*.toml`: model ve eğitim ayarları, `extends`, `"auto"` değerler |
 
-## ▶️ Kullanım (`kullanim/`)
+## Kullanım (`kullanim/`)
 
 | Belge | İçerik |
 |---|---|
@@ -24,7 +24,7 @@
 | [cikarim.md](kullanim/cikarim.md) | Üretim, KV ve konvolüsyon önbelleği, niceleme, örnekleme |
 | [degerlendirme.md](kullanim/degerlendirme.md) | BPB, testler, sohbet örnekleri, rapor |
 
-## 🛠️ Geliştirme (`gelistirme/`)
+## Geliştirme (`gelistirme/`)
 
 | Belge | İçerik |
 |---|---|

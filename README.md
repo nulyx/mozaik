@@ -11,7 +11,7 @@
 <br>
 
 ![Durum](https://img.shields.io/badge/durum-geliştirme-orange?style=for-the-badge)
-![Sürüm](https://img.shields.io/badge/sürüm-0.8.18-blue?style=for-the-badge)
+![Sürüm](https://img.shields.io/badge/sürüm-0.8.19-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=testler&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -21,7 +21,7 @@
 ![Girdi](https://img.shields.io/badge/girdi-UTF--8_bayt-455a64?style=flat-square)
 ![Bağlam](https://img.shields.io/badge/bağlam-16K_bayt-ff69b4?style=flat-square)
 ![Sıkıştırma](https://img.shields.io/badge/sıkıştırma-4×4%3D16×-00bcd4?style=flat-square)
-![Dil](https://img.shields.io/badge/dil-🇹🇷_Türkçe_%2B_🇬🇧_English-e30a17?style=flat-square)
+![Dil](https://img.shields.io/badge/dil-Türkçe_%2B_English-e30a17?style=flat-square)
 ![Veri](https://img.shields.io/badge/veri-~26,7B_bayt-ffa000?style=flat-square)
 ![Pilot](https://img.shields.io/badge/pilot-1×L4-76B900?style=flat-square&logo=nvidia&logoColor=white)
 
@@ -29,7 +29,7 @@
 
 ---
 
-## ✨ Mozaik nedir?
+## <img src="docs/assets/ikonlar/nedir.svg" width="26" height="26" alt=""> Mozaik nedir?
 
 **Mozaik**, küçük parçalardan büyük bir resim oluşturur. Bu model de metni en küçük
 parçalarından, **UTF-8 baytlarından** okur ve onları adım adım birleştirerek anlam kurar.
@@ -38,71 +38,58 @@ parçalarından, **UTF-8 baytlarından** okur ve onları adım adım birleştire
 Çoğu dil modeli metni bir tokenizer'la parçalara böler. Mozaik'in tokenizer'ı yoktur: baytlar
 iki aşamada **16 kat** sıkıştırılır, böylece büyük model kısa bir blok dizisi üzerinde çalışır.
 
-> 💡 **Sonuç:** ~295M parametrelik kapasite, bayt başına yalnızca ~27M işlemle eğitilir.
+> **Sonuç:** ~295M parametrelik kapasite, bayt başına yalnızca ~27M işlemle eğitilir.
 
 ---
 
-## 🏗️ Mimari
+## <img src="docs/assets/ikonlar/mimari.svg" width="26" height="26" alt=""> Mimari
 
-```mermaid
-flowchart LR
-    A["📝 Metin"] --> B["🔢 UTF-8<br/>baytları"]
-    B --> C["🗜️ Encoder 1<br/>bayt → 4×"]
-    C --> D["🗜️ Encoder 2<br/>birim → 4×"]
-    D --> E["🧠 Global<br/>Transformer<br/>~271M"]
-    E --> F["🔓 Decoder 2<br/>birim"]
-    F --> G["🔓 Decoder 1<br/>bayt"]
-    G --> H["✍️ Sonraki<br/>baytlar"]
-
-    classDef girdi fill:#e3f2fd,stroke:#1976d2,color:#0d47a1
-    classDef sikistir fill:#fff3e0,stroke:#f57c00,color:#e65100
-    classDef cekirdek fill:#f3e5f5,stroke:#7b1fa2,color:#4a148c
-    classDef cikti fill:#e8f5e9,stroke:#388e3c,color:#1b5e20
-
-    class A,B girdi
-    class C,D sikistir
-    class E cekirdek
-    class F,G,H cikti
-```
+<p align="center">
+<img src="docs/assets/mimari.svg" alt="Mozaik mimarisi: 16 bayt iki aşamada bir bloğa sıkıştırılır, global transformer bloklar üzerinde çalışır, çözücü baytları geri açar" width="100%">
+</p>
 
 | Düzey | Birim | Kabaca | Bağlamda |
 |:--|:--|:--|--:|
-| 🔢 **Bayt** | 1 bayt | harf | 16.384 |
-| 🧩 **Birim** | 4 bayt | hece, kelime parçası | 4.096 |
-| 🧱 **Blok** | 16 bayt | ~2,3 kelime | 1.024 |
+| **Bayt** | 1 bayt | harf | 16.384 |
+| **Birim** | 4 bayt | hece, kelime parçası | 4.096 |
+| **Blok** | 16 bayt | ~2,3 kelime | 1.024 |
 
 | Parça | Görev | Parametre |
 |:--|:--|--:|
-| 🗜️ **Encoder** | Baytları iki aşamada bloklara sıkıştırır | ~13M |
-| 🧠 **Global transformer** | 1.024 blok üzerinde asıl düşünmeyi yapar | ~271M |
-| 🔓 **Yerel decoder** | Blokları önce birimlere, sonra baytlara açar | ~11M |
+| **Encoder** | Baytları iki aşamada bloklara sıkıştırır | ~13M |
+| **Global transformer** | 1.024 blok üzerinde asıl düşünmeyi yapar | ~271M |
+| **Yerel decoder** | Blokları önce birimlere, sonra baytlara açar | ~11M |
 
-📖 Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md) · 🏋️ Eğitim: [docs/egitim.md](docs/egitim/egitim.md) · 📊 Değerlendirme: [docs/degerlendirme.md](docs/kullanim/degerlendirme.md) · ⚡ Çıkarım: [docs/cikarim.md](docs/kullanim/cikarim.md)
+Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md) · Eğitim: [docs/egitim.md](docs/egitim/egitim.md) · Değerlendirme: [docs/degerlendirme.md](docs/kullanim/degerlendirme.md) · Çıkarım: [docs/cikarim.md](docs/kullanim/cikarim.md)
 
 ---
 
-## 🔢 Bayt girdisi
+## <img src="docs/assets/ikonlar/bayt.svg" width="26" height="26" alt=""> Bayt girdisi
+
+<p align="center">
+<img src="docs/assets/bayt-girdisi.svg" alt="Çiçek kelimesi 7 bayt; belge başı ve sonu işaretleri ve dolgu ile 16 baytlık bir blok olur, blok 4 birimden oluşur" width="100%">
+</p>
 
 ```
 "Çiçek"  →  C3 87 · 69 · C3 A7 · 65 · 6B     (5 harf, 7 bayt)
 "Hello"  →  48 · 65 · 6C · 6C · 6F           (5 harf, 5 bayt)
 ```
 
-- ✅ **Tokenizer yok:** 256 bayt + birkaç özel token (sözlük 272)
-- ✅ **Kayıpsız:** `decode(encode(metin)) == metin`
-- ✅ **Evrensel:** Türkçe, İngilizce, emoji, kod; bilinmeyen token yok
-- ✅ **İki dile eşit:** Dil seçimi, heceleme ya da sözlük kararı gerekmez
+- **Tokenizer yok:** 256 bayt + birkaç özel token (sözlük 272)
+- **Kayıpsız:** `decode(encode(metin)) == metin`
+- **Evrensel:** Türkçe, İngilizce, emoji, kod; bilinmeyen token yok
+- **İki dile eşit:** Dil seçimi, heceleme ya da sözlük kararı gerekmez
 
-📖 Ayrıntılar: [docs/tokenizer.md](docs/tasarim/tokenizer.md) · 📚 Veri setleri: [docs/veri.md](docs/tasarim/veri.md)
+Ayrıntılar: [docs/tokenizer.md](docs/tasarim/tokenizer.md) · Veri setleri: [docs/veri.md](docs/tasarim/veri.md)
 
 ---
 
-## ⚡ Kullanım
+## <img src="docs/assets/ikonlar/kullanim.svg" width="26" height="26" alt=""> Kullanım
 
 Her model üç adımla hazırlanır: **veriyi indir → veriyi işle → eğit**. İndirme ve işleme ayrı
 betiklerdir; işleme internet gerektirmez ve indirilen ham veriden istendiği kadar tekrarlanabilir.
 
-### 🚀 Tek komutla
+### Tek komutla
 
 İndirme, işleme, eğitim ve değerlendirmeyi sırayla yapan betikler:
 
@@ -115,7 +102,7 @@ ROOT=/content/drive/MyDrive/mozaik bash scripts/bash/pilot.sh   # everything und
 
 Adım adım çalıştırmak için:
 
-### 🧪 Pilot: Mozaik-20M (1 × L4)
+### Pilot: Mozaik-20M (1 × L4)
 
 ```bash
 python scripts/data/download.py --target pilot   # 1. download → data/raw/pilot
@@ -129,7 +116,7 @@ python scripts/pilot/generate.py                 # type your own prompts
 Eğitmeden denemek için hazır model: [mozaik-20m-v1](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v1).
 `mozaik-20m-base.pt` dosyasını `checkpoints/pilot/` klasörüne koyup `generate.py`'yi çalıştırın.
 
-### 🧠 Base: Mozaik-300M
+### Base: Mozaik-300M
 
 ```bash
 python scripts/data/download.py --target base    # 1. download → data/raw/base
@@ -141,7 +128,7 @@ python scripts/base/evaluate.py                  # report → reports/base.md
 python scripts/base/generate.py
 ```
 
-### 💬 Sohbet (SFT): base modelden
+### Sohbet (SFT): base modelden
 
 ```bash
 python scripts/data/download.py --target sft     # 1. download → data/raw/sft
@@ -153,7 +140,7 @@ python scripts/sft/evaluate.py                   # report → reports/sft.md
 python scripts/sft/chat.py                       # chat with the model
 ```
 
-### ☁️ Colab: Google Drive'a kaydetmek
+### Colab: Google Drive'a kaydetmek
 
 Kayıt yerleri argümanla verilir: ham veri `--raw-dir`, işlenmiş veri `--data-dir`, checkpoint'ler
 `--checkpoint-dir`. Drive bağlanıp oraya yazılırsa oturum kapansa da hiçbir şey kaybolmaz:
@@ -171,7 +158,7 @@ Colab hücresinde bu komutları `python` yerine `%run` ile çalıştırın (ör.
 Hazır Colab notebook'ları: [`pilot_train`](notebooks/pilot_train.ipynb) ·
 [`base_train`](notebooks/base_train.ipynb) · [`sft_train`](notebooks/sft_train.ipynb).
 
-### ⏸️ Durdurmak ve devam etmek
+### Durdurmak ve devam etmek
 
 Eğitim sırasında **`q`**'ya basın (Colab'da hücrenin ■ düğmesi, terminalde Ctrl+C da olur): son
 tamamlanan adımın checkpoint'i kaydedilir ve eğitim düzgünce kapanır. Aynı komutu yeniden
@@ -180,7 +167,7 @@ tamamlanan adımın checkpoint'i kaydedilir ve eğitim düzgünce kapanır. Ayn�
 
 Eğitimde ilerleme çubuğu kalan süreyi ve canlı BPB'yi gösterir.
 
-### 🖥️ Sunucuda (SSH) çalıştırmak
+### Sunucuda (SSH) çalıştırmak
 
 **tmux:** Komutları bir tmux oturumunda başlatın; SSH bağlantısı kopsa ya da terminal kapansa da
 çalışmaya devam ederler, sonra aynı ekrana geri dönülür.
@@ -219,8 +206,8 @@ doğrudan sunucudan Drive'a gönderin. Sunucuda bir kez `rclone config` ile Driv
 rclone copy /yol/mozaik/data/base drive:mozaik/data/base -P
 ```
 
-▶️ Tüm betikler ve seçenekler: [docs/kullanim/betikler.md](docs/kullanim/betikler.md) ·
-🧪 Pilot: [docs/egitim/pilot.md](docs/egitim/pilot.md) · ⚙️ Ayarlar: [configs/](configs/)
+Tüm betikler ve seçenekler: [docs/kullanim/betikler.md](docs/kullanim/betikler.md) ·
+Pilot: [docs/egitim/pilot.md](docs/egitim/pilot.md) · Ayarlar: [configs/](configs/)
 
 Python'dan kullanım:
 
@@ -235,43 +222,43 @@ KV önbelleği yalnızca bloklar için tutulduğundan tam bağlamda bile ~25 MB'
 
 ---
 
-## 🗺️ Yol haritası
+## <img src="docs/assets/ikonlar/yol.svg" width="26" height="26" alt=""> Yol haritası
 
 | | Aşama | Durum |
 |:-:|:--|:-:|
-| 0️⃣ | Tasarım: veri, girdi, mimari, eğitim | ✅ |
-| 1️⃣ | Kod: bayt girdisi, veri hattı, model, eğitim, çıkarım, değerlendirme, betikler | ✅ |
-| 2️⃣ | [Pilot](docs/egitim/pilot.md) (Mozaik-20M, bayt + 16×, ~2 GB, 1 × L4) | 🔜 |
-| 3️⃣ | Ön eğitim: Mozaik-300M | ⏳ |
-| 4️⃣ | Sohbet eğitimi (SFT) | ⏳ |
-| 5️⃣ | Karşılaştırma ve rapor | ⏳ |
-| 6️⃣ | Hugging Face'te yayın ve demo | ⏳ |
+| 0 | Tasarım: veri, girdi, mimari, eğitim | Tamamlandı |
+| 1 | Kod: bayt girdisi, veri hattı, model, eğitim, çıkarım, değerlendirme, betikler | Tamamlandı |
+| 2 | [Pilot](docs/egitim/pilot.md) (Mozaik-20M, bayt + 16×, ~2 GB, 1 × L4) | Tamamlandı |
+| 3 | Ön eğitim: Mozaik-300M | Sıradaki |
+| 4 | Sohbet eğitimi (SFT) | Bekliyor |
+| 5 | Karşılaştırma ve rapor | Bekliyor |
+| 6 | Hugging Face'te yayın ve demo | Bekliyor |
 
-📋 Tam plan: [PLAN.md](PLAN.md) · 📓 Günlük: [DEVLOG.md](DEVLOG.md)
+Tam plan: [PLAN.md](PLAN.md) · Günlük: [DEVLOG.md](DEVLOG.md)
 
 ---
 
-## 📁 Proje yapısı
+## <img src="docs/assets/ikonlar/yapi.svg" width="26" height="26" alt=""> Proje yapısı
 
 ```
 mozaik/
-├── 📦 src/mozaik/
-│   ├── tokenizer/   🔢 bayt girdisi, sohbet şablonu
-│   ├── data/        📚 veri hattı, blok hizalaması
-│   ├── model/       🧠 encoder, transformer, decoder
-│   ├── train/       🏋️ eğitim döngüsü
-│   ├── eval/        📊 değerlendirme
-│   └── inference/   ⚡ üretim, KV önbelleği
-├── 🧪 tests/
-├── ⚙️ configs/      model ve eğitim ayarları (TOML)
-├── ▶️ scripts/      data · pilot · base · sft · bash (tek komut)
-├── 📓 notebooks/    Colab: pilot, base ve SFT eğitimi
-└── 📖 docs/         tasarim · egitim · kullanim · gelistirme
+├── src/mozaik/
+│   ├── tokenizer/   bayt girdisi, sohbet şablonu
+│   ├── data/        veri hattı, blok hizalaması
+│   ├── model/       encoder, transformer, decoder
+│   ├── train/       eğitim döngüsü
+│   ├── eval/        değerlendirme
+│   └── inference/   üretim, KV önbelleği
+├── tests/
+├── configs/      model ve eğitim ayarları (TOML)
+├── scripts/      data · pilot · base · sft · bash (tek komut)
+├── notebooks/    Colab: pilot, base ve SFT eğitimi
+└── docs/         tasarim · egitim · kullanim · gelistirme
 ```
 
 ---
 
-## 🚀 Kurulum
+## <img src="docs/assets/ikonlar/kurulum.svg" width="26" height="26" alt=""> Kurulum
 
 ```bash
 git clone https://github.com/nulyx/mozaik
@@ -286,11 +273,11 @@ ruff check . && ruff format --check .   # lint
 pytest                                  # tests
 ```
 
-🛠️ Geliştirme rehberi: [docs/gelistirme.md](docs/gelistirme/gelistirme.md) · 🤖 Ajan kuralları: [AGENTS.md](AGENTS.md)
+Geliştirme rehberi: [docs/gelistirme.md](docs/gelistirme/gelistirme.md) · Ajan kuralları: [AGENTS.md](AGENTS.md)
 
 ---
 
-## 🙏 Teşekkür
+## <img src="docs/assets/ikonlar/tesekkur.svg" width="26" height="26" alt=""> Teşekkür
 
 - **MegaByte** ve **Byte Latent Transformer** (Meta): Bayt tabanlı, hiyerarşik model fikri.
 - **Hourglass Transformer**: Kademeli sıkıştırma.
@@ -300,6 +287,6 @@ pytest                                  # tests
 
 <div align="center">
 
-**Apache 2.0** ile lisanslanmıştır · 🇹🇷 🇬🇧 parça parça, bayt bayt
+**Apache 2.0** ile lisanslanmıştır · parça parça, bayt bayt
 
 </div>
