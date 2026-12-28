@@ -346,7 +346,7 @@
 ### Base verisinin adı: full → base (v0.8.16)
 - **Karar:** Veri hedefleri model adlarıyla aynı: `pilot` / `base` / `sft` (`--target base`,
   `data/base`, `data/raw/base`). `--target full` uyarıyla `base` olarak kabul edilir.
-- Pilot modeli (Mozaik-20M, 7.630 adım) GitHub Releases'ta yayınlandı.
+- Pilot modeli (Mozaik-20M, 7.630 adım) GitHub Releases'ta `mozaik-20m-v1` olarak yayınlanacak.
 
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.
