@@ -13,7 +13,7 @@
 | Belge | İçerik |
 |---|---|
 | [pilot.md](egitim/pilot.md) | Mozaik-20M pilotu: amaç, veri, ayarlar, betikler, kontrol listesi |
-| [egitim.md](egitim/egitim.md) | Donanım (15 × T4), ön eğitim ve SFT, ara örnek çıktılar, süre |
+| [egitim.md](egitim/egitim.md) | Donanım, ön eğitim ve SFT, ara örnek çıktılar, süre |
 | [yapilandirma.md](egitim/yapilandirma.md) | `configs/*.toml`: model ve eğitim ayarları, `extends`, `"auto"` değerler |
 
 ## ▶️ Kullanım (`kullanim/`)

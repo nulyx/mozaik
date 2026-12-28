@@ -7,9 +7,9 @@ Google Drive'a yazılır.
 
 | Notebook | Model | GPU | Not |
 |---|---|---|---|
-| `pilot_train.ipynb` | Mozaik-20M | T4 / L4 | ~1 saat; Drive ~4 GB |
-| `base_train.ipynb` | Mozaik-300M base | A100 / L4 | Tek GPU'da birden fazla oturum; Drive ~45 GB |
-| `sft_train.ipynb` | Mozaik-300M sohbet | A100 / L4 | Base modeli Drive'da olmalı |
+| `pilot_train.ipynb` | Mozaik-20M | 1 × L4 | ~2 saat; Drive ~4 GB |
+| `base_train.ipynb` | Mozaik-300M base | henüz belli değil | Tek GPU'da birden fazla oturum; Drive ~45 GB |
+| `sft_train.ipynb` | Mozaik-300M sohbet | henüz belli değil | Base modeli Drive'da olmalı |
 
 Durdurmak için hücrenin ■ düğmesi: checkpoint kaydedilir, yeniden çalıştırınca devam eder.
 

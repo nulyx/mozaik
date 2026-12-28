@@ -13,9 +13,9 @@ python scripts/pilot/train.py --config configs/tiny.toml --steps 20   # quick CP
 
 | Dosya | Model | Aşama | Donanım |
 |---|---|---|---|
-| `pilot.toml` | Mozaik-20M | ön eğitim | tek T4 / L4 |
-| `mozaik-300m-base.toml` | Mozaik-300M | ön eğitim | 15 × T4 |
-| `mozaik-300m-sft.toml` | Mozaik-300M | sohbet | 15 × T4 |
+| `pilot.toml` | Mozaik-20M | ön eğitim | 1 × L4 |
+| `mozaik-300m-base.toml` | Mozaik-300M | ön eğitim | henüz belli değil |
+| `mozaik-300m-sft.toml` | Mozaik-300M | sohbet | henüz belli değil |
 | `tiny.toml` | test modeli | ön eğitim | CPU |
 
 Ayrıntılar: [docs/egitim/yapilandirma.md](../docs/egitim/yapilandirma.md)

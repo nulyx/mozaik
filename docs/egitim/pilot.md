@@ -44,17 +44,17 @@ tam verinin bir alt kümesidir; tam veri hazırlanırken yeniden kullanılır.
 
 | Ayar | Değer |
 |---|---|
-| Donanım | **Tek T4 ya da L4** (ör. Google Colab'da terminalden) |
-| Mikro batch | T4: 4 dizi · L4: 8 dizi (× 16.384 bayt), GPU'ya göre otomatik |
-| Gradyan biriktirme | Global batch ~256K bayt olacak şekilde (T4: 4, L4: 2 adım) |
+| Donanım | **1 × L4** (Google Colab) |
+| Mikro batch | 8 dizi (× 16.384 bayt), GPU'ya göre otomatik |
+| Gradyan biriktirme | Global batch ~256K bayt olacak şekilde (2 adım) |
 | Global batch | ~256K bayt |
 | Adım sayısı | ~8 bin |
 | Optimizer | AdamW (β₁ 0,9, β₂ 0,95), ağırlık azaltma 0,1 |
 | Öğrenme oranı | Tepe 1,5e-3 (küçük model daha yüksek oran kaldırır) |
 | Program | WSD: 300 adım ısınma → sabit → son %20'de azalma |
-| Hassasiyet | T4: fp16 + GradScaler · L4: bf16 (otomatik) |
+| Hassasiyet | bf16 (otomatik) |
 | Checkpoint | Her 1.000 adımda ve 15 dakikada bir; yarıda kalırsa otomatik devam |
-| Süre | T4: ~45–60 dakika · L4: ~25–35 dakika |
+| Süre | ~2 saat (~1,06 adım/s) |
 
 ## Pilotu çalıştırma
 

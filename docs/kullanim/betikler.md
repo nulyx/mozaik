@@ -29,7 +29,7 @@ data/download.py → data/process.py --target sft   → sft/train.py (base model
 | `pilot/train.py` | Pilot eğitimi | [pilot.md](../egitim/pilot.md) |
 | `pilot/evaluate.py` | Pilot değerlendirmesi: BPB, testler, örnek metinler, hız, rapor | [degerlendirme.md](degerlendirme.md) |
 | `pilot/generate.py` | Pilot ile metin tamamlama; istemi biz yazarız | [cikarim.md](cikarim.md) |
-| `base/train.py` | Mozaik-300M ön eğitimi (`torchrun` ile 15 × T4) | [egitim.md](../egitim/egitim.md) |
+| `base/train.py` | Mozaik-300M ön eğitimi (birden fazla GPU'da `torchrun` ile) | [egitim.md](../egitim/egitim.md) |
 | `base/evaluate.py` | Base model değerlendirmesi | [degerlendirme.md](degerlendirme.md) |
 | `base/generate.py` | Base model ile metin tamamlama | [cikarim.md](cikarim.md) |
 | `sft/train.py` | Sohbet eğitimi; base modelden başlar | [egitim.md](../egitim/egitim.md) |

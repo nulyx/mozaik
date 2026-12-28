@@ -2,23 +2,22 @@
 
 Mozaik-300M'nin donanımı, ön eğitim (base) ve sohbet eğitimi (instruct / SFT).
 
-## Donanım: 15 × T4
+## Donanım
 
-| | Tek T4 | 15 T4 |
-|---|---:|---:|
-| Bellek | 16 GB | 240 GB (toplam) |
-| fp16 teorik | 65 TFLOPS | ~975 TFLOPS |
-| Gerçekçi verim | ~20 TFLOPS | ~300 TFLOPS |
+| Model | Donanım |
+|---|---|
+| Pilot (Mozaik-20M) | **1 × L4** (24 GB, bf16) |
+| Base ve SFT (Mozaik-300M) | Henüz belli değil |
 
-- **Paralellik: veri paralelliği (DDP).** Mozaik-300M tek bir T4'e sığar
-  (~295M × 16 bayt ≈ 4,7 GB + aktivasyon). Her GPU modelin tam kopyasını taşır, yalnızca
+- **Paralellik: veri paralelliği (DDP).** Birden fazla GPU'da `torchrun` ile çalışır. Mozaik-300M
+  16 GB'lık bir GPU'ya sığar (~295M × 16 bayt ≈ 4,7 GB + aktivasyon). Her GPU modelin tam kopyasını taşır, yalnızca
   gradyanlar paylaşılır. Model bölme (FSDP) gerekmez.
 - **GPU'lar aynı kümede olmalı.** DDP, her adımda ~600 MB'lık gradyan alışverişi yapar. GPU'lar
   ayrı Colab/Kaggle hesaplarındaysa birlikte eğitim yapılamaz; ancak ayrı ayrı deneyler koşturulabilir.
 - **Bellek notu:** Dizi başına aktivasyon ~3 GB (tahmin). Gerekirse yalnızca bayt düzeyindeki
   katmanlarda aktivasyon yeniden hesaplama (gradient checkpointing) açılır.
 
-### T4'e özel ayarlar
+### Eski GPU'lar (ör. T4) için ayarlar
 
 | Konu | Ayar | Neden |
 |---|---|---|
@@ -39,7 +38,7 @@ Modele dili öğreten ana eğitim. Girdi, [veri.md](../tasarim/veri.md)'deki kar
 | Bağlam | 16.384 bayt = 1.024 blok (tüm eğitim boyunca) |
 | Mikro batch / GPU | 2 dizi (32.768 bayt) |
 | Gradyan biriktirme | 2 adım |
-| Global batch | 15 × 2 × 2 × 16.384 ≈ **~1M bayt** |
+| Global batch | ~60 dizi × 16.384 ≈ **~1M bayt** (biriktirme GPU sayısına göre) |
 | Toplam | ~26,7 milyar bayt (parametre başına ~90; %50 TR, %50 EN) |
 | Adım sayısı | ~27 bin |
 | Optimizer | AdamW (β₁ 0,9, β₂ 0,95, ε 1e-8), ağırlık azaltma 0,1 |
@@ -51,8 +50,8 @@ Modele dili öğreten ana eğitim. Girdi, [veri.md](../tasarim/veri.md)'deki kar
 ### Çalıştırma
 
 ```bash
-# 15 T4 (e.g. 4 nodes; GPUs per node vary); settings from configs/mozaik-300m-base.toml
-torchrun --nnodes=4 --nproc_per_node=4 --rdzv_endpoint=<ana_makine>:29500 \
+# Several GPUs on one machine; settings from configs/mozaik-300m-base.toml
+torchrun --nproc_per_node=<GPUs> \
     scripts/base/train.py --data-dir data/full --checkpoint-dir checkpoints/base
 
 # Resume from a specific checkpoint (by default the latest one in --checkpoint-dir is used)
@@ -181,14 +180,13 @@ src/mozaik/cli/     # scripts/{data,pilot,base,sft} betiklerinin ortak kodu
 
 ## Süre
 
-| Aşama | Veri | Süre (15 T4) |
-|---|---:|---:|
-| Pilot (Mozaik-20M) | ~2 GB | 1 T4: ~45–60 dk · 15 T4: ~5 dk |
-| Ön eğitim (Mozaik-300M) | ~26,7 milyar bayt | **~6–8 saat** |
-| SFT | ~50 bin konuşma × 2–3 tur | < 30 dakika |
+| Aşama | Veri | Donanım | Süre |
+|---|---:|---|---:|
+| Pilot (Mozaik-20M) | ~2 GB | 1 × L4 | ~2 saat |
+| Ön eğitim (Mozaik-300M) | ~26,7 milyar bayt | henüz belli değil | donanıma bağlı |
+| SFT | ~50 bin konuşma × 2–3 tur | henüz belli değil | donanıma bağlı |
 
-Ön eğitim: 4,35×10¹⁸ FLOP; ~300 TFLOPS ile teorik ~4 saat, bayt düzeyindeki küçük katmanların
-verimsizliğiyle gerçekçi ~6–8 saat.
+Ön eğitim 4,35×10¹⁸ FLOP gerektirir.
 
 ## İzleme
 

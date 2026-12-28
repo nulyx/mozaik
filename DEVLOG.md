@@ -324,5 +324,11 @@
 - **Karar:** Pilotta 5e-3 tam veride sıfırdan başlayınca çöktü (BPB ~4,3'te takıldı); 1,5e-3 sorunsuz.
   Bu yüzden 300M base için 6e-4 yerine daha güvenli 4e-4 (T4'te fp16, küçük batch).
 
+### Donanım: pilot 1 × L4, base ve SFT henüz belli değil (v0.8.13)
+- **Karar:** 15 × T4 planı kaldırıldı. Pilot tek L4 ile eğitiliyor (~2 saat, ~1,06 adım/s);
+  base ve SFT'nin donanımı henüz belli değil. Belgelerde yalnızca pilotun donanımı yazıyor.
+  Kod ve ayarlar değişmedi: base adım başına ~60 dizi (~1M bayt) hedefler, biriktirme GPU
+  sayısına göre ayarlanır.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

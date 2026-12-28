@@ -63,8 +63,8 @@ flowchart LR
 | Pilot (~2 milyar bayt) | — | 4,1×10¹⁶ FLOP |
 
 İşlemin ~%63'ü global transformer'da (16 baytta bir çalışır), kalanı yerel katmanlarda.
-15 T4 ile (fp16, gerçekçi ~20 TFLOPS/kart) ön eğitim teorik olarak ~4 saat eder. Bayt düzeyindeki
-katmanlar küçük matrislerle uzun diziler üzerinde çalıştığı için gerçekçi tahmin **~6–8 saat**.
+Ön eğitimin süresi seçilecek donanıma bağlı (henüz belli değil). Bayt düzeyindeki katmanlar küçük
+matrislerle uzun diziler üzerinde çalıştığı için GPU'lar tepe verimlerinin epey altında çalışır.
 Donanım ve eğitim ayarları: [egitim.md](../egitim/egitim.md).
 
 ## Parçalar

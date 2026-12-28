@@ -11,7 +11,7 @@
 <br>
 
 ![Durum](https://img.shields.io/badge/durum-geliştirme-orange?style=for-the-badge)
-![Sürüm](https://img.shields.io/badge/sürüm-0.8.12-blue?style=for-the-badge)
+![Sürüm](https://img.shields.io/badge/sürüm-0.8.13-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=testler&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -23,7 +23,7 @@
 ![Sıkıştırma](https://img.shields.io/badge/sıkıştırma-4×4%3D16×-00bcd4?style=flat-square)
 ![Dil](https://img.shields.io/badge/dil-🇹🇷_Türkçe_%2B_🇬🇧_English-e30a17?style=flat-square)
 ![Veri](https://img.shields.io/badge/veri-~26,7B_bayt-ffa000?style=flat-square)
-![Donanım](https://img.shields.io/badge/donanım-15×T4-76B900?style=flat-square&logo=nvidia&logoColor=white)
+![Pilot](https://img.shields.io/badge/pilot-1×L4-76B900?style=flat-square&logo=nvidia&logoColor=white)
 
 </div>
 
@@ -115,7 +115,7 @@ ROOT=/content/drive/MyDrive/mozaik bash scripts/bash/pilot.sh   # everything und
 
 Adım adım çalıştırmak için:
 
-### 🧪 Pilot: Mozaik-20M (tek T4 / L4)
+### 🧪 Pilot: Mozaik-20M (1 × L4)
 
 ```bash
 python scripts/data/download.py --target pilot   # 1. download → data/raw/pilot
@@ -126,12 +126,12 @@ python scripts/pilot/evaluate.py                 # report → reports/pilot.md
 python scripts/pilot/generate.py                 # type your own prompts
 ```
 
-### 🧠 Base: Mozaik-300M (15 × T4)
+### 🧠 Base: Mozaik-300M
 
 ```bash
 python scripts/data/download.py --target full    # 1. download → data/raw/full
 python scripts/data/process.py  --target full    # 2. process  → data/full (~26.7 GB seen, 50% TR / 50% EN)
-torchrun --nnodes=4 --nproc_per_node=4 --rdzv_endpoint=<ana_makine>:29500 \
+torchrun --nproc_per_node=<GPU sayısı> \
     scripts/base/train.py                        # 3. train    → checkpoints/base/mozaik-300m-base.pt
 
 python scripts/base/evaluate.py                  # report → reports/base.md
@@ -238,7 +238,7 @@ KV önbelleği yalnızca bloklar için tutulduğundan tam bağlamda bile ~25 MB'
 |:-:|:--|:-:|
 | 0️⃣ | Tasarım: veri, girdi, mimari, eğitim | ✅ |
 | 1️⃣ | Kod: bayt girdisi, veri hattı, model, eğitim, çıkarım, değerlendirme, betikler | ✅ |
-| 2️⃣ | [Pilot](docs/egitim/pilot.md) (Mozaik-20M, bayt + 16×, ~2 GB, tek T4 / L4) | 🔜 |
+| 2️⃣ | [Pilot](docs/egitim/pilot.md) (Mozaik-20M, bayt + 16×, ~2 GB, 1 × L4) | 🔜 |
 | 3️⃣ | Ön eğitim: Mozaik-300M | ⏳ |
 | 4️⃣ | Sohbet eğitimi (SFT) | ⏳ |
 | 5️⃣ | Karşılaştırma ve rapor | ⏳ |

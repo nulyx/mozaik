@@ -1,7 +1,7 @@
-# Mozaik-300M pretraining: ~26.7B bytes, 50 % Turkish / 50 % English, 15 x T4 (docs/egitim/egitim.md).
-# Run with: torchrun --nproc_per_node=... scripts/base/train.py
+# Mozaik-300M pretraining: ~26.7B bytes, 50 % Turkish / 50 % English; hardware not decided yet
+# (docs/egitim/egitim.md). Run with: torchrun --nproc_per_node=<GPUs> scripts/base/train.py
 name = "mozaik-300m"
-description = "Mozaik-300M ön eğitimi, 15 × T4"
+description = "Mozaik-300M ön eğitimi"
 
 [model]
 max_seq_len = 16384
@@ -29,7 +29,7 @@ resume = "auto"
 
 seq_len = 16384
 micro_batch = 2          # per GPU
-grad_accum = 2           # 15 x 2 x 2 x 16,384 = ~1M bytes per step
+grad_accum = 2           # aim for ~60 sequences (~1M bytes) per step: micro x accum x GPUs
 steps = "auto"           # from data/full/report.json and the GPU count (~27k)
 gradient_checkpointing = true
 

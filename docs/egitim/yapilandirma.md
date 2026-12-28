@@ -23,9 +23,9 @@ Betik, dosyanın aşamasını denetler: `sft/train.py` bir base dosyasıyla çal
 
 | Dosya | Model | Aşama | Donanım | Not |
 |---|---|---|---|---|
-| `pilot.toml` | Mozaik-20M (22,7M) | ön eğitim | tek T4 / L4 | batch ve adım `"auto"` |
-| `mozaik-300m-base.toml` | Mozaik-300M (294,9M) | ön eğitim | 15 × T4 | gradient checkpointing açık |
-| `mozaik-300m-sft.toml` | Mozaik-300M | sohbet | 15 × T4 | `mozaik-300m-base.toml`'dan türer |
+| `pilot.toml` | Mozaik-20M (22,7M) | ön eğitim | 1 × L4 | batch ve adım `"auto"` |
+| `mozaik-300m-base.toml` | Mozaik-300M (294,9M) | ön eğitim | henüz belli değil | gradient checkpointing açık |
+| `mozaik-300m-sft.toml` | Mozaik-300M | sohbet | henüz belli değil | `mozaik-300m-base.toml`'dan türer |
 | `tiny.toml` | test modeli (0,15M) | ön eğitim | CPU | testler ve hızlı deneme |
 
 ## Biçim

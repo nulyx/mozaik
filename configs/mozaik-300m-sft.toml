@@ -7,7 +7,7 @@ stage = "sft"
 data = "data/sft"
 out = "checkpoints/sft"
 init = "checkpoints/base/mozaik-300m-base.pt"
-micro_batch = 4          # 15 x 4 = ~60 conversations per step
+micro_batch = 4          # aim for ~60 conversations per step: micro x accum x GPUs
 grad_accum = 1
 steps = "auto"           # from epochs
 epochs = 3
