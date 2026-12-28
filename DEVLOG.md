@@ -316,5 +316,9 @@
   uzunluklarıyla ileri sarıyor; SFT ilgili mikro batch'leri atlıyor. Testler: atlama ile kesintisiz
   akış birebir aynı. Eski checkpoint'lerde konum adım × biriktirme × mikro batch'ten hesaplanıyor.
 
+### Veri bilgisi olmayan checkpoint engeli (v0.8.11)
+- **Karar:** Uyarı iki kez gözden kaçtığı için, verisini kaydetmeyen (v0.8.8 öncesi) checkpoint'ten
+  devam artık engelleniyor; bilerek devam için `--trust-checkpoint`.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

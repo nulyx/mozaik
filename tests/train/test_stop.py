@@ -299,3 +299,23 @@ def test_sft_batches_skip_matches_iterating():
         got = [next(it) for _ in range(4)]
         for (a_ids, a_mask), (b_ids, b_mask) in zip(expected, got, strict=True):
             assert np.array_equal(a_ids, b_ids) and np.array_equal(a_mask, b_mask)
+
+
+def test_checkpoint_without_data_record_needs_trust(tmp_path, data, monkeypatch):
+    import torch
+
+    monkeypatch.setattr(
+        trainer_mod, "KeyStop", lambda enabled=True, fd=None: KeyStop(enabled=False)
+    )
+    _report(data)
+    trainer_mod.Trainer(_cfg(tmp_path, data, steps=4)).train()
+    last = tmp_path / "ckpt" / "last.pt"
+    state = torch.load(last, weights_only=False)
+    state["extra"].pop("data_fingerprint")  # as saved before v0.8.8
+    torch.save(state, last)
+
+    with pytest.raises(trainer_mod.ResumeError, match="--trust-checkpoint"):
+        trainer_mod.Trainer(_cfg(tmp_path, data, steps=8))
+    cfg = _cfg(tmp_path, data, steps=8)
+    cfg.trust_checkpoint = True
+    assert trainer_mod.Trainer(cfg).step == 4

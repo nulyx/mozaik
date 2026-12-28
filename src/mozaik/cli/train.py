@@ -33,6 +33,12 @@ def _parser(profile: Profile) -> argparse.ArgumentParser:
         "--resume", help="checkpoint to resume from, or 'auto' (latest in checkpoint dir)"
     )
     parser.add_argument("--no-resume", action="store_true", help="start from scratch")
+    parser.add_argument(
+        "--trust-checkpoint",
+        action="store_true",
+        default=None,
+        help="resume from a checkpoint that does not record its data (saved before v0.8.8)",
+    )
     parser.add_argument("--steps", type=int)
     parser.add_argument("--lr", type=float)
     parser.add_argument("--warmup", type=int)
@@ -74,6 +80,7 @@ OVERRIDES = (
     "device",
     "seed",
     "quiet",
+    "trust_checkpoint",
 )
 
 

@@ -45,6 +45,7 @@ class TrainConfig:
     out: str = "checkpoints/pilot"
     init: str | None = None  # weights to start from (SFT starts from the base model)
     resume: str | None = None  # checkpoint path, or "auto" for the latest one in ``out``
+    trust_checkpoint: bool = False  # resume from a checkpoint without data fingerprint
 
     seq_len: int = 16_384
     micro_batch: int | str = 4  # or "auto": by GPU type (autoconf.py)
@@ -335,6 +336,12 @@ class Trainer:
                     "(--checkpoint-dir) ya da --no-resume kullanın (eski eğitim previous-… "
                     "klasörüne taşınır)."
                 )
+            if previous is None and self.data_fingerprint and not cfg.trust_checkpoint:
+                raise ResumeError(
+                    f"{resume}: bu checkpoint'in hangi veriyle eğitildiği bilinmiyor (v0.8.8 öncesi). "
+                    "Yeni bir --checkpoint-dir verin, --no-resume kullanın ya da bilerek devam etmek "
+                    "için --trust-checkpoint ekleyin."
+                )
             self.step = int(state["step"])
             self._log(f"devam: {resume} (adım {self.step})")
             position = (state.get("extra") or {}).get("data_position")
@@ -342,9 +349,9 @@ class Trainer:
                 rows = cfg.micro_batch if cfg.stage != "sft" else 1
                 position = self.step * cfg.grad_accum * rows
             self.data_position = self._committed_position = int(position)
-            if previous is None:
+            if previous is None and self.data_fingerprint:
                 self._log(
-                    "uyarı: bu checkpoint veri bilgisi taşımıyor (eski sürüm); aynı veriyle devam ettiğinizden emin olun"
+                    "uyarı: --trust-checkpoint ile veri bilgisi olmayan checkpoint'ten devam ediliyor"
                 )
 
         self.train_model = self.model

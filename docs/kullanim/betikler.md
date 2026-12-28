@@ -176,7 +176,8 @@ betiğe ulaşmadığı için orada `q` yerine ■ kullanılır.
 
 - Her checkpoint, eğitildiği verinin özetini (`report.json`'dan) taşır. Klasördeki checkpoint başka
   bir veriyle eğitildiyse eğitim devam etmez, açık bir hata verir. Yeni bir `--checkpoint-dir`
-  ya da `--no-resume` gerekir.
+  ya da `--no-resume` gerekir. Verisini kaydetmeyen eski (v0.8.8 öncesi) checkpoint'lerden de devam
+  edilmez; bilerek devam etmek için `--trust-checkpoint` eklenir.
 - `--no-resume` ile sıfırdan başlarken klasördeki eski eğitimin dosyaları silinmez,
   `previous-<tarih>/` alt klasörüne taşınır. Böylece kayıtlar karışmaz.
 - Devam ederken `log.jsonl` ve `samples.jsonl`'daki, checkpoint adımından sonraki satırlar silinir;
