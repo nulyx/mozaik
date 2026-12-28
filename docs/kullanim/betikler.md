@@ -89,18 +89,17 @@ yarım kalan dosya `.part` olarak kalır ve bir sonraki çalıştırmada baştan
 ### 2. `process.py`: işleme
 
 İnternet gerekmez; yalnızca `--raw-dir`'deki ham dosyaları okur. Ön eğitim verisinde metni
-temizler, tam ve yakın tekrarları (MinHash) ayıklar, her kaynaktan ~1 MB'ı doğrulamaya ayırır ve
+temizler, birebir tekrarları ayıklar, her kaynaktan ~1 MB'ı doğrulamaya ayırır ve
 `uint8` bayt + `uint64` dizin dosyalarına yazar. SFT'de konuşmaları denetler, tekrarları ve 16.384
 baytı aşanları ayıklar, kimlik setini ekler ve %2'sini doğrulamaya ayırır.
 
 | Seçenek | Anlamı |
 |---|---|
-| `--target` | `pilot`, `full` ya da `sft` |
+| `--target` | `pilot`, `base` ya da `sft` |
 | `--raw-dir` | `download.py`'nin yazdığı ham veri (varsayılan `data/raw/<target>`) |
 | `--data-dir` | **Eğitim verisinin yazılacağı klasör** (varsayılan `data/<target>`); ör. Drive |
 | `--sources` | Virgülle ayrılmış kaynak adları; boşsa indirilmiş olanların hepsi |
 | `--validation-bytes` | Kaynak başına ayrılan doğrulama metni (varsayılan 1 MB) |
-| `--no-near-dedup` | Yalnızca tam tekrar ayıklama (daha hızlı, daha az bellek) |
 | `--workers` | Temizleme ve tekrar ayıklama için süreç sayısı. Varsayılan: bütün çekirdekler. `--workers N` N çekirdekle sınırlar (ör. başka işlerin de çalıştığı bir sunucuda); çekirdek sayısından büyükse uyarı verip çekirdek sayısını kullanır. Çıktı süreç sayısından bağımsız, birebir aynı. Yalnızca ön eğitim verisi. |
 | `--identity-count` | SFT için kimlik konuşması sayısı (varsayılan 1.500) |
 | `--force` | Tamamlanmış kaynakları yeniden işle |

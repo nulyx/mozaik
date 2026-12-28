@@ -143,8 +143,8 @@ OzenliDerlem'in diğer alt kümeleri (`ViralMedya`, `SusluTrendler`, `Perdearkas
 from datasets import load_dataset
 
 ds = load_dataset("epfml/FineWeb2-HQ", "tur_Latn", split="train", streaming=True, columns=["text"])
-ds = ds.shuffle(seed=42, buffer_size=10_000)
-for example in ds:
+ds = ds.shuffle(seed=42, buffer_size=1)  # file order; rows: byte_shuffle (~64 MB of text)
+for example in byte_shuffle(ds, SHUFFLE_BYTES):
     ...  # clean, convert to bytes, write shard; stop at target size
 ```
 
@@ -152,7 +152,7 @@ for example in ds:
 
 1. Unicode NFC, boşluk ve satır sonu düzeltme.
 2. Çok kısa (< 50 kelime) ve çok tekrarlı belgeleri ele.
-3. Kaynaklar arası tam ve yakın tekrarları MinHash ile ayıkla (ör. Havadis ile FineWeb2-HQ).
+3. Kaynaklar arası birebir tekrarları ayıkla (büyük-küçük harf, noktalama ve boşluk farkı önemsiz).
 4. Sentetik setlerde üretici ön sözlerini ve dili karışmış cümleleri temizle.
 5. Project Gutenberg başlık ve dipnotlarını sil.
 6. Değerlendirme setleriyle çakışan belgeleri ele.
@@ -170,8 +170,8 @@ FineWeb-Edu'dan (İngilizce) tamamlanır.
 src/mozaik/data/
 ├── sources.py    # kaynak kaydı: HF kimliği, alt küme, dil, boyut, tur, biçimlendirici
 ├── cleaning.py   # NFC, boşluk, kısa/tekrarlı belge filtresi, Gutenberg ve sentetik ön söz temizliği
-├── dedup.py      # tam tekrar (karma) + yakın tekrar (MinHash LSH, ~0,7 benzerlik)
-├── parallel.py   # işleme işçileri: temizlik ve tekrar anahtarları paralel, kararlar sırayla
+├── dedup.py      # tam tekrar: sözcük dizisinin karması (yakın tekrar ayıklaması kaldırıldı)
+├── parallel.py   # işleme işçileri: temizlik ve tekrar anahtarı paralel, kararlar sırayla
 ├── shards.py     # .bin (uint8) + .idx (uint64) yazıcı ve bellek eşlemeli okuyucu
 ├── loader.py     # ağırlıklı kaynak karışımı, <bos>…<eos> + 16'ya hizalı paketleme
 ├── sft.py        # SFT kaynak uyarlayıcıları, konuşma doğrulama, SftDataset
@@ -181,9 +181,50 @@ src/mozaik/data/
 ```
 
 İşleme varsayılan olarak bütün çekirdekleri kullanır (`--workers N` ile sınırlanır). Temizlik ve
-tekrar anahtarları (tam karma, MinHash bantları) işçi süreçlerde hesaplanır; tekrar kararları ve
-yazma ana süreçte, belge sırasıyla yapılır. Bu yüzden çıktı süreç sayısından bağımsız olarak
-birebir aynıdır.
+tekrar anahtarı işçi süreçlerde hesaplanır; tekrar kararları ve yazma ana süreçte, belge sırasıyla
+yapılır. Bu yüzden çıktı süreç sayısından bağımsız olarak birebir aynıdır. İşçilere sırada bekleyen
+metin ~256 MB ile sınırlıdır; kitap ve PDF gibi uzun belgelerde de bellek büyümez.
+
+### Bellek
+
+- **İndirme:** Her kaynak ayrı bir alt süreçte iner. Akışla okuyan kütüphaneler (`datasets`,
+  pyarrow) kullandıkları belleği işletim sistemine geri vermediği için tek süreçte bellek
+  kaynaktan kaynağa birikiyordu; ilk tam veri denemesi Colab'ın 12 GB'ında ikinci kaynakta çöktü.
+  Alt süreç bitince belleğin tamamı geri döner. Bir alt süreç ölürse (ör. bellek yetmezse)
+  yalnızca o kaynak hatalı sayılır.
+- **Karıştırma tamponu** satır sayısıyla değil boyutla sınırlıdır (~64 MB metin). 10.000 satırlık
+  bir tampon, satırları kitap ya da PDF olan kaynaklarda GB'larca yer tutuyordu. Dosya sırası
+  ayrıca `datasets` tarafından karıştırılır.
+- Ölçüm (yerel parquet dosyalarıyla, gerçek indirme koduyla): kısa belgeli kaynakta tepe ~1,3 GB,
+  ~500 KB'lık belgelerden oluşan kaynakta ~2,7 GB; kaynak bitince ~0,3 GB'a iner. Uzun belgelerdeki
+  tepenin çoğu `datasets`'in okuma biçiminden geliyor (aynı dosyalar doğrudan pyarrow ile ~0,5 GB).
+
+### Tekrar ayıklama: neden yalnızca birebir tekrar
+
+İlk sürümde birebir tekrarların yanında yakın tekrarlar da (MinHash LSH, ~%70 benzerlik)
+ayıklanıyordu. Pilot verisinde ölçülen sonuç (`report.json`, kaynak başına atılan belge oranı):
+
+| Kaynak | Tekrar | Temizlik | Kaynak | Tekrar | Temizlik |
+|---|---:|---:|---|---:|---:|
+| `fineweb2_hq_tr` | %0,1 | %0,5 | `fineweb_edu_en` | %0,1 | %0,0 |
+| `wiki_tr` | %0,5 | %18,0 | `wiki_en` | %1,4 | %20,0 |
+| `finepdfs_edu_tr` | %0,0 | %5,4 | `cosmopedia_en` | %0,0 | %0,7 |
+| `havadis` | %1,6 | %2,3 | `gutenberg_en` | %0,7 | %0,0 |
+| `forum_tr` | %0,4 | %4,6 | `finemath_en` | %0,1 | %8,6 |
+| `ozenli_kultur` | %2,3 | %2,6 | `ozenli_tekno` | %1,1 | %0,4 |
+| `ozenli_gezi` | %2,0 | %0,9 | `ozenli_kose` | %1,9 | %0,1 |
+| `ozenli_bilim` | %0,3 | %0,3 | `ozenli_masal` | %1,0 | %0,0 |
+| `wikisource_tr` | %0,1 | %28,6 | `recipes_tr` | %0,0 | %1,3 |
+| `bilge_math` | %0,0 | %0,1 | `bilge_stories` | %0,0 | %0,0 |
+
+Tekrar ayıklama verinin yalnızca ~%0,5'ini attı. Büyük kaynaklar yayımlayanları tarafından zaten
+ayıklanmış: FineWeb2 (FineWeb2-HQ'nin temeli) ve FineWeb-Edu MinHash ile; Vikipedi'de her madde bir
+kez bulunuyor; sentetik setlerde tekrar beklenmiyor. Buna karşılık MinHash işleme süresinin tahminen
+~%60–70'ini ve belleğin çoğunu (tam veride ~10–14 GB) harcıyordu. Bu yüzden kaldırıldı; birebir
+tekrar ayıklaması (tam veride ~1 GB) kaldı. Kaçan tek şey, aynı haberin biraz farklı yazılmış hali
+gibi çok benzer ama aynı olmayan belgeler; payları Havadis, forumlar ve Özenli Derlem'de birkaç
+yüzdeyle sınırlı. Temizlikteki yüksek oranlar (Vikipedi, Wikisource) çoğunlukla 50 sözcükten kısa
+sayfalardır.
 
 İndirme ve işleme ayrı adımlardır (`scripts/data/download.py`, `scripts/data/process.py`). Ham veri
 kaynakta geldiği gibi (yalnızca metin alanları seçilmiş) saklanır; böylece temizlik ya da tekrar

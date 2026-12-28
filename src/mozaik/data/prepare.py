@@ -39,7 +39,6 @@ def prepare_pretraining(
     source_names: list[str] | None = None,
     text_streams: TextStreams | None = None,
     validation_bytes: int = 1 * MB,
-    near_dedup: bool = True,
     quiet: bool = False,
     workers: int = 1,
 ) -> dict:
@@ -56,7 +55,7 @@ def prepare_pretraining(
     report = _load_report(report_path)
     report["target"] = target
     streams = text_streams or stream_texts
-    dedup = Deduplicator(near=near_dedup)
+    dedup = Deduplicator()
     sources = get_sources(source_names)
 
     executor = make_executor(workers)
@@ -70,7 +69,6 @@ def prepare_pretraining(
             streams,
             dedup,
             validation_bytes,
-            near_dedup,
             quiet,
             executor,
             workers,
@@ -88,7 +86,6 @@ def _prepare_sources(
     streams,
     dedup,
     validation_bytes,
-    near_dedup,
     quiet,
     executor,
     workers,
@@ -127,13 +124,12 @@ def _prepare_sources(
                 workers,
                 gutenberg=source.strip_gutenberg,
                 synthetic=source.synthetic,
-                near=near_dedup,
             )
-            for data, exact, near in docs:
+            for data, key in docs:
                 if not data:
                     stats["dropped_clean"] += 1
                     continue
-                if dedup.is_duplicate_keys(exact, near):
+                if dedup.is_duplicate_key(key):
                     stats["dropped_dup"] += 1
                     continue
                 if val.num_bytes < validation_bytes:

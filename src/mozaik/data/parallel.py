@@ -1,9 +1,9 @@
 """Worker processes for the processing step (``scripts/data/process.py --workers``).
 
 The expensive, stateless part of processing a document runs in worker processes: cleaning,
-UTF-8 encoding and the deduplication keys (exact fingerprint, MinHash band keys). The main
-process takes the results in input order, makes every duplicate decision and writes the shards,
-so the output is the same for any number of workers.
+UTF-8 encoding and the exact deduplication key. The main process takes the results in input
+order, makes every duplicate decision and writes the shards, so the output is the same for any
+number of workers.
 """
 
 from __future__ import annotations
@@ -17,13 +17,14 @@ from collections.abc import Iterable, Iterator
 from concurrent.futures import Executor, ProcessPoolExecutor
 
 from mozaik.data.cleaning import clean_document
-from mozaik.data.dedup import MinHashDedup, fingerprint
+from mozaik.data.dedup import fingerprint
 
-BATCH = 256  # documents per task
-IN_FLIGHT = 4  # tasks per worker queued ahead (bounds memory)
+BATCH_DOCS = 256  # a task holds at most this many documents …
+BATCH_BYTES = 8 * 2**20  # … or this much text (books and PDFs are long)
+IN_FLIGHT_BYTES = 256 * 2**20  # text queued for the workers at a time (bounds memory)
 
-# (encoded clean text or b"" if dropped, exact key, MinHash band keys or None)
-Prepared = tuple[bytes, bytes, list[bytes] | None]
+# (encoded clean text or b"" if dropped, exact deduplication key)
+Prepared = tuple[bytes, bytes]
 
 
 def available_cores() -> int:
@@ -56,22 +57,12 @@ def _init_worker() -> None:
         os.nice(10)  # leave the machine responsive (SSH, other jobs)
 
 
-_MINHASH: MinHashDedup | None = None
-
-
-def prepare_batch(texts: list[str], gutenberg: bool, synthetic: bool, near: bool) -> list[Prepared]:
+def prepare_batch(texts: list[str], gutenberg: bool, synthetic: bool) -> list[Prepared]:
     """Clean and key a batch of raw documents (runs in a worker, or inline for one worker)."""
-    global _MINHASH
-    if near and _MINHASH is None:
-        _MINHASH = MinHashDedup()  # same seed everywhere: same keys in every process
     out: list[Prepared] = []
     for raw in texts:
         text = clean_document(raw, gutenberg=gutenberg, synthetic=synthetic)
-        if not text:
-            out.append((b"", b"", None))
-            continue
-        keys = _MINHASH.band_keys(text) if near else None
-        out.append((text.encode("utf-8"), fingerprint(text), keys))
+        out.append((text.encode("utf-8"), fingerprint(text)) if text else (b"", b""))
     return out
 
 
@@ -86,15 +77,18 @@ def make_executor(workers: int) -> Executor | None:
     )
 
 
-def _batches(texts: Iterable[str]) -> Iterator[list[str]]:
+def _batches(texts: Iterable[str]) -> Iterator[tuple[list[str], int]]:
+    """Batches of documents with their text length, cut by count or by size."""
     batch: list[str] = []
+    size = 0
     for t in texts:
         batch.append(t)
-        if len(batch) == BATCH:
-            yield batch
-            batch = []
+        size += len(t)
+        if len(batch) >= BATCH_DOCS or size >= BATCH_BYTES:
+            yield batch, size
+            batch, size = [], 0
     if batch:
-        yield batch
+        yield batch, size
 
 
 def prepared_stream(
@@ -104,26 +98,30 @@ def prepared_stream(
     *,
     gutenberg: bool = False,
     synthetic: bool = False,
-    near: bool = True,
 ) -> Iterator[Prepared]:
     """Results of :func:`prepare_batch` for every document of ``texts``, in input order.
 
-    At most ``IN_FLIGHT`` tasks per worker wait at a time, so a source is never read into memory
-    as a whole. Stopping early (e.g. a source reached its size) cancels the queued tasks.
+    At most ``IN_FLIGHT_BYTES`` of text wait for the workers at a time (beyond one task per
+    worker), so a source is never read into memory as a whole. Stopping early (e.g. a source
+    reached its size) cancels the queued tasks.
     """
     if executor is None:
-        for batch in _batches(texts):
-            yield from prepare_batch(batch, gutenberg, synthetic, near)
+        for batch, _ in _batches(texts):
+            yield from prepare_batch(batch, gutenberg, synthetic)
         return
     pending: deque = deque()
-    batches = _batches(texts)
+    queued = 0
     try:
-        for batch in batches:
-            pending.append(executor.submit(prepare_batch, batch, gutenberg, synthetic, near))
-            if len(pending) >= workers * IN_FLIGHT:
-                yield from pending.popleft().result()
+        for batch, size in _batches(texts):
+            pending.append((executor.submit(prepare_batch, batch, gutenberg, synthetic), size))
+            queued += size
+            while len(pending) > workers and queued >= IN_FLIGHT_BYTES:
+                future, done = pending.popleft()
+                queued -= done
+                yield from future.result()
         while pending:
-            yield from pending.popleft().result()
+            future, _ = pending.popleft()
+            yield from future.result()
     finally:
-        for future in pending:
+        for future, _ in pending:
             future.cancel()

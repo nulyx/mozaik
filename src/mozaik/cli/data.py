@@ -143,9 +143,6 @@ def process_main(argv: list[str] | None = None) -> None:
         "--validation-bytes", type=int, default=1_000_000, help="held-out bytes per source"
     )
     parser.add_argument(
-        "--no-near-dedup", action="store_true", help="only exact deduplication (faster)"
-    )
-    parser.add_argument(
         "--workers",
         type=int,
         help="processes for cleaning and deduplication (default: every CPU core; "
@@ -222,7 +219,6 @@ def process_main(argv: list[str] | None = None) -> None:
             names,
             raw_texts(raw_dir),
             validation_bytes=args.validation_bytes,
-            near_dedup=not args.no_near_dedup,
             quiet=args.quiet,
             workers=workers,
         )

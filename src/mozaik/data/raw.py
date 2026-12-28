@@ -60,11 +60,15 @@ def download_pretraining(
     overfetch: float = DEFAULT_OVERFETCH,
     force: bool = False,
     quiet: bool = False,
+    isolate: bool | None = None,
 ) -> dict:
     """Stream ``(target bytes + validation bytes) x overfetch`` of raw text per source.
 
     Sources whose raw file already exists are skipped (unless ``force``), so an
-    interrupted download can be restarted.
+    interrupted download can be restarted. With ``isolate`` (the default for the real
+    Hugging Face streams) every source is downloaded in a process of its own: the memory the
+    streaming libraries keep is given back when the source ends, instead of piling up.
+    ``text_streams`` must then be picklable (a module-level function).
     """
     raw_dir = Path(raw_dir)
     raw_dir.mkdir(parents=True, exist_ok=True)
@@ -72,6 +76,8 @@ def download_pretraining(
     report = _load(report_path)
     report.update(target=target, overfetch=overfetch)
     streams = text_streams or stream_texts
+    if isolate is None:
+        isolate = text_streams is None
 
     outer = tqdm(get_sources(source_names), desc="indirme", unit="kaynak", disable=quiet)
     for source in outer:
@@ -80,27 +86,62 @@ def download_pretraining(
         if path.exists() and not force:
             continue
         goal = int((source.target_bytes(target) + validation_bytes) * overfetch)
-        stats = {"lang": source.lang, "docs": 0, "bytes": 0, "goal_bytes": goal, "exhausted": True}
-        bar = tqdm(
-            total=goal, desc=source.name, unit="B", unit_scale=True, leave=False, disable=quiet
-        )
-
-        def rows(source=source, stats=stats, bar=bar, goal=goal) -> Iterator[dict]:
-            for text in streams(source):
-                n = len(text.encode("utf-8"))
-                stats["docs"] += 1
-                stats["bytes"] += n
-                bar.update(n)
-                yield {"text": text}
-                if stats["bytes"] >= goal:
-                    stats["exhausted"] = False
-                    return
-
-        _download_one(path, rows, stats, bar, source.name)
+        args = (path, source.name, goal, streams, quiet)
+        if isolate:
+            stats = _in_own_process(_download_text_source, args, source.lang, goal, path)
+        else:
+            stats = _download_text_source(*args)
         report["sources"][source.name] = stats
         _save(report_path, report)
     _save(report_path, report)
     return report
+
+
+def _download_text_source(
+    path: Path, name: str, goal: int, streams: TextStreams, quiet: bool
+) -> dict:
+    """Download one source into ``path``; returns its stats (runs in a child process too)."""
+    source = get_sources([name])[0]
+    stats = {"lang": source.lang, "docs": 0, "bytes": 0, "goal_bytes": goal, "exhausted": True}
+    bar = tqdm(total=goal, desc=name, unit="B", unit_scale=True, leave=False, disable=quiet)
+
+    def rows() -> Iterator[dict]:
+        for text in streams(source):
+            n = len(text.encode("utf-8"))
+            stats["docs"] += 1
+            stats["bytes"] += n
+            bar.update(n)
+            yield {"text": text}
+            if stats["bytes"] >= goal:
+                stats["exhausted"] = False
+                return
+
+    _download_one(path, rows, stats, bar, name)
+    return stats
+
+
+def _in_own_process(fn, args: tuple, lang: str, goal: int, path: Path) -> dict:
+    """Run ``fn(*args)`` in a new process, which gives all its memory back when it ends."""
+    import multiprocessing as mp
+    from concurrent.futures import ProcessPoolExecutor
+    from concurrent.futures.process import BrokenProcessPool
+
+    method = "forkserver" if "forkserver" in mp.get_all_start_methods() else "spawn"
+    with ProcessPoolExecutor(max_workers=1, mp_context=mp.get_context(method)) as pool:
+        try:
+            return pool.submit(fn, *args).result()
+        except BrokenProcessPool:  # killed, e.g. by the out-of-memory killer
+            path.with_name(path.name + ".part").unlink(missing_ok=True)
+            error = "alt süreç beklenmedik biçimde kapandı (büyük ihtimalle bellek yetmedi)"
+            tqdm.write(f"HATA {args[1]}: {error}")
+            return {
+                "lang": lang,
+                "docs": 0,
+                "bytes": 0,
+                "goal_bytes": goal,
+                "exhausted": True,
+                "error": error,
+            }
 
 
 def _download_one(path: Path, rows, stats: dict, bar, name: str) -> None:

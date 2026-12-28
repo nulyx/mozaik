@@ -7,7 +7,8 @@ mixture, scaled to ``PILOT_TOTAL_BYTES`` with no repetition.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+import random
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 
 GB = 1_000_000_000
@@ -200,8 +201,41 @@ def get_sources(names: list[str] | None = None) -> list[Source]:
     return [SOURCES_BY_NAME[n] for n in names]
 
 
+SHUFFLE_BYTES = 64 * 2**20  # text held for shuffling while streaming one source
+
+
+def _row_bytes(row: dict) -> int:
+    return sum(len(v) for v in row.values() if isinstance(v, str))
+
+
+def byte_shuffle(rows: Iterable[dict], max_bytes: int, seed: int = 42) -> Iterator[dict]:
+    """Shuffle a stream with a buffer of at most ``max_bytes`` of text (at least one row).
+
+    A buffer of a fixed number of rows holds gigabytes when rows are whole books or PDFs; this
+    one holds many short rows and few long ones.
+    """
+    rng = random.Random(seed)
+    buffer: list[dict] = []
+    size = 0
+    for row in rows:
+        buffer.append(row)
+        size += _row_bytes(row)
+        while buffer and size > max_bytes:
+            i = rng.randrange(len(buffer))
+            buffer[i], buffer[-1] = buffer[-1], buffer[i]
+            out = buffer.pop()
+            size -= _row_bytes(out)
+            yield out
+    rng.shuffle(buffer)
+    yield from buffer
+
+
 def stream_rows(source: Source, seed: int = 42) -> Iterator[dict]:  # pragma: no cover - network
-    """Stream rows of a source from the Hugging Face Hub (shuffled with a buffer)."""
+    """Stream rows of a source from the Hugging Face Hub, shuffled.
+
+    The file order is shuffled by ``datasets``; rows are shuffled with :func:`byte_shuffle`,
+    whose buffer is bounded by size, not by row count.
+    """
     from datasets import load_dataset
 
     configs = source.extra.get("configs") or (source.config,)
@@ -217,7 +251,8 @@ def stream_rows(source: Source, seed: int = 42) -> Iterator[dict]:  # pragma: no
         except (TypeError, ValueError):
             kwargs.pop("columns", None)
             ds = load_dataset(source.hf_id, config, **kwargs)
-        streams.append(iter(ds.shuffle(seed=seed, buffer_size=10_000)))
+        ds = ds.shuffle(seed=seed, buffer_size=1)  # file order only
+        streams.append(byte_shuffle(ds, SHUFFLE_BYTES // len(configs), seed))
     # Round-robin across configs so that every subset is represented.
     while streams:
         for it in list(streams):

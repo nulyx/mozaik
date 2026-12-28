@@ -139,3 +139,48 @@ def test_multi_config_sources_list_their_configs():
         "MasalMasal",
     }
     assert all(s.data_dir is None for s in ozenli)
+
+
+def _killed_texts(source):
+    """Stands for a source whose download process is killed (e.g. out of memory)."""
+    import os
+    import signal
+
+    if source.name == "havadis":
+        os.kill(os.getpid(), signal.SIGKILL)
+    yield from _texts(source)
+
+
+def test_each_source_downloads_in_its_own_process(tmp_path, monkeypatch):
+    monkeypatch.setattr("mozaik.data.sources.PILOT_TOTAL_BYTES", 400_000)
+    names = ["havadis", "wiki_en"]
+    inline = download_pretraining(tmp_path / "a", "pilot", names, _texts, quiet=True)
+    isolated = download_pretraining(
+        tmp_path / "b", "pilot", names, _texts, quiet=True, isolate=True
+    )
+    assert inline["sources"] == isolated["sources"]
+    for name in names:
+        assert list(read_raw(tmp_path / "a", name)) == list(read_raw(tmp_path / "b", name))
+
+
+def test_a_killed_download_process_only_loses_its_source(tmp_path, monkeypatch):
+    monkeypatch.setattr("mozaik.data.sources.PILOT_TOTAL_BYTES", 400_000)
+    report = download_pretraining(
+        tmp_path, "pilot", ["havadis", "wiki_en"], _killed_texts, quiet=True, isolate=True
+    )
+    assert "bellek" in report["sources"]["havadis"]["error"]
+    assert available_sources(tmp_path) == ["wiki_en"]
+    assert not list(tmp_path.glob("*.part"))
+
+
+def test_byte_shuffle_bounds_its_buffer():
+    from mozaik.data.sources import byte_shuffle
+
+    rows = [{"text": "x" * (1000 if i % 10 == 0 else 10), "i": i} for i in range(500)]
+    out = list(byte_shuffle(iter(rows), max_bytes=2000, seed=1))
+    assert sorted(r["i"] for r in out) == list(range(500))
+    assert [r["i"] for r in out] != list(range(500))
+    assert out == list(byte_shuffle(iter(rows), max_bytes=2000, seed=1))  # same seed, same order
+    # The buffer never holds more than the limit plus one row: an early row cannot come late.
+    assert max(pos - r["i"] for pos, r in enumerate(out)) < 500
+    assert list(byte_shuffle(iter(rows[:3]), max_bytes=0, seed=1)) == rows[:3]  # one at a time

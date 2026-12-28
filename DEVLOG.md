@@ -352,5 +352,16 @@
 - Mozaik-20M base (`mozaik-20m-base.pt`, 91 MB) yayınlandı: [mozaik-20m-v1](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v1).
   Veri atıfları şimdilik release notunda; `ATTRIBUTION.md` 10. aşamada.
 
+### Veri hattında bellek; MinHash kaldırıldı (v0.8.17)
+- **Sorun:** Tam veri indirmesi Colab'ın 12 GB RAM'inde ikinci kaynakta (`wiki_tr`) çöktü. Akışla
+  okuyan kütüphaneler belleği geri vermediği için bellek kaynaktan kaynağa birikiyordu; 10.000
+  satırlık karıştırma tamponu da kitap ve PDF kaynaklarında GB'larca yer tutuyordu.
+- **Karar:** Her kaynak ayrı alt süreçte iner; karıştırma tamponu ~64 MB metinle, işlemede sırada
+  bekleyen metin ~256 MB ile sınırlı. Ölçüm: kaynak bitince bellek ~0,3 GB'a iniyor (önce 2,8 GB'ta
+  kalıyordu); uzun belgelerde tepe hâlâ ~2,7 GB (`datasets`'in okuma biçimi).
+- **Karar:** Yakın tekrar ayıklaması (MinHash) kaldırıldı: pilotta tekrar ayıklama verinin ~%0,5'ini
+  atıyordu, büyük kaynaklar zaten ayıklanmış; MinHash ise sürenin ve belleğin çoğunu harcıyordu.
+  `--no-near-dedup` kaldırıldı. Gerekçe ve pilot oranları: `docs/tasarim/veri.md`.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.
