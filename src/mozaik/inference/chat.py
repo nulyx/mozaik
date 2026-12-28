@@ -56,6 +56,11 @@ class ChatSession:
             yield piece
         self.history.append({"role": "assistant", "content": "".join(pieces)})
 
+    @property
+    def last_stop(self) -> str | None:
+        """Why the last reply stopped: ``"end"``/``"eos"`` (the model ended it) or ``"limit"``."""
+        return self.generator.last_stop
+
     def save(self, path: str | Path) -> None:
         data = {"system": self.system_prompt, "messages": self.history}
         Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")

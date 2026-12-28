@@ -92,6 +92,7 @@ def test_pilot_scripts(work):
         "cpu",
     )
     assert out.startswith("Bugün")
+    assert "(sınır)" in out or "(eos)" in out  # why generation stopped
     out = run(
         "pilot/generate.py",
         "--config",
@@ -243,6 +244,7 @@ def test_base_then_sft_scripts(work):
         stdin="Selam\n/clear\n/quit\n",
     )
     assert "Mozaik:" in out and "sıfırlandı" in out
+    assert any(mark in out for mark in ("(end)", "(eos)", "(sınır)"))
 
     report = work / "reports" / "sft.md"
     run(

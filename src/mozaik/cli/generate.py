@@ -21,6 +21,7 @@ from mozaik.cli import (
 
 
 def _complete(gen, prompt: str, args) -> None:
+    from mozaik.inference.generator import stop_mark
     from mozaik.tokenizer import BOS_ID, encode
 
     print(prompt, end="", flush=True)
@@ -30,7 +31,8 @@ def _complete(gen, prompt: str, args) -> None:
     ):
         n += len(piece.encode("utf-8"))
         print(piece, end="", flush=True)
-    print(f"\n[{n} bayt, {n / max(time.perf_counter() - t0, 1e-9):.0f} bayt/s]", file=sys.stderr)
+    print(f" {stop_mark(gen.last_stop)}", flush=True)
+    print(f"[{n} bayt, {n / max(time.perf_counter() - t0, 1e-9):.0f} bayt/s]", file=sys.stderr)
 
 
 def main(profile_name: str, argv: list[str] | None = None) -> None:
@@ -67,6 +69,7 @@ def main(profile_name: str, argv: list[str] | None = None) -> None:
                 {
                     "prompt": p,
                     "output": gen.complete(p, args.max_bytes, args.seed, **sampling_kwargs(args)),
+                    "stop": gen.last_stop,
                 }
             )
         text = "\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n"

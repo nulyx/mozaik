@@ -330,5 +330,10 @@
   Kod ve ayarlar değişmedi: base adım başına ~60 dizi (~1M bayt) hedefler, biriktirme GPU
   sayısına göre ayarlanır.
 
+### Örneklerde bitiş nedeni (v0.8.14)
+- **Karar:** Eğitim örnekleri, `generate.py` ve `chat.py` her çıktının sonuna neden bittiğini yazar:
+  `(eos)` / `(end)` model kendisi bitirdi, `(sınır)` bayt sınırına ulaşıldı. Böylece pilot, base ve
+  SFT'de modelin durmayı öğrenip öğrenmediği görülür. `samples.jsonl`'da `stop` alanı.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

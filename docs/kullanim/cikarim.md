@@ -14,6 +14,11 @@ python scripts/base/generate.py
 python scripts/sft/chat.py
 ```
 
+Her çıktının sonunda neden bittiği yazar: `(eos)` ya da `(end)` modelin kendisi bitirdiğini,
+`(sınır)` `--max-bytes`'a ya da bağlam penceresinin sonuna ulaşıldığını gösterir. İşaret metnin
+parçası değildir; sohbet geçmişine eklenmez. Kodda aynı bilgi `generator.last_stop`'ta
+(`"eos"`, `"end"`, `"limit"`); `generate.py --prompt-file` çıktısında `stop` alanında.
+
 ```python
 from mozaik.inference import Generator
 

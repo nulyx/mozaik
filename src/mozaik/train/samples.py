@@ -51,15 +51,20 @@ def generate_samples(
             text = gen.complete(
                 prompt, max_bytes=max_bytes, temperature=temperature, top_p=top_p, seed=seed
             )
-        out.append({"lang": lang, "prompt": prompt, "output": text})
+        out.append({"lang": lang, "prompt": prompt, "output": text, "stop": gen.last_stop})
     return out
 
 
 def format_samples(samples: list[dict], header: str) -> str:
+    """One line per sample, ending in ``(eos)``/``(end)`` if the model stopped or ``(sınır)``."""
+    from mozaik.inference.generator import stop_mark
+
     lines = [f"──── {header} ────"]
     for s in samples:
         one_line = s["output"].replace("\n", " ⏎ ")
+        mark = stop_mark(s.get("stop"))
         lines.append(
             f"[{s['lang'].upper()}] {s['prompt']}{' → ' if '?' in s['prompt'] else ''}{one_line}"
+            + (f" {mark}" if mark else "")
         )
     return "\n".join(lines)

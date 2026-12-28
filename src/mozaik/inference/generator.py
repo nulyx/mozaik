@@ -21,6 +21,14 @@ from mozaik.tokenizer.byte_codec import encode
 from mozaik.tokenizer.chat_template import encode_chat, with_system_prompt
 from mozaik.tokenizer.constants import BOS_ID, END_ID, EOS_ID
 
+STOP_NAMES = {EOS_ID: "eos", END_ID: "end"}
+STOP_MARKS = {"eos": "(eos)", "end": "(end)", "limit": "(sınır)"}
+
+
+def stop_mark(reason: str | None) -> str:
+    """How samples show why generation stopped: ``(eos)``, ``(end)`` or ``(sınır)`` (limit)."""
+    return STOP_MARKS.get(reason or "", "")
+
 
 def resolve_precision(precision: str, device: torch.device) -> torch.dtype:
     if precision == "auto":
@@ -39,6 +47,8 @@ class Generator:
 
         self.model = unwrap(model)
         self.cfg = self.model.cfg
+        # Why the last generation stopped: "eos", "end" (the model ended it) or "limit".
+        self.last_stop: str | None = None
 
     @classmethod
     def load(cls, path: str | Path, device: str = "auto", precision: str = "auto") -> Generator:
@@ -181,6 +191,7 @@ class Generator:
     ) -> Iterator[int]:
         """Yield generated token ids (the stop token is not yielded)."""
         sampling = sampling or SamplingConfig()
+        self.last_stop = None
         rng = torch.Generator().manual_seed(seed) if seed is not None else None
         state = self.new_state()
         self.prefill(state, prompt_ids)
@@ -190,11 +201,13 @@ class Generator:
             logits = self.next_logits(state)
             tok = sample_token(logits, sampling, state.tokens, constraint, rng)
             if tok in stop_ids:
+                self.last_stop = STOP_NAMES.get(tok, "eos")
                 return
             if constraint is not None:
                 constraint.update(tok)
             self.feed(state, tok)
             yield tok
+        self.last_stop = "limit"
 
     def stream(
         self, prompt_ids: Sequence[int], max_bytes: int = 512, seed: int | None = None, **sampling

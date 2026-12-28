@@ -56,3 +56,31 @@ def test_quantization_helpers():
     assert torch.allclose(q(ids), ref, atol=0.1)
     fq = fake_quantize(MozaikModel(CFG).eval(), bits=8)
     assert torch.isfinite(fq(ids)).all()
+
+
+@pytest.mark.parametrize(
+    ("token", "reason", "mark"), [(258, "eos", "(eos)"), (262, "end", "(end)")]
+)
+def test_generator_records_why_it_stopped(gen, monkeypatch, token, reason, mark):
+    import mozaik.inference.generator as generator_mod
+    from mozaik.inference import stop_mark
+
+    assert gen.complete("Merhaba", max_bytes=8, temperature=0.0) is not None
+    assert gen.last_stop in ("limit", "eos", "end")
+    calls = iter([65, 66, token])
+    monkeypatch.setattr(generator_mod, "sample_token", lambda *a, **k: next(calls))
+    assert gen.complete("x", max_bytes=10) == "AB"
+    assert gen.last_stop == reason and stop_mark(reason) == mark
+    monkeypatch.setattr(generator_mod, "sample_token", lambda *a, **k: 65)
+    assert gen.complete("x", max_bytes=5) == "AAAAA"
+    assert gen.last_stop == "limit" and stop_mark("limit") == "(sınır)"
+
+
+def test_chat_session_reports_stop(gen, monkeypatch):
+    import mozaik.inference.generator as generator_mod
+
+    calls = iter([72, 105, 262])  # "Hi" <|end|>
+    monkeypatch.setattr(generator_mod, "sample_token", lambda *a, **k: next(calls))
+    chat = ChatSession(gen, max_bytes=16)
+    assert "".join(chat.ask("Selam")) == "Hi" and chat.last_stop == "end"
+    assert chat.history[-1]["content"] == "Hi"  # the marker is never part of the text

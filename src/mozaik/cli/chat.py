@@ -24,7 +24,7 @@ HELP = """Komutlar:
 
 
 def main(profile_name: str = "sft", argv: list[str] | None = None) -> None:
-    from mozaik.inference import ChatSession
+    from mozaik.inference import ChatSession, stop_mark
 
     profile = PROFILES[profile_name]
     parser = argparse.ArgumentParser(description=f"{profile.title} ile etkileşimli sohbet.")
@@ -73,4 +73,4 @@ def main(profile_name: str = "sft", argv: list[str] | None = None) -> None:
         print("Mozaik: ", end="", flush=True)
         for piece in session.ask(text):
             print(piece, end="", flush=True)
-        print()
+        print(f" {stop_mark(session.last_stop)}")

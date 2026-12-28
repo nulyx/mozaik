@@ -125,6 +125,9 @@ sft:   "Fotosentez nedir? Kısaca anlat."  "What is the capital of France?"
 - Çıktı terminalde tqdm çubuğunu bozmadan (`tqdm.write`) gösterilir ve
   `checkpoints/<asama>/samples.jsonl` dosyasına adım numarasıyla eklenir.
 - Aynı istemler aynı tohum (seed) ile üretilir; adımlar arası karşılaştırma kolaylaşır.
+- Her örneğin sonunda neden bittiği yazar: `(eos)` (base: model belgeyi bitirdi), `(end)` (SFT: model
+  cevabı bitirdi) ya da `(sınır)` (bayt sınırına ulaşıldı). `samples.jsonl`'da aynı bilgi `stop`
+  alanındadır: `eos`, `end` ya da `limit`.
 
 ## 4. Durdurmak ve devam etmek
 

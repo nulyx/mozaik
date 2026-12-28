@@ -110,6 +110,7 @@ ve aynı tohum kullanılır ([egitim.md](egitim.md#3-ara-örnek-çıktılar)):
 - Sıcaklık 0,8, top-p 0,95, en fazla 256 bayt.
 - Terminalde ilerleme çubuğunun üstünde (`tqdm.write` ile) gösterilir ve `checkpoints/pilot/samples.jsonl`
   dosyasına yazılır.
+- Sonunda `(eos)` yazan örneği model kendisi bitirmiştir; `(sınır)` yazan 256 bayta ulaşıp kesilmiştir.
 
 Pilot küçük olduğu için örnekler şu sırayla gelişmeli; bu, modelin öğrendiğinin gözle görülen kanıtıdır:
 
