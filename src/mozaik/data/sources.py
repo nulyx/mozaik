@@ -62,15 +62,15 @@ class Source:
         return self.full_bytes * self.epochs
 
     def target_bytes(self, target: str) -> int:
-        """Unique bytes to collect for ``target`` ("pilot" or "full")."""
-        if target == "full":
+        """Unique bytes to collect for ``target`` ("pilot" or "base")."""
+        if target in ("base", "full"):  # "full": old name of "base"
             return self.full_bytes
         if target == "pilot":
             return int(self.seen_bytes * PILOT_TOTAL_BYTES / total_seen_bytes())
         raise ValueError(f"unknown target {target!r}")
 
     def epochs_for(self, target: str) -> int:
-        return self.epochs if target == "full" else 1
+        return self.epochs if target in ("base", "full") else 1
 
 
 OZENLI = "turkish-nlp-suite/OzenliDerlem"

@@ -12,10 +12,10 @@
 # shellcheck source=common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
-DATA="$ROOT/data/full"
+DATA="$ROOT/data/base"
 CKPT="$ROOT/checkpoints/base"
 
-prepare_data full
+prepare_data base
 
 step "Eğitim (Mozaik-300M base)"
 read -r -a RUN <<< "$(launcher)"

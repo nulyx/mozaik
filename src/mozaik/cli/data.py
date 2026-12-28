@@ -14,7 +14,7 @@ from mozaik.cli import add_common_args, seed_everything
 
 TARGETS = {
     "pilot": "pilot: ~2 GB, 50% TR / 50% EN (pilot model)",
-    "full": "full: ~26.7 GB seen, 50% TR / 50% EN (base model)",
+    "base": "base: ~26.7 GB seen, 50% TR / 50% EN (base model)",
     "sft": "sft: ~50k chat conversations (SFT model)",
 }
 
@@ -23,9 +23,17 @@ def _target_arg(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--target",
         required=True,
-        choices=list(TARGETS),
+        choices=[*TARGETS, "full"],  # "full": old name of "base"
         help="; ".join(TARGETS.values()).replace("%", "%%"),  # argparse formats help with %
     )
+
+
+def _parse(parser: argparse.ArgumentParser, argv: list[str] | None) -> argparse.Namespace:
+    args = parser.parse_args(argv)
+    if args.target == "full":
+        print("uyarı: --target full artık --target base; base kullanılıyor", file=sys.stderr)
+        args.target = "base"
+    return args
 
 
 def _raw_dir_arg(parser: argparse.ArgumentParser, help_text: str) -> None:
@@ -61,7 +69,7 @@ def download_main(argv: list[str] | None = None) -> None:
         "--force", action="store_true", help="download again even if a raw file exists"
     )
     add_common_args(parser)
-    args = parser.parse_args(argv)
+    args = _parse(parser, argv)
     seed_everything(args.seed)
     raw_dir = args.raw_dir or f"data/raw/{args.target}"
     print(f"indirme: {TARGETS[args.target]} → {raw_dir}")
@@ -155,7 +163,7 @@ def process_main(argv: list[str] | None = None) -> None:
         help="process the downloaded sources even if some are missing (changes the mixture)",
     )
     add_common_args(parser)
-    args = parser.parse_args(argv)
+    args = _parse(parser, argv)
     seed_everything(args.seed)
     raw_dir = args.raw_dir or f"data/raw/{args.target}"
     out = args.data_dir or f"data/{args.target}"

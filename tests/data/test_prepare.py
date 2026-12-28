@@ -82,10 +82,10 @@ def test_prepare_sft_drops_duplicates_long_and_invalid(tmp_path):
     assert (stats["dropped_dup"], stats["dropped_long"], stats["dropped_invalid"]) == (1, 1, 1)
 
 
-def test_pilot_and_full_mixtures_are_half_turkish_half_english():
+def test_pilot_and_base_mixtures_are_half_turkish_half_english():
     from mozaik.data.sources import SOURCES
 
-    for target in ("pilot", "full"):
+    for target in ("pilot", "base", "full"):
         seen = {"tr": 0, "en": 0}
         for s in SOURCES:
             seen[s.lang] += s.target_bytes(target) * s.epochs_for(target)

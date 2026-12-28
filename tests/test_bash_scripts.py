@@ -46,7 +46,7 @@ def test_syntax(script):
 def root(tmp_path_factory):
     root = tmp_path_factory.mktemp("bash")
     rng = random.Random(0)
-    for target in ("pilot", "full"):
+    for target in ("pilot", "base"):
         data = root / "data" / target
         for name in ("tr_src", "en_src"):
             for sub, n in ((data, 60), (data / "validation", 4)):

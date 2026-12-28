@@ -18,7 +18,7 @@ scripts/
 
 ```
 data/download.py → data/process.py --target pilot → pilot/train.py → pilot/evaluate.py → pilot/generate.py
-data/download.py → data/process.py --target full  → base/train.py  → base/evaluate.py  → base/generate.py
+data/download.py → data/process.py --target base  → base/train.py  → base/evaluate.py  → base/generate.py
 data/download.py → data/process.py --target sft   → sft/train.py (base modelden) → sft/evaluate.py → sft/chat.py
 ```
 
@@ -62,8 +62,8 @@ Veri iki ayrı adımda hazırlanır. Pilot ve full karışımları **%50 Türkç
 python scripts/data/download.py --target pilot     # → data/raw/pilot
 python scripts/data/process.py  --target pilot     # → data/pilot (~2 GB)
 
-python scripts/data/download.py --target full      # → data/raw/full
-python scripts/data/process.py  --target full      # → data/full (~26.7 GB seen)
+python scripts/data/download.py --target base      # → data/raw/base
+python scripts/data/process.py  --target base      # → data/base (~26.7 GB seen)
 
 python scripts/data/download.py --target sft       # → data/raw/sft
 python scripts/data/process.py  --target sft       # → data/sft

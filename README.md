@@ -11,7 +11,7 @@
 <br>
 
 ![Durum](https://img.shields.io/badge/durum-geliştirme-orange?style=for-the-badge)
-![Sürüm](https://img.shields.io/badge/sürüm-0.8.15-blue?style=for-the-badge)
+![Sürüm](https://img.shields.io/badge/sürüm-0.8.16-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=testler&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -129,8 +129,8 @@ python scripts/pilot/generate.py                 # type your own prompts
 ### 🧠 Base: Mozaik-300M
 
 ```bash
-python scripts/data/download.py --target full    # 1. download → data/raw/full
-python scripts/data/process.py  --target full    # 2. process  → data/full (~26.7 GB seen, 50% TR / 50% EN)
+python scripts/data/download.py --target base    # 1. download → data/raw/base
+python scripts/data/process.py  --target base    # 2. process  → data/base (~26.7 GB seen, 50% TR / 50% EN)
 torchrun --nproc_per_node=<GPU sayısı> \
     scripts/base/train.py                        # 3. train    → checkpoints/base/mozaik-300m-base.pt
 
@@ -213,7 +213,7 @@ başlar) ya da WinSCP gibi bir program kullanılabilir.
 doğrudan sunucudan Drive'a gönderin. Sunucuda bir kez `rclone config` ile Drive hesabı bağlanır:
 
 ```bash
-rclone copy /yol/mozaik/data/full drive:mozaik/data/full -P
+rclone copy /yol/mozaik/data/base drive:mozaik/data/base -P
 ```
 
 ▶️ Tüm betikler ve seçenekler: [docs/kullanim/betikler.md](docs/kullanim/betikler.md) ·

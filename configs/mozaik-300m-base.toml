@@ -23,14 +23,14 @@ unit_kernel = 5
 
 [train]
 stage = "base"
-data = "data/full"
+data = "data/base"
 out = "checkpoints/base"
 resume = "auto"
 
 seq_len = 16384
 micro_batch = 2          # per GPU
 grad_accum = 2           # aim for ~60 sequences (~1M bytes) per step: micro x accum x GPUs
-steps = "auto"           # from data/full/report.json and the GPU count (~27k)
+steps = "auto"           # from data/base/report.json and the GPU count (~27k)
 gradient_checkpointing = true
 
 lr = 4e-4

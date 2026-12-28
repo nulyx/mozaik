@@ -11,7 +11,7 @@ NOTEBOOKS = sorted((ROOT / "notebooks").glob("*.ipynb"))
 
 TRAIN = {
     "pilot_train.ipynb": ("pilot", "scripts/pilot/train.py"),
-    "base_train.ipynb": ("full", "scripts/base/train.py"),
+    "base_train.ipynb": ("base", "scripts/base/train.py"),
     "sft_train.ipynb": ("sft", "scripts/sft/train.py"),
 }
 

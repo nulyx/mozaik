@@ -52,7 +52,7 @@ Modele dili öğreten ana eğitim. Girdi, [veri.md](../tasarim/veri.md)'deki kar
 ```bash
 # Several GPUs on one machine; settings from configs/mozaik-300m-base.toml
 torchrun --nproc_per_node=<GPUs> \
-    scripts/base/train.py --data-dir data/full --checkpoint-dir checkpoints/base
+    scripts/base/train.py --data-dir data/base --checkpoint-dir checkpoints/base
 
 # Resume from a specific checkpoint (by default the latest one in --checkpoint-dir is used)
 torchrun ... scripts/base/train.py --resume checkpoints/base/last.pt

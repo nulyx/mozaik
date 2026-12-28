@@ -364,3 +364,6 @@ def test_process_script_reads_raw_files(tmp_path):
         text=True,
     )
     assert proc.returncode != 0 and "download.py" in proc.stderr
+    # "full" is the old name of the base data: accepted with a warning.
+    assert "--target full artık --target base" in proc.stderr
+    assert "--target base" in proc.stderr
