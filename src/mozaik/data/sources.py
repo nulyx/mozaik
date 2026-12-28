@@ -233,8 +233,8 @@ def byte_shuffle(rows: Iterable[dict], max_bytes: int, seed: int = 42) -> Iterat
 def stream_rows(source: Source, seed: int = 42) -> Iterator[dict]:  # pragma: no cover - network
     """Stream rows of a source from the Hugging Face Hub, shuffled.
 
-    The file order is shuffled by ``datasets``; rows are shuffled with :func:`byte_shuffle`,
-    whose buffer is bounded by size, not by row count.
+    ``datasets`` shuffles the file order (with a 256-row buffer); rows are shuffled further with
+    :func:`byte_shuffle`, whose buffer is bounded by size, not by row count.
     """
     from datasets import load_dataset
 
@@ -251,7 +251,8 @@ def stream_rows(source: Source, seed: int = 42) -> Iterator[dict]:  # pragma: no
         except (TypeError, ValueError):
             kwargs.pop("columns", None)
             ds = load_dataset(source.hf_id, config, **kwargs)
-        ds = ds.shuffle(seed=seed, buffer_size=1)  # file order only
+        # File order, plus a small row buffer: smaller buffers make ``datasets`` much slower.
+        ds = ds.shuffle(seed=seed, buffer_size=256)
         streams.append(byte_shuffle(ds, SHUFFLE_BYTES // len(configs), seed))
     # Round-robin across configs so that every subset is represented.
     while streams:

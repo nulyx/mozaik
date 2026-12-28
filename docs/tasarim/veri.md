@@ -143,7 +143,7 @@ OzenliDerlem'in diğer alt kümeleri (`ViralMedya`, `SusluTrendler`, `Perdearkas
 from datasets import load_dataset
 
 ds = load_dataset("epfml/FineWeb2-HQ", "tur_Latn", split="train", streaming=True, columns=["text"])
-ds = ds.shuffle(seed=42, buffer_size=1)  # file order; rows: byte_shuffle (~64 MB of text)
+ds = ds.shuffle(seed=42, buffer_size=256)  # file order; rows: byte_shuffle (~64 MB of text)
 for example in byte_shuffle(ds, SHUFFLE_BYTES):
     ...  # clean, convert to bytes, write shard; stop at target size
 ```
@@ -195,9 +195,20 @@ metin ~256 MB ile sınırlıdır; kitap ve PDF gibi uzun belgelerde de bellek b�
 - **Karıştırma tamponu** satır sayısıyla değil boyutla sınırlıdır (~64 MB metin). 10.000 satırlık
   bir tampon, satırları kitap ya da PDF olan kaynaklarda GB'larca yer tutuyordu. Dosya sırası
   ayrıca `datasets` tarafından karıştırılır.
-- Ölçüm (yerel parquet dosyalarıyla, gerçek indirme koduyla): kısa belgeli kaynakta tepe ~1,3 GB,
-  ~500 KB'lık belgelerden oluşan kaynakta ~2,7 GB; kaynak bitince ~0,3 GB'a iner. Uzun belgelerdeki
-  tepenin çoğu `datasets`'in okuma biçiminden geliyor (aynı dosyalar doğrudan pyarrow ile ~0,5 GB).
+- Ölçüm (3 kaynak, ~1,4 GB metin, yerel parquet dosyaları, 2 çekirdek; gerçek indirme ve işleme
+  kodu):
+
+  | | Önce (v0.8.16) | Sonra |
+  |---|---:|---:|
+  | İndirme süresi | 53 sn | 55 sn |
+  | İndirme, tepe RAM | ~2,9 GB, kaynaklar arası birikiyor | ~3,0 GB, her kaynak sonrası ~0,3 GB |
+  | İşleme süresi | 265 sn | **60 sn** |
+  | İşleme, tepe RAM | 3,2 GB | **1,2 GB** |
+
+  İndirmedeki tepenin çoğu ~500 KB'lık belgelerden oluşan kaynaktan ve `datasets`'in okuma
+  biçiminden geliyor (aynı dosyalar doğrudan pyarrow ile ~0,5 GB). İndirmedeki kazanç birikmenin
+  bitmesi: tepe artık tek bir kaynağın tepesi kadar. `datasets`'in karıştırma tamponu 256 satır;
+  daha küçüğü (ör. 1 satır) indirmeyi ~3 kat yavaşlatıyordu. İki işleme de aynı çıktıyı verdi.
 
 ### Tekrar ayıklama: neden yalnızca birebir tekrar
 
