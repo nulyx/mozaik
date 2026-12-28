@@ -7,9 +7,11 @@ mixture, scaled to ``PILOT_TOTAL_BYTES`` with no repetition.
 
 from __future__ import annotations
 
+import json
 import random
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
+from typing import IO
 
 GB = 1_000_000_000
 MB = 1_000_000
@@ -114,7 +116,8 @@ SOURCES: tuple[Source, ...] = (
         1,
         "donanimhaber",
         formatter=_forum,
-        extra={"configs": FORUMS},
+        # Read as plain JSON lines: a few threads are over 1 MiB, which pyarrow cannot parse.
+        extra={"configs": FORUMS, "raw_jsonl": True},
     ),
     # OzenliDerlem: one config per subset (config names = folder names on the Hub).
     Source("ozenli_kultur", OZENLI, "tr", 485 * MB, 1, "KulturHaritasi"),
@@ -230,6 +233,35 @@ def byte_shuffle(rows: Iterable[dict], max_bytes: int, seed: int = 42) -> Iterat
     yield from buffer
 
 
+def jsonl_rows(
+    open_file: Callable[[str], IO[bytes]], paths: list[str], seed: int = 42
+) -> Iterator[dict]:
+    """Rows of JSON lines files, read line by line with Python's JSON parser (file order shuffled).
+
+    pyarrow's JSON reader, which ``datasets`` uses, rejects any line of 1 MiB or more, whatever
+    the block size; one such line stops the whole file. ForumSohbetleri has a few threads that
+    long (thousands of messages).
+    """
+    paths = sorted(paths)
+    random.Random(seed).shuffle(paths)
+    for path in paths:
+        with open_file(path) as f:
+            for line in f:
+                if line.strip():
+                    yield json.loads(line)
+
+
+def _hub_jsonl_rows(source: Source, folder: str, seed: int) -> Iterator[dict]:  # pragma: no cover
+    from huggingface_hub import HfApi, HfFileSystem
+
+    files = HfApi().list_repo_files(source.hf_id, repo_type="dataset")
+    paths = [f for f in files if f.startswith(f"{folder}/") and f.endswith(".jsonl")]
+    if not paths:
+        raise FileNotFoundError(f"{source.hf_id}: {folder}/*.jsonl yok")
+    fs = HfFileSystem()
+    yield from jsonl_rows(lambda p: fs.open(f"datasets/{source.hf_id}/{p}", "rb"), paths, seed)
+
+
 def stream_rows(source: Source, seed: int = 42) -> Iterator[dict]:  # pragma: no cover - network
     """Stream rows of a source from the Hugging Face Hub, shuffled.
 
@@ -241,6 +273,10 @@ def stream_rows(source: Source, seed: int = 42) -> Iterator[dict]:  # pragma: no
     configs = source.extra.get("configs") or (source.config,)
     streams = []
     for config in configs:
+        if source.extra.get("raw_jsonl"):  # config = folder of .jsonl files on the Hub
+            rows = _hub_jsonl_rows(source, config, seed)
+            streams.append(byte_shuffle(rows, SHUFFLE_BYTES // len(configs), seed))
+            continue
         kwargs = {"split": source.split, "streaming": True}
         if source.data_dir:
             kwargs["data_dir"] = source.data_dir

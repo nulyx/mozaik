@@ -363,5 +363,13 @@
   atıyordu, büyük kaynaklar zaten ayıklanmış; MinHash ise sürenin ve belleğin çoğunu harcıyordu.
   `--no-near-dedup` kaldırıldı. Gerekçe ve pilot oranları: `docs/tasarim/veri.md`.
 
+### ForumSohbetleri: JSON satırları doğrudan okunuyor (v0.8.18)
+- **Sorun:** Tam veri indirmesinde `forum_tr` `CAPACITY: This parser can't support a document that
+  big` hatası verdi. Sebep disk değil: pyarrow'un JSON okuyucusu 1 MiB'ten uzun satırları okuyamıyor
+  (`donanimhaber`'de 3 konu, en uzunu 1,5 MB) ve `datasets`'te bunu aşan bir ayar yok.
+- **Karar:** ForumSohbetleri'nin `.jsonl` dosyaları Hub'dan satır satır Python'un JSON okuyucusuyla
+  okunuyor (`raw_jsonl`). Denendi: `donanimhaber`'in tamamı (162.525 konu, 426 MB) ve 11 forumdan
+  karışık 300 MB hatasız okundu.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

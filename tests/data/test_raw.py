@@ -184,3 +184,18 @@ def test_byte_shuffle_bounds_its_buffer():
     # The buffer never holds more than the limit plus one row: an early row cannot come late.
     assert max(pos - r["i"] for pos, r in enumerate(out)) < 500
     assert list(byte_shuffle(iter(rows[:3]), max_bytes=0, seed=1)) == rows[:3]  # one at a time
+
+
+def test_jsonl_rows_read_lines_pyarrow_rejects(tmp_path):
+    from mozaik.data.sources import _forum, get_sources, jsonl_rows
+
+    long_thread = {"url": "x", "texts": [f"mesaj {i} " + "uzun " * 200 for i in range(1200)]}
+    rows = [{"url": "a", "texts": ["kısa"]}, long_thread, {"url": "b", "texts": ["son"]}]
+    (tmp_path / "f1.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    (tmp_path / "f2.jsonl").write_text(json.dumps({"url": "c", "texts": ["öbür"]}) + "\n\n")
+    assert len(json.dumps(long_thread)) > 1 << 20  # pyarrow's JSON reader fails on this line
+
+    out = list(jsonl_rows(lambda p: (tmp_path / p).open("rb"), ["f1.jsonl", "f2.jsonl"], seed=3))
+    assert sorted(r["url"] for r in out) == ["a", "b", "c", "x"]
+    assert _forum(out[[r["url"] for r in out].index("x")]).count("mesaj") == 1200
+    assert get_sources(["forum_tr"])[0].extra["raw_jsonl"] is True

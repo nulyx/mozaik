@@ -134,6 +134,11 @@ OzenliDerlem'in diğer alt kümeleri (`ViralMedya`, `SusluTrendler`, `Perdearkas
   ulaşınca durulur.
 - FineWeb2-HQ dosyalarında belge başına 768 boyutlu gömme vektörleri de var; yalnızca `text`
   sütunu okunmalı. Bu çalışmazsa dosyalar tek tek indirilip metni alındıktan sonra silinir.
+- **ForumSohbetleri** `datasets` ile değil, `.jsonl` dosyaları satır satır Python'un JSON
+  okuyucusuyla okunur. pyarrow'un JSON okuyucusu (`datasets` bunu kullanıyor) 1 MiB'ten uzun
+  satırları blok boyutu ne olursa olsun okuyamıyor (`CAPACITY: … document that big`) ve tek bir
+  satır bütün dosyayı durduruyor. `donanimhaber`'in ilk dosyasında 78.393 konudan 3'ü (en uzunu
+  2.097 mesaj, 1,5 MB) bu sınırı aşıyor. Pilot bu satırlara ulaşmadan durduğu için etkilenmedi.
 - Temizlenmiş metin `uint8` bayt dosyalarına, belge sınırları `uint64` dizin dosyasına yazılır.
   Her dosya tek bir kaynağa aittir; karışım oranları eğitimde ayarlanabilir.
 - Diskte ~24,4 GB. Google Drive'ın ücretsiz 15 GB alanını aşar; eğitim makinelerinin diskinde
