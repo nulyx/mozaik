@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mozaik"
-version = "0.8.14"
+version = "0.8.15"
 description = "A byte-level, hierarchical, bilingual (Turkish-English) language model trained from scratch"
 readme = "README.md"
 license = "Apache-2.0"
@@ -19,11 +19,11 @@ classifiers = [
 dependencies = [
     "numpy>=1.26",
     "tqdm>=4.66",
+    "torch>=2.4",
 ]
 
 [project.optional-dependencies]
-train = [
-    "torch>=2.4",
+data = [
     "datasets>=3.0",
 ]
 dev = [

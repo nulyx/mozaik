@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Iterable
+from contextlib import nullcontext
 from pathlib import Path
 
-from mozaik.data.cleaning import clean_document
 from mozaik.data.dedup import Deduplicator
 from mozaik.data.identity import identity_conversations
+from mozaik.data.parallel import make_executor, prepared_stream
 from mozaik.data.sft import SFT_SOURCES, Conversation, SftSource, stream_conversations, write_jsonl
 from mozaik.data.shards import ShardWriter
 from mozaik.data.sources import MB, Source, get_sources, stream_texts
@@ -40,12 +41,14 @@ def prepare_pretraining(
     validation_bytes: int = 1 * MB,
     near_dedup: bool = True,
     quiet: bool = False,
+    workers: int = 1,
 ) -> dict:
     """Write ``<name>.bin/.idx`` per source and ``validation/<name>.bin/.idx``.
 
     Finished sources get a ``<name>.done`` marker and are skipped on the next run, so an
     interrupted run can simply be restarted. ``report.json`` records sizes and the
-    sampling weight (``seen_bytes``) of every source.
+    sampling weight (``seen_bytes``) of every source. With ``workers`` > 1 cleaning and
+    deduplication keys are computed in worker processes; the output does not change.
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -56,6 +59,40 @@ def prepare_pretraining(
     dedup = Deduplicator(near=near_dedup)
     sources = get_sources(source_names)
 
+    executor = make_executor(workers)
+    with executor or nullcontext():
+        _prepare_sources(
+            sources,
+            out_dir,
+            report,
+            report_path,
+            target,
+            streams,
+            dedup,
+            validation_bytes,
+            near_dedup,
+            quiet,
+            executor,
+            workers,
+        )
+    _save_report(report_path, report)
+    return report
+
+
+def _prepare_sources(
+    sources,
+    out_dir,
+    report,
+    report_path,
+    target,
+    streams,
+    dedup,
+    validation_bytes,
+    near_dedup,
+    quiet,
+    executor,
+    workers,
+) -> None:
     outer = tqdm(sources, desc="kaynaklar", unit="kaynak", disable=quiet)
     for source in outer:
         outer.set_postfix_str(source.name)
@@ -84,17 +121,21 @@ def prepare_pretraining(
             ShardWriter(out_dir / source.name) as train,
             ShardWriter(out_dir / "validation" / source.name) as val,
         ):
-            for raw in streams(source):
-                text = clean_document(
-                    raw, gutenberg=source.strip_gutenberg, synthetic=source.synthetic
-                )
-                if not text:
+            docs = prepared_stream(
+                streams(source),
+                executor,
+                workers,
+                gutenberg=source.strip_gutenberg,
+                synthetic=source.synthetic,
+                near=near_dedup,
+            )
+            for data, exact, near in docs:
+                if not data:
                     stats["dropped_clean"] += 1
                     continue
-                if dedup.is_duplicate(text):
+                if dedup.is_duplicate_keys(exact, near):
                     stats["dropped_dup"] += 1
                     continue
-                data = text.encode("utf-8")
                 if val.num_bytes < validation_bytes:
                     val.write(data)
                     stats["val_docs"] += 1
@@ -113,8 +154,6 @@ def prepare_pretraining(
         report["sources"][source.name] = stats
         _save_report(report_path, report)
         done.touch()
-    _save_report(report_path, report)
-    return report
 
 
 def prepare_sft(

@@ -5,8 +5,8 @@
 ```bash
 git clone https://github.com/nulyx/mozaik
 cd mozaik
-pip install -e ".[dev]"          # dev tools
-pip install -e ".[dev,train]"    # with PyTorch and datasets for training
+pip install -e ".[dev]"          # PyTorch and dev tools
+pip install -e ".[dev,data]"     # + datasets, to download the training data
 ```
 
 ## Test ve lint

@@ -171,6 +171,7 @@ src/mozaik/data/
 ├── sources.py    # kaynak kaydı: HF kimliği, alt küme, dil, boyut, tur, biçimlendirici
 ├── cleaning.py   # NFC, boşluk, kısa/tekrarlı belge filtresi, Gutenberg ve sentetik ön söz temizliği
 ├── dedup.py      # tam tekrar (karma) + yakın tekrar (MinHash LSH, ~0,7 benzerlik)
+├── parallel.py   # işleme işçileri: temizlik ve tekrar anahtarları paralel, kararlar sırayla
 ├── shards.py     # .bin (uint8) + .idx (uint64) yazıcı ve bellek eşlemeli okuyucu
 ├── loader.py     # ağırlıklı kaynak karışımı, <bos>…<eos> + 16'ya hizalı paketleme
 ├── sft.py        # SFT kaynak uyarlayıcıları, konuşma doğrulama, SftDataset
@@ -178,6 +179,11 @@ src/mozaik/data/
 ├── raw.py        # 1. adım, indirme: akış → ham .jsonl.gz + download.json
 └── prepare.py    # 2. adım, işleme: ham → temizlik → tekrar ayıklama → bayt dosyaları + report.json
 ```
+
+İşleme varsayılan olarak bütün çekirdekleri kullanır (`--workers N` ile sınırlanır). Temizlik ve
+tekrar anahtarları (tam karma, MinHash bantları) işçi süreçlerde hesaplanır; tekrar kararları ve
+yazma ana süreçte, belge sırasıyla yapılır. Bu yüzden çıktı süreç sayısından bağımsız olarak
+birebir aynıdır.
 
 İndirme ve işleme ayrı adımlardır (`scripts/data/download.py`, `scripts/data/process.py`). Ham veri
 kaynakta geldiği gibi (yalnızca metin alanları seçilmiş) saklanır; böylece temizlik ya da tekrar

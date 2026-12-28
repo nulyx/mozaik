@@ -101,6 +101,7 @@ baytı aşanları ayıklar, kimlik setini ekler ve %2'sini doğrulamaya ayırır
 | `--sources` | Virgülle ayrılmış kaynak adları; boşsa indirilmiş olanların hepsi |
 | `--validation-bytes` | Kaynak başına ayrılan doğrulama metni (varsayılan 1 MB) |
 | `--no-near-dedup` | Yalnızca tam tekrar ayıklama (daha hızlı, daha az bellek) |
+| `--workers` | Temizleme ve tekrar ayıklama için süreç sayısı. Varsayılan: bütün çekirdekler. `--workers N` N çekirdekle sınırlar (ör. başka işlerin de çalıştığı bir sunucuda); çekirdek sayısından büyükse uyarı verip çekirdek sayısını kullanır. Çıktı süreç sayısından bağımsız, birebir aynı. Yalnızca ön eğitim verisi. |
 | `--identity-count` | SFT için kimlik konuşması sayısı (varsayılan 1.500) |
 | `--force` | Tamamlanmış kaynakları yeniden işle |
 

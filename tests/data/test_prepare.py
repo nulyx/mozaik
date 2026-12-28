@@ -91,3 +91,45 @@ def test_pilot_and_full_mixtures_are_half_turkish_half_english():
             seen[s.lang] += s.target_bytes(target) * s.epochs_for(target)
         share = seen["tr"] / (seen["tr"] + seen["en"])
         assert 0.48 <= share <= 0.52, (target, share)
+
+
+def _mixed_texts(source):
+    """Clean, dirty, exact and near duplicate documents in a fixed order."""
+    for i in range(3_000):
+        base = " ".join(f"{source.name}{i % 150}w{j}" for j in range(80))
+        if i % 11 == 0:
+            yield "kısa"  # dropped by cleaning
+        elif i % 7 == 0:
+            yield base.replace("w3 ", "değişti ", 1)  # near duplicate of an earlier one
+        else:
+            yield base  # exact duplicate once i >= 150
+
+
+def test_workers_do_not_change_the_output(tmp_path, monkeypatch):
+    names = ["havadis", "wiki_en"]
+    # A small total stops every source early; a huge one reads every document.
+    for total in (60_000, 10**9):
+        monkeypatch.setattr("mozaik.data.sources.PILOT_TOTAL_BYTES", total)
+        a, b = tmp_path / f"{total}-1", tmp_path / f"{total}-3"
+        one = prepare_pretraining(a, "pilot", names, _mixed_texts, 3_000, quiet=True)
+        many = prepare_pretraining(b, "pilot", names, _mixed_texts, 3_000, quiet=True, workers=3)
+        assert one == many
+        for rel in ("havadis.bin", "havadis.idx", "wiki_en.bin", "validation/wiki_en.bin"):
+            assert (a / rel).read_bytes() == (b / rel).read_bytes()
+    info = one["sources"]["havadis"]
+    assert info["dropped_dup"] > 0 and info["dropped_clean"] > 0 and info["short"]
+
+
+def test_resolve_workers(monkeypatch, capsys):
+    import pytest
+
+    from mozaik.data import parallel
+
+    monkeypatch.setattr(parallel, "available_cores", lambda: 4)
+    assert parallel.resolve_workers(None) == 4
+    assert parallel.resolve_workers(2) == 2
+    assert capsys.readouterr().err == ""
+    assert parallel.resolve_workers(8) == 4
+    assert "--workers 8 ama yalnızca 4 çekirdek var; 4 işçi kullanılıyor" in capsys.readouterr().err
+    with pytest.raises(ValueError):
+        parallel.resolve_workers(0)

@@ -38,5 +38,5 @@ jobs:
           cache: pip
       # CPU-only PyTorch keeps the install small; the tests never need a GPU or the network.
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - run: pip install -e ".[dev,train]"
+      - run: pip install -e ".[dev,data]"
       - run: pytest -q

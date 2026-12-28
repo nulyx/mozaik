@@ -138,6 +138,12 @@ def process_main(argv: list[str] | None = None) -> None:
         "--no-near-dedup", action="store_true", help="only exact deduplication (faster)"
     )
     parser.add_argument(
+        "--workers",
+        type=int,
+        help="processes for cleaning and deduplication (default: every CPU core; "
+        "the output is the same for any number)",
+    )
+    parser.add_argument(
         "--identity-count", type=int, default=1500, help="identity conversations (sft)"
     )
     parser.add_argument(
@@ -175,7 +181,14 @@ def process_main(argv: list[str] | None = None) -> None:
         raise SystemExit(
             f"{raw_dir} içinde ham dosya yok: önce scripts/data/download.py --target {args.target}"
         )
-    print(f"işleme: {TARGETS[args.target]} · {len(names)} kaynak · {raw_dir} → {out}")
+    from mozaik.data.parallel import resolve_workers
+
+    try:  # SFT data is small and processed in one process
+        workers = 1 if args.target == "sft" else resolve_workers(args.workers)
+    except ValueError as exc:
+        raise SystemExit(f"HATA: {exc}") from None
+    note = "" if args.target == "sft" else f" · {workers} işçi"
+    print(f"işleme: {TARGETS[args.target]} · {len(names)} kaynak{note} · {raw_dir} → {out}")
     if args.force and args.target != "sft":
         for name in names:
             Path(out, f"{name}.done").unlink(missing_ok=True)
@@ -203,6 +216,7 @@ def process_main(argv: list[str] | None = None) -> None:
             validation_bytes=args.validation_bytes,
             near_dedup=not args.no_near_dedup,
             quiet=args.quiet,
+            workers=workers,
         )
         seen: dict[str, int] = {}
         for s in report["sources"].values():

@@ -335,5 +335,13 @@
   `(eos)` / `(end)` model kendisi bitirdi, `(sınır)` bayt sınırına ulaşıldı. Böylece pilot, base ve
   SFT'de modelin durmayı öğrenip öğrenmediği görülür. `samples.jsonl`'da `stop` alanı.
 
+### Paralel veri işleme, torch zorunlu (v0.8.15)
+- **Karar:** `process.py --workers`: varsayılan bütün çekirdekler, `--workers N` ile sınır; çekirdek
+  sayısından büyükse uyarı verip çekirdek sayısını kullanır. Temizlik ve tekrar anahtarları işçilerde,
+  tekrar kararları ve yazma ana süreçte sırayla; çıktı işçi sayısından bağımsız, birebir aynı.
+  Tek çekirdekte tam veri işleme saatler sürüyordu.
+- **Karar:** torch zorunlu bağımlılık (model, eğitim ve çıkarım onsuz çalışmıyor). `datasets` yeni
+  `[data]` paketinde; `[train]` kaldırıldı.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

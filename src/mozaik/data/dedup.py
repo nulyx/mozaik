@@ -12,7 +12,8 @@ _MERSENNE = np.uint64((1 << 61) - 1)
 _MAX_HASH = np.uint64((1 << 32) - 1)
 
 
-def _fingerprint(text: str) -> bytes:
+def fingerprint(text: str) -> bytes:
+    """Key of the exact check: hash of the lowercased word sequence."""
     return hashlib.blake2b(" ".join(_WORD.findall(text.lower())).encode(), digest_size=16).digest()
 
 
@@ -23,7 +24,10 @@ class ExactDedup:
         self._seen: set[bytes] = set()
 
     def is_duplicate(self, text: str) -> bool:
-        key = _fingerprint(text)
+        return self.is_duplicate_key(fingerprint(text))
+
+    def is_duplicate_key(self, key: bytes) -> bool:
+        """Same as :meth:`is_duplicate` for a precomputed :func:`fingerprint`."""
         if key in self._seen:
             return True
         self._seen.add(key)
@@ -73,12 +77,17 @@ class MinHashDedup:
             perm = (h * self._a[None, :] + self._b[None, :]) % _MERSENNE
         return (perm & _MAX_HASH).min(axis=0)
 
-    def _band_keys(self, sig: np.ndarray) -> list[bytes]:
+    def band_keys(self, text: str) -> list[bytes]:
+        """LSH bucket keys of ``text``: one per band of its signature."""
+        sig = self.signature(text)
         return [sig[i * self.rows : (i + 1) * self.rows].tobytes() for i in range(self.bands)]
 
     def is_duplicate(self, text: str) -> bool:
         """Return True if a similar document was seen; otherwise remember this one."""
-        keys = self._band_keys(self.signature(text))
+        return self.is_duplicate_keys(self.band_keys(text))
+
+    def is_duplicate_keys(self, keys: list[bytes]) -> bool:
+        """Same as :meth:`is_duplicate` for precomputed :meth:`band_keys`."""
         if any(k in bucket for k, bucket in zip(keys, self._buckets, strict=True)):
             return True
         for k, bucket in zip(keys, self._buckets, strict=True):
@@ -87,13 +96,23 @@ class MinHashDedup:
 
 
 class Deduplicator:
-    """Exact check first (cheap), then MinHash."""
+    """Exact check first (cheap), then MinHash.
+
+    :meth:`keys` is the expensive part and keeps no state, so worker processes can compute it;
+    :meth:`is_duplicate_keys` makes the decision in order (data/parallel.py).
+    """
 
     def __init__(self, near: bool = True) -> None:
         self.exact = ExactDedup()
         self.near = MinHashDedup() if near else None
 
+    def keys(self, text: str) -> tuple[bytes, list[bytes] | None]:
+        return fingerprint(text), (self.near.band_keys(text) if self.near else None)
+
     def is_duplicate(self, text: str) -> bool:
-        if self.exact.is_duplicate(text):
+        return self.is_duplicate_keys(*self.keys(text))
+
+    def is_duplicate_keys(self, exact: bytes, near: list[bytes] | None) -> bool:
+        if self.exact.is_duplicate_key(exact):
             return True
-        return bool(self.near and self.near.is_duplicate(text))
+        return bool(self.near and near is not None and self.near.is_duplicate_keys(near))
