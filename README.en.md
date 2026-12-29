@@ -13,7 +13,7 @@
 <br>
 
 ![Status](https://img.shields.io/badge/status-in_development-orange?style=for-the-badge)
-![Version](https://img.shields.io/badge/version-0.8.24-blue?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.8.25-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -87,7 +87,8 @@ hf download bilgicoderteam/Mozaik-20M-Pilot-Base mozaik-20m-base.pt --local-dir 
 python scripts/pilot/generate.py --prompt "Once upon a time,"
 ```
 
-Or try it in the browser (the model is downloaded from Hugging Face automatically):
+Or try it in the browser: text completion with the pilot and base models, chat with the chat
+model (models are downloaded from Hugging Face automatically):
 
 ```bash
 pip install -e ".[demo]"

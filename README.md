@@ -13,7 +13,7 @@
 <br>
 
 ![Durum](https://img.shields.io/badge/durum-geliştirme-orange?style=for-the-badge)
-![Sürüm](https://img.shields.io/badge/sürüm-0.8.24-blue?style=for-the-badge)
+![Sürüm](https://img.shields.io/badge/sürüm-0.8.25-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=testler&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -124,7 +124,8 @@ pip install -e ".[hf]"
 hf download bilgicoderteam/Mozaik-20M-Pilot-Base mozaik-20m-base.pt --local-dir checkpoints/pilot
 ```
 
-Tarayıcıda denemek için demo sayfası (model Hugging Face'ten kendiliğinden iner):
+Tarayıcıda denemek için demo sayfası: pilot ve base ile metin tamamlama, sohbet modeliyle sohbet
+(modeller Hugging Face'ten kendiliğinden iner):
 
 ```bash
 pip install -e ".[demo]"

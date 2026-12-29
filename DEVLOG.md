@@ -411,5 +411,16 @@
   hiç seçilmedi. Hata değil: EOS belge başına bir kez geçiyor ve top-p 0,9 bu kadar küçük olasılığı
   kesiyor. Durmayı SFT'deki `<|end|>` öğretecek.
 
+### Hassasiyet kararları; demoda model seçimi (v0.8.25)
+- **Karar:** Eğitim karışık hassasiyetle (bf16, eski kartlarda fp16 + GradScaler; ağırlık ve
+  optimizer fp32). Yayın: pilot fp32; base bf16 safetensors + fp32; SFT bf16 safetensors. SFT base'in
+  fp32 dosyasından başlar. Ayrıntılar `PLAN.md` "Hassasiyet ve kayıt biçimi".
+- Ölçüm: 300M ayarlı model bu dizüstü CPU'da (i5-1135G7) fp32 ~180 bayt/s, int8 ~250 bayt/s üretiyor;
+  fp32 süreç belleği ~1,8 GB. Yani 300M yerelde CPU'da kullanılabilir.
+- **Karar:** Tek demo, iki sekme: Generate (pilot, base) ve Chat (SFT). Model listesi `MODELS`
+  tablosundan; yalnızca yerel dosyası verilen ya da Hub'da yayınlanan modeller görünür, base ve SFT
+  yayınlanınca kod değişmeden eklenir. `--checkpoint`/`--repo`/`--file` yerine `--pilot`, `--base`,
+  `--sft`, `--offline`. Base ve SFT repo adları planlanan adlar.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

@@ -23,7 +23,7 @@
 | [betikler.md](kullanim/betikler.md) | `scripts/` betikleri: klasörler, seçenekler, örnekler, çıktılar |
 | [cikarim.md](kullanim/cikarim.md) | Üretim, KV ve konvolüsyon önbelleği, niceleme, örnekleme |
 | [degerlendirme.md](kullanim/degerlendirme.md) | BPB, testler, sohbet örnekleri, rapor |
-| [demo.md](kullanim/demo.md) | Tarayıcıda deneme sayfası (Gradio) |
+| [demo.md](kullanim/demo.md) | Tarayıcıda deneme sayfası (Gradio): pilot ve base ile tamamlama, SFT ile sohbet |
 
 ## Geliştirme (`gelistirme/`)
 

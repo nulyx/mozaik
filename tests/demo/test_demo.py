@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from mozaik.demo import stop_label, stream_completion
+from mozaik.demo import MODELS, ModelRegistry, stop_label, stream_chat, stream_completion
 from mozaik.inference import Generator
 from mozaik.model import MozaikModel, get_config
 
@@ -26,16 +26,59 @@ def test_empty_prompt_yields_nothing_to_generate(gen):
     assert list(stream_completion(gen, "   ")) == [""]
 
 
-def test_build_demo_without_launching(gen):
-    pytest.importorskip("gradio")
-    from mozaik.demo import build_demo
-
-    assert build_demo(gen, "Test") is not None
-
-
 def test_stop_reason_is_shown(gen):
     list(stream_completion(gen, "Merhaba", max_bytes=8, seed=3))
     assert gen.last_stop in {"eos", "end", "limit"}
     assert stop_label("limit") == "Stopped: the byte limit was reached."
     assert "<eos>" in stop_label("eos")
     assert stop_label(None) == ""
+
+
+def test_chat_uses_history_and_reports_the_stop_reason(gen):
+    history = [
+        {"role": "user", "content": "Selam"},
+        {"role": "assistant", "content": [{"type": "text", "text": "Merhaba!"}]},
+    ]
+    updates = list(stream_chat(gen, "Nasılsın?", history, max_bytes=16, seed=1))
+    assert all(reason is None for _, reason in updates[:-1])
+    reply, reason = updates[-1]
+    assert reason in {"eos", "end", "limit"}
+    assert len(reply.encode("utf-8")) <= 16
+
+
+def test_registry_lists_only_available_models_and_loads_once(tmp_path, gen):
+    path = tmp_path / "pilot.pt"
+    path.write_bytes(b"")
+    loads = []
+
+    def load(p):
+        loads.append(p)
+        return gen
+
+    models = ModelRegistry(local={"pilot": path}, use_hub=False, load=load)
+    assert [s.key for s in models.available(chat=False)] == ["pilot"]
+    assert models.available(chat=True) == []
+    assert models.get("pilot") is models.get("pilot")
+    assert loads == [str(path)]
+    with pytest.raises(ValueError):
+        models.get("sft")
+
+
+def test_registry_rejects_missing_files_and_unknown_models(tmp_path):
+    with pytest.raises(SystemExit):
+        ModelRegistry(local={"base": tmp_path / "missing.pt"}, use_hub=False)
+    with pytest.raises(ValueError):
+        ModelRegistry(local={"other": __file__}, use_hub=False)
+
+
+def test_model_list_covers_pilot_base_and_sft():
+    assert {k: s.chat for k, s in MODELS.items()} == {"pilot": False, "base": False, "sft": True}
+
+
+def test_build_demo_with_and_without_chat_model(gen):
+    pytest.importorskip("gradio")
+    from mozaik.demo import build_demo
+
+    assert build_demo(ModelRegistry(generators={"pilot": gen}, use_hub=False)) is not None
+    both = ModelRegistry(generators={"base": gen, "sft": gen}, use_hub=False)
+    assert build_demo(both, "Test") is not None

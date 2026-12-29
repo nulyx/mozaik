@@ -1,19 +1,23 @@
-"""Demo: a Gradio web page for text completion with a Mozaik base model."""
+"""Demo: a Gradio page for text completion (pilot, base) and chat (SFT) with Mozaik models."""
 
 from mozaik.demo.app import (
-    DEFAULT_FILE,
-    DEFAULT_REPO,
+    MODELS,
+    ModelRegistry,
+    ModelSpec,
     build_demo,
     download_model,
     stop_label,
+    stream_chat,
     stream_completion,
 )
 
 __all__ = [
-    "DEFAULT_FILE",
-    "DEFAULT_REPO",
+    "MODELS",
+    "ModelRegistry",
+    "ModelSpec",
     "build_demo",
     "download_model",
     "stop_label",
+    "stream_chat",
     "stream_completion",
 ]

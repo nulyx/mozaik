@@ -40,6 +40,25 @@ Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md)
 - Global batch ~1M bayt, ~27 bin adım. Checkpoint 30 dakikada bir.
 - Ayrıntılar: [docs/egitim.md](docs/egitim/egitim.md) · Değerlendirme: [docs/degerlendirme.md](docs/kullanim/degerlendirme.md)
 
+### Hassasiyet ve kayıt biçimi
+- **Eğitim:** karışık hassasiyet. Hesaplama bf16 (Ampere ve sonrası: A100, L4, H100); bf16
+  desteklemeyen kartlarda (T4) fp16 + GradScaler. Ağırlıkların asıl kopyası ve optimizer durumu
+  her zaman **fp32**; tamamen bf16 eğitim yok.
+- **Eğitim checkpoint'leri** (`last.pt`, `step_*.pt`): fp32, optimizer durumuyla; yayınlanmaz.
+- **Yayın:**
+
+| Model | Yayınlanan | Not |
+|---|---|---|
+| Pilot (20M) | fp32 `.pt` + safetensors (91 MB) | Yayında; ayrı bf16 kopya gerekmez |
+| Base (300M) | **bf16 safetensors** (~590 MB) + **fp32** (1,18 GB) | bf16 çıkarım için, fp32 ince ayar için |
+| SFT (300M) | **bf16 safetensors** (~590 MB) | fp32 kopya arşivde kalır |
+
+- SFT, base'in **fp32** dosyasından başlar (bf16'dan değil).
+- int8 dosyası kaydedilmez; `--precision int8` yüklerken oluşturur. bf16 dosya CPU'da fp32'ye
+  çevrilerek çalışır.
+- Base yayınından önce: dışa aktarmaya bf16 safetensors seçeneği; fp32 ve bf16 BPB farkı ölçülüp
+  model kartına yazılır.
+
 ### Çıkarım
 - KV önbelleği (~25 MB, tam bağlam), konvolüsyon durum önbelleği, ön doldurma, akışlı UTF-8 çözme,
   fp16 / int8 / int4, `torch.compile` + CUDA graphs.
