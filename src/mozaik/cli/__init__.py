@@ -90,6 +90,14 @@ def resolve_checkpoint(args: argparse.Namespace) -> tuple[object, Path]:
     cfg = load_run_config(resolve_config(args.config), out=args.checkpoint_dir)
     path = Path(args.checkpoint) if args.checkpoint else model_file(cfg)
     if not path.exists() and not args.checkpoint:
+        for candidate in (
+            path.with_suffix(".safetensors"),
+            Path(cfg.out) / "model.safetensors",
+        ):
+            if candidate.exists():
+                path = candidate
+                break
+    if not path.exists() and not args.checkpoint:
         last = Path(cfg.out) / "last.pt"  # training was stopped or is still running
         if last.exists():
             print(f"final model yok, eğitimin son checkpoint'i kullanılıyor: {last}")
@@ -110,8 +118,13 @@ def add_sampling_args(parser: argparse.ArgumentParser, max_bytes: int = 512) -> 
     parser.add_argument(
         "--precision",
         default="auto",
-        choices=["auto", "fp32", "fp16", "bf16", "int8"],
-        help="int8 is CPU only",
+        choices=["auto", "fp32", "fp16", "bf16", "int8", "int4"],
+        help="int8 is CPU only; int4 packs 2 weights per byte (CPU or GPU)",
+    )
+    parser.add_argument(
+        "--compile",
+        action="store_true",
+        help="torch.compile incremental decode steps (CUDA graphs on GPU)",
     )
 
 
@@ -130,12 +143,30 @@ def seed_everything(seed: int) -> None:
     torch.manual_seed(seed)
 
 
-def load_generator(checkpoint: str | Path, device: str = "auto", precision: str = "auto"):
-    """Load a :class:`~mozaik.inference.Generator`, optionally as a CPU int8 model."""
-    from mozaik.inference import Generator
-    from mozaik.inference.quantization import dynamic_int8
+def load_generator(
+    checkpoint: str | Path,
+    device: str = "auto",
+    precision: str = "auto",
+    compile: bool = False,
+):
+    """Load a :class:`~mozaik.inference.Generator`, optionally quantized (int8/int4) or compiled."""
+    from mozaik.inference import Generator, resolve_precision
+    from mozaik.inference.quantization import dynamic_int8, quantize_int4
     from mozaik.train.checkpoint import load_model
 
     if precision == "int8":
-        return Generator(dynamic_int8(load_model(checkpoint)))
-    return Generator.load(checkpoint, device=device, precision=precision)
+        gen = Generator(dynamic_int8(load_model(checkpoint)))
+    elif precision == "int4":
+        dev = torch.device(
+            "cuda"
+            if device == "auto" and torch.cuda.is_available()
+            else ("cpu" if device == "auto" else device)
+        )
+        gen = Generator(
+            quantize_int4(load_model(checkpoint, device=dev, dtype=resolve_precision("auto", dev)))
+        )
+    else:
+        gen = Generator.load(checkpoint, device=device, precision=precision)
+    if compile:
+        gen.compile()
+    return gen

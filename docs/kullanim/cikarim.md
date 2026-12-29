@@ -92,27 +92,23 @@ Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır
 | Biçim | Ağırlık boyutu | Not |
 |---|---:|---|
 | fp32 | ~1,2 GB | Referans |
-| fp16 | ~590 MB | GPU'da varsayılan (T4 dahil) |
-| int8 (ağırlık) | ~300 MB | CPU için gerçek int8: `dynamic_int8` (PyTorch'un `torch.ao` API'si; kaldırılınca `torchao`'ya geçilecek) |
-| int4 (ağırlık) | ~160 MB | Şimdilik yalnızca kalite ölçümü: `fake_quantize(model, bits=4)` ağırlıkları yuvarlar, bellek kazanmaz |
+| bf16 / fp16 | ~590 MB | GPU'da varsayılan; `.safetensors` dışa aktarma bf16 destekler (CPU'da otomatik fp32) |
+| int8 (ağırlık) | ~300 MB | CPU için gerçek int8: `dynamic_int8` (varsa `torchao`, yoksa `torch.ao.quantization`) |
+| int4 (ağırlık) | ~160 MB | Gerçek paketli int4 (`Int4Linear` / `quantize_int4`, bayt başına 2 ağırlık, CPU ve GPU); `fake_quantize` yalnızca BPB ölçümü için durur |
 
 - RMSNorm ve logit hesapları her zaman fp32.
 - Bayt gömmesi ve çıkış katmanı çok küçük (272 satır); nicelemeye gerek yok.
 
-### 6. Derleme ve CUDA graphs (planlandı)
+### 6. Derleme ve CUDA graphs
 
-> Henüz uygulanmadı. Üretici şu an derlemesiz çalışıyor.
+- `Generator.compile()` (CLI'da `--compile`): adım adım yerel decoder/encoder yollarını `torch.compile` ile derler (CUDA'da `mode="reduce-overhead"` ile CUDA graph, CPU'da `mode="default"`).
+- Statik önbellek boyutları CUDA graph için uygundur (bkz. 1).
 
-- `torch.compile(mode="reduce-overhead")`: üretim adımı küçük ve tekrarlı olduğu için CUDA graph
-  ile çekirdek başlatma yükü azalır. Bu, bayt bayt üretimde en büyük hız kazancıdır.
-- Statik önbellek boyutları CUDA graph için gereklidir (bkz. 1).
+### 7. Toplu üretim (batching)
 
-### 7. Toplu üretim (batching) (planlandı)
-
-> Henüz uygulanmadı. `Generator` şu an tek dizi (batch 1) üretiyor.
-
-- Birden çok istem aynı anda üretilebilir; her dizi kendi önbelleğini tutar.
-- Farklı uzunluktaki istemler blok sınırına sola `<pad>` ile hizalanır ve maskelenir.
+- `Generator.prefill_batch`, `next_logits_batch`, `feed_batch`, `generate_ids_batch` ve `complete_batch` ile farklı uzunluktaki birden çok istem aynı anda üretilebilir.
+- Her dizi kendi gerçek konumunu ve KV önbellek uzunluğunu koruduğu için toplu üretim çıktısı tekli üretimle birebir aynıdır (`tests/inference/test_cache.py`).
+- `generate.py --prompt-file` toplu üretim için `--batch-size` seçeneğini destekler.
 
 ### 8. Örnekleme
 

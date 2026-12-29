@@ -29,11 +29,15 @@ class GlobalTransformer(nn.Module):
         ]
 
     def forward(
-        self, blocks: Tensor, start: int = 0, caches: list[KVCache] | None = None
+        self,
+        blocks: Tensor,
+        start: int | Tensor = 0,
+        caches: list[KVCache] | None = None,
+        cache_indices: Tensor | None = None,
     ) -> Tensor:
         """Blocks (B, n, d_global) at positions ``start..start+n-1`` -> outputs (B, n, d_global)."""
         rope = self.rope(start, blocks.shape[1], blocks.device)
         x = blocks
         for i, layer in enumerate(self.layers):
-            x = layer(x, rope, None if caches is None else caches[i])
+            x = layer(x, rope, None if caches is None else caches[i], cache_indices)
         return self.norm(x)

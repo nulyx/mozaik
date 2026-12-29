@@ -48,12 +48,11 @@ def measure_speed(
             n += 1
         sync()
         rates.append(n / max(time.perf_counter() - t1, 1e-9) if n else 1.0 / max(ttfb, 1e-9))
-    from mozaik.inference.quantization import is_quantized, model_weight_bytes
+    from mozaik.inference.quantization import model_precision_name, model_weight_bytes
 
-    dtype = "int8" if is_quantized(generator.model) else str(generator.dtype).replace("torch.", "")
     return {
         "device": str(device),
-        "dtype": dtype,
+        "dtype": model_precision_name(generator.model),
         "bytes_per_s": float(sum(rates) / len(rates)),
         "time_to_first_byte_s": float(sum(first) / len(first)),
         "cache_mb": state.memory_bytes() / 1e6,

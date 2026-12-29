@@ -101,7 +101,16 @@ class RotaryEmbedding(nn.Module):
         inv_freq = 1.0 / (theta ** (torch.arange(0, head_dim, 2, dtype=torch.float32) / head_dim))
         self.register_buffer("inv_freq", inv_freq, persistent=False)
 
-    def forward(self, start: int, length: int, device: torch.device) -> tuple[Tensor, Tensor]:
+    def forward(
+        self, start: int | Tensor, length: int, device: torch.device
+    ) -> tuple[Tensor, Tensor]:
+        if isinstance(start, Tensor):
+            pos = (
+                start.to(device=device, dtype=torch.float32)[:, None]
+                + torch.arange(length, device=device, dtype=torch.float32)[None, :]
+            )
+            freqs = pos[:, :, None] * self.inv_freq.to(device)[None, None, :]
+            return freqs.cos()[:, None], freqs.sin()[:, None]
         pos = torch.arange(start, start + length, device=device, dtype=torch.float32)
         freqs = torch.outer(pos, self.inv_freq.to(device))
         return freqs.cos(), freqs.sin()
@@ -130,6 +139,7 @@ class KVCache:
         self.k = torch.zeros(shape, device=device, dtype=dtype)
         self.v = torch.zeros(shape, device=device, dtype=dtype)
         self.length = 0
+        self.lengths = torch.zeros(batch, device=device, dtype=torch.long)
 
     def update(self, k: Tensor, v: Tensor) -> tuple[Tensor, Tensor]:
         t = k.shape[2]
@@ -138,7 +148,25 @@ class KVCache:
         self.k[:, :, self.length : self.length + t] = k
         self.v[:, :, self.length : self.length + t] = v
         self.length += t
+        self.lengths.fill_(self.length)
         return self.k[:, :, : self.length], self.v[:, :, : self.length]
+
+    def update_indices(
+        self, indices: Tensor, k: Tensor, v: Tensor
+    ) -> tuple[Tensor, Tensor, Tensor]:
+        """Append 1 step per selected batch element and return ``(k, v, attn_mask)``."""
+        if k.shape[2] != 1:
+            raise ValueError("update_indices expects a single block step (t == 1)")
+        pos = self.lengths[indices]
+        if (pos >= self.k.shape[2]).any():
+            raise RuntimeError("KV cache is full; the context window was exceeded")
+        self.k[indices, :, pos] = k[:, :, 0]
+        self.v[indices, :, pos] = v[:, :, 0]
+        self.lengths[indices] = pos + 1
+        max_l = int(self.lengths[indices].max().item())
+        self.length = max(self.length, max_l)
+        mask = torch.arange(max_l, device=k.device)[None, :] < self.lengths[indices][:, None]
+        return self.k[indices, :, :max_l], self.v[indices, :, :max_l], mask[:, None, None, :]
 
 
 class Attention(nn.Module):
@@ -157,7 +185,11 @@ class Attention(nn.Module):
         self.k_norm = RMSNorm(self.head_dim, eps)
 
     def forward(
-        self, x: Tensor, rope: tuple[Tensor, Tensor], cache: KVCache | None = None
+        self,
+        x: Tensor,
+        rope: tuple[Tensor, Tensor],
+        cache: KVCache | None = None,
+        cache_indices: Tensor | None = None,
     ) -> Tensor:
         b, t, _ = x.shape
         q = self.wq(x).view(b, t, self.heads, self.head_dim).transpose(1, 2)
@@ -167,14 +199,20 @@ class Attention(nn.Module):
         cos, sin = rope
         q, k = apply_rotary(q, cos, sin), apply_rotary(k, cos, sin)
         past = 0
+        attn_mask: Tensor | None = None
         if cache is not None:
-            past = cache.length
-            k, v = cache.update(k, v)
+            if cache_indices is not None:
+                k, v, attn_mask = cache.update_indices(cache_indices, k, v)
+            else:
+                past = cache.length
+                k, v = cache.update(k, v)
         rep = self.heads // self.kv_heads
         if rep > 1:
             k = k.repeat_interleave(rep, dim=1)
             v = v.repeat_interleave(rep, dim=1)
-        if past == 0:
+        if attn_mask is not None:
+            out = F.scaled_dot_product_attention(q, k, v, attn_mask=attn_mask)
+        elif past == 0:
             out = F.scaled_dot_product_attention(q, k, v, is_causal=t > 1)
         else:
             # Queries at positions past..past+t-1 may attend to keys 0..past+i.
@@ -194,9 +232,13 @@ class TransformerBlock(nn.Module):
         self.mlp = SwiGLU(dim, hidden)
 
     def forward(
-        self, x: Tensor, rope: tuple[Tensor, Tensor], cache: KVCache | None = None
+        self,
+        x: Tensor,
+        rope: tuple[Tensor, Tensor],
+        cache: KVCache | None = None,
+        cache_indices: Tensor | None = None,
     ) -> Tensor:
-        x = x + self.attn(self.norm1(x), rope, cache)
+        x = x + self.attn(self.norm1(x), rope, cache, cache_indices)
         return x + self.mlp(self.norm2(x))
 
 

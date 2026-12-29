@@ -1,18 +1,34 @@
-"""Saving and loading checkpoints and exported models."""
+"""Saving and loading checkpoints and exported models (``.pt`` and ``.safetensors``)."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
+import struct
 from pathlib import Path
 
 import torch
-from torch import nn
+from torch import Tensor, nn
 
 from mozaik.model.config import MozaikConfig
 from mozaik.model.model import MozaikModel
 
 _STEP = re.compile(r"step_(\d+)\.pt$")
+
+_TORCH_TO_ST_DTYPE: dict[torch.dtype, str] = {
+    torch.float64: "F64",
+    torch.float32: "F32",
+    torch.float16: "F16",
+    torch.bfloat16: "BF16",
+    torch.int64: "I64",
+    torch.int32: "I32",
+    torch.int16: "I16",
+    torch.int8: "I8",
+    torch.uint8: "U8",
+    torch.bool: "BOOL",
+}
+_ST_TO_TORCH_DTYPE: dict[str, torch.dtype] = {v: k for k, v in _TORCH_TO_ST_DTYPE.items()}
 
 
 def unwrap(model: nn.Module) -> nn.Module:
@@ -31,6 +47,86 @@ def _atomic_save(obj: dict, path: Path) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
     torch.save(obj, tmp)
     os.replace(tmp, path)
+
+
+def _save_safetensors(
+    tensors: dict[str, Tensor], path: Path, metadata: dict[str, str] | None = None
+) -> None:
+    """Write a Hugging Face spec-compliant ``.safetensors`` file atomically."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    clean = {k: v.detach().cpu().contiguous() for k, v in tensors.items()}
+    try:
+        from safetensors.torch import save_file
+
+        save_file(clean, str(tmp), metadata=metadata or None)
+        os.replace(tmp, path)
+        return
+    except ImportError:
+        pass
+    header: dict[str, object] = {}
+    if metadata:
+        header["__metadata__"] = {str(k): str(v) for k, v in metadata.items()}
+    chunks: list[bytes] = []
+    offset = 0
+    for name in sorted(clean):
+        t = clean[name]
+        dtype_name = _TORCH_TO_ST_DTYPE.get(t.dtype)
+        if dtype_name is None:
+            raise TypeError(f"unsupported safetensors dtype: {t.dtype}")
+        raw = t.view(torch.uint8).numpy().tobytes()
+        header[name] = {
+            "dtype": dtype_name,
+            "shape": list(t.shape),
+            "data_offsets": [offset, offset + len(raw)],
+        }
+        chunks.append(raw)
+        offset += len(raw)
+    header_bytes = json.dumps(header, separators=(",", ":")).encode("utf-8")
+    with open(tmp, "wb") as f:
+        f.write(struct.pack("<Q", len(header_bytes)))
+        f.write(header_bytes)
+        for chunk in chunks:
+            f.write(chunk)
+    os.replace(tmp, path)
+
+
+def _load_safetensors(path: Path) -> tuple[dict[str, Tensor], dict[str, str]]:
+    """Read tensors and ``__metadata__`` from a ``.safetensors`` file."""
+    try:
+        from safetensors import safe_open
+
+        with safe_open(str(path), framework="pt", device="cpu") as f:
+            meta = dict(f.metadata() or {})
+            tensors = {k: f.get_tensor(k) for k in f.keys()}  # noqa: SIM118
+            return tensors, meta
+    except ImportError:
+        pass
+    with open(path, "rb") as f:
+        header_len = struct.unpack("<Q", f.read(8))[0]
+        header = json.loads(f.read(header_len).decode("utf-8"))
+        data_start = 8 + header_len
+        meta = {str(k): str(v) for k, v in (header.pop("__metadata__", None) or {}).items()}
+        tensors: dict[str, Tensor] = {}
+        for name, info in header.items():
+            dt = _ST_TO_TORCH_DTYPE[info["dtype"]]
+            start, end = info["data_offsets"]
+            f.seek(data_start + start)
+            raw = f.read(end - start)
+            if raw:
+                t = torch.frombuffer(bytearray(raw), dtype=torch.uint8).view(dt)
+            else:
+                t = torch.empty(0, dtype=dt)
+            tensors[name] = t.reshape(info["shape"]).clone()
+        return tensors, meta
+
+
+def _safe_torch_load(path: str | Path, map_location="cpu") -> dict:
+    """Try ``weights_only=True`` first, falling back for full training checkpoints."""
+    try:
+        return torch.load(path, map_location=map_location, weights_only=True)
+    except Exception:
+        return torch.load(path, map_location=map_location, weights_only=False)
 
 
 def save_checkpoint(
@@ -71,7 +167,13 @@ def load_checkpoint(
     restore_rng: bool = True,
 ) -> dict:
     """Load a checkpoint into the given objects and return the raw state."""
-    state = torch.load(path, map_location=map_location, weights_only=False)
+    path = Path(path)
+    if path.suffix == ".safetensors":
+        tensors, meta = _load_safetensors(path)
+        cfg_data = json.loads(meta["model_config"]) if "model_config" in meta else {}
+        state = {"model": tensors, "model_config": cfg_data, "step": 0}
+    else:
+        state = _safe_torch_load(path, map_location=map_location)
     if model is not None:
         unwrap(model).load_state_dict(state["model"])
     if optimizer is not None and state.get("optimizer"):
@@ -92,25 +194,62 @@ def load_checkpoint(
     return state
 
 
-def export_model(path: str | Path, model: nn.Module, meta: dict | None = None) -> Path:
-    """Weights and config only (for inference and sharing)."""
+def export_model(
+    path: str | Path,
+    model: nn.Module,
+    meta: dict | None = None,
+    dtype: torch.dtype | None = None,
+) -> Path:
+    """Weights and config only (for inference and sharing).
+
+    Supports both ``.pt`` and ``.safetensors`` (with optional ``dtype``, e.g. ``torch.bfloat16``).
+    """
     core = unwrap(model)
     path = Path(path)
-    _atomic_save(
-        {"model": core.state_dict(), "model_config": core.cfg.to_dict(), "meta": meta or {}}, path
-    )
+    weights = core.state_dict()
+    if dtype is not None:
+        weights = {k: v.to(dtype) if v.is_floating_point() else v for k, v in weights.items()}
+    if path.suffix == ".safetensors":
+        header_meta = {
+            "model_config": json.dumps(core.cfg.to_dict(), separators=(",", ":")),
+            "meta": json.dumps(meta or {}, ensure_ascii=False, separators=(",", ":")),
+        }
+        _save_safetensors(weights, path, metadata=header_meta)
+        return path
+    _atomic_save({"model": weights, "model_config": core.cfg.to_dict(), "meta": meta or {}}, path)
     return path
 
 
 def load_model(
     path: str | Path, device: str | torch.device = "cpu", dtype: torch.dtype | None = None
 ) -> MozaikModel:
-    """Build a :class:`MozaikModel` from a checkpoint or exported file."""
-    state = torch.load(path, map_location="cpu", weights_only=False)
-    cfg = MozaikConfig.from_dict(state["model_config"])
+    """Build a :class:`MozaikModel` from a ``.pt`` checkpoint/export or ``.safetensors`` file."""
+    path = Path(path)
+    dev = torch.device(device)
+    if path.suffix == ".safetensors":
+        weights, meta = _load_safetensors(path)
+        if "model_config" in meta:
+            cfg_dict = json.loads(meta["model_config"])
+        elif (path.parent / "config.json").exists():
+            cfg_dict = json.loads((path.parent / "config.json").read_text(encoding="utf-8"))
+        else:
+            raise ValueError(
+                f"{path}: model_config metadata or sibling config.json is required for safetensors"
+            )
+    else:
+        state = _safe_torch_load(path, map_location="cpu")
+        weights = state["model"]
+        cfg_dict = state["model_config"]
+    cfg = MozaikConfig.from_dict(cfg_dict)
     model = MozaikModel(cfg)
-    model.load_state_dict(state["model"])
-    model.to(device=device, dtype=dtype) if dtype is not None else model.to(device)
+    model.load_state_dict(weights)
+    # Per PLAN.md: bf16/fp16 exported weights run as fp32 on CPU when no dtype is forced.
+    target_dtype = dtype
+    if target_dtype is None and dev.type == "cpu":
+        sample_tensor = next((t for t in weights.values() if t.is_floating_point()), None)
+        if sample_tensor is not None and sample_tensor.dtype in (torch.bfloat16, torch.float16):
+            target_dtype = torch.float32
+    model.to(device=dev, dtype=target_dtype) if target_dtype is not None else model.to(dev)
     return model.eval()
 
 

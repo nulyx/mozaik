@@ -8,15 +8,23 @@ Mozaik modellerini tarayıcıda denemek için [Gradio](https://www.gradio.app/) 
 | **Chat** | Chat (300M SFT) | Çok turlu sohbet; sistem istemi değiştirilebilir |
 
 ```bash
-pip install -e ".[demo]"          # gradio + huggingface_hub
-python scripts/demo/app.py        # http://127.0.0.1:7860
+pip install -e ".[demo]"                       # gradio + huggingface_hub
+python scripts/demo/app.py                     # http://127.0.0.1:7860 (dosya seçici açık)
+python scripts/demo/app.py --checkpoint-dir checkpoints  # pilot/, base/, sft/ otomatik bulunur
 ```
 
-Her sekmede bir model listesi var; varsayılan seçili olan, mevcut en büyük modeldir. Listede yalnızca
-**erişilebilen** modeller görünür: yerel dosyası verilenler ve Hugging Face'te yayınlananlar.
-Base ve sohbet modeli yayınlanınca kod değişmeden listeye girer; sohbet modeli yokken Chat
-sekmesi bunu yazar. Modeller ilk kullanıldıklarında indirilip yüklenir ve bellekte kalır
-(300M fp32 ~1,2 GB). CPU'da çalışır, GPU varsa onu kullanır.
+Her sekmede yalnızca **mevcut (dosyası bulunan)** modeller seçilebilir; dosyası olmayan ya da
+verilmeyen modeller seçilemez.
+
+- **`--checkpoint-dir DIR`** verildiğinde klasör altındaki `pilot/`, `base/` ve `sft/` model
+  dosyaları (`.safetensors` veya `.pt`, final yoksa `last.pt`) kendiliğinden taranır; yalnızca
+  bulunan modeller etkinleşir.
+- **`--checkpoint-dir` verilmezse** sayfanın üstünde **Model dosyaları (Pilot / Base / SFT)**
+  dosya seçicisi açılır; tarayıcıdan işletim sisteminin dosya penceresiyle `.pt` veya
+  `.safetensors` dosyalarını seçerek ilgili modelleri anında etkinleştirebilirsiniz.
+
+Modeller ilk kullanıldıklarında yüklenir ve bellekte kalır (300M bf16 safetensors ~590 MB, fp32
+~1,2 GB). CPU'da çalışır, GPU varsa onu kullanır.
 
 | Model | Hugging Face reposu | Dosya | Durum |
 |---|---|---|---|
@@ -31,10 +39,12 @@ değişirse yalnızca orası güncellenir.
 
 | Seçenek | Varsayılan | Açıklama |
 |---|---|---|
-| `--pilot`, `--base`, `--sft` | Hub | Yerel model dosyası, ör. `--base checkpoints/base/mozaik-300m-base.pt` |
-| `--offline` | kapalı | Hub'a bakma; yalnızca yerel dosyalar |
+| `--checkpoint-dir` | — | `pilot/`, `base/`, `sft/` model dosyalarını içeren checkpoint klasörü (`--checkpoints` de olur) |
+| `--pilot`, `--base`, `--sft` | Hub / dosya seçici | Tekil yerel model dosyası (`.pt` veya `.safetensors`), `--checkpoint-dir`'i ezer |
+| `--offline` | kapalı | Hub'a bakma; yalnızca yerel / seçilen dosyalar |
 | `--title` | `Mozaik` | Sayfa başlığı |
-| `--device`, `--precision` | `auto` | `generate.py` ile aynı (`int8` dahil) |
+| `--device`, `--precision` | `auto` | `generate.py` ile aynı (`fp32`, `fp16`, `bf16`, `int8`, `int4`) |
+| `--compile` | kapalı | `torch.compile` ile üretim adımlarını derle |
 | `--host`, `--port` | `127.0.0.1`, `7860` | Ağda açmak için `--host 0.0.0.0` |
 | `--share` | kapalı | Geçici, herkese açık `gradio.live` bağlantısı (Colab'da işe yarar) |
 

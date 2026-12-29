@@ -47,6 +47,39 @@ def test_export_and_load_model(tmp_path):
     assert torch.allclose(model.eval()(ids), loaded(ids))
 
 
+def test_export_and_load_safetensors_fp32_and_bf16(tmp_path):
+    import json
+
+    torch.manual_seed(0)
+    model = MozaikModel(get_config("mozaik-tiny")).eval()
+    ids = torch.randint(0, 256, (1, 32))
+    ref = model(ids)
+
+    fp32_path = export_model(tmp_path / "m-fp32.safetensors", model, {"stage": "base"})
+    bf16_path = export_model(
+        tmp_path / "m-bf16.safetensors", model, {"stage": "base"}, dtype=torch.bfloat16
+    )
+    assert bf16_path.stat().st_size < fp32_path.stat().st_size * 0.6
+
+    loaded_fp32 = load_model(fp32_path, device="cpu")
+    assert torch.allclose(loaded_fp32(ids), ref)
+
+    # Per PLAN.md: bf16 safetensors runs as fp32 on CPU when dtype is not forced.
+    loaded_bf16 = load_model(bf16_path, device="cpu")
+    assert loaded_bf16.embed.weight.dtype == torch.float32
+    assert torch.allclose(loaded_bf16(ids), ref, atol=5e-2)
+
+    # Sibling config.json fallback (HF repo layout without header model_config).
+    hf_dir = tmp_path / "hf"
+    hf_dir.mkdir()
+    from mozaik.train.checkpoint import _save_safetensors
+
+    _save_safetensors(model.state_dict(), hf_dir / "model.safetensors")
+    (hf_dir / "config.json").write_text(json.dumps(model.cfg.to_dict()), encoding="utf-8")
+    loaded_hf = load_model(hf_dir / "model.safetensors", device="cpu")
+    assert torch.allclose(loaded_hf(ids), ref)
+
+
 def test_prune_and_latest(tmp_path):
     model = MozaikModel(get_config("mozaik-tiny"))
     for s in (1, 2, 3, 4):

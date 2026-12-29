@@ -33,8 +33,9 @@ def _parser(profile: Profile) -> argparse.ArgumentParser:
     parser.add_argument("--seq-len", type=int, default=16_384)
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument(
-        "--precision", default="auto", choices=["auto", "fp32", "fp16", "bf16", "int8"]
+        "--precision", default="auto", choices=["auto", "fp32", "fp16", "bf16", "int8", "int4"]
     )
+    parser.add_argument("--compile", action="store_true", help="torch.compile generation steps")
     if profile.stage == "sft":
         parser.add_argument(
             "--skip-chat", action="store_true", help="skip the 50-question chat set"
@@ -88,7 +89,7 @@ def main(profile_name: str, argv: list[str] | None = None) -> None:
     seed_everything(args.seed)
     cfg, checkpoint = resolve_checkpoint(args)
     print(f"{profile.title}: {checkpoint}")
-    gen = load_generator(checkpoint, args.device, args.precision)
+    gen = load_generator(checkpoint, args.device, args.precision, compile=args.compile)
     model = gen.model
     seq_len = min(args.seq_len, model.cfg.max_seq_len)
     if seq_len <= 0 or seq_len % model.cfg.block_size:

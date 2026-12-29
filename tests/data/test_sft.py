@@ -122,3 +122,24 @@ def test_dataset_drops_long_conversations():
     long_conv = [{"role": "user", "content": "x" * 500}, {"role": "assistant", "content": "y"}]
     ds = SftDataset([CONV, long_conv], seq_len=256)
     assert len(ds) == 1 and ds.dropped == 1
+
+
+def test_dataset_bucketing_reduces_padding_and_packing_combines_short_convs():
+    short = [{"role": "user", "content": "Selam"}, {"role": "assistant", "content": "Merhaba!"}]
+    long = [
+        {"role": "user", "content": "Anlat " * 80},
+        {"role": "assistant", "content": "Cevap " * 80},
+    ]
+    convs = [short] * 20 + [long] * 20
+    ds = SftDataset(convs, seq_len=2048)
+    pad_unbucketed = sum(
+        int((ids == PAD_ID).sum()) for ids, _ in ds.batches(4, seed=0, bucket=False)
+    )
+    pad_bucketed = sum(int((ids == PAD_ID).sum()) for ids, _ in ds.batches(4, seed=0, bucket=True))
+    assert pad_bucketed < pad_unbucketed
+
+    packed = SftDataset([short] * 10, seq_len=2048, pack=True)
+    assert packed.num_conversations == 10 and len(packed) < 10
+    for ids, mask in packed.items:
+        assert len(ids) <= 2048 and len(ids) % BLOCK_SIZE == 0
+        assert not mask[ids == PAD_ID].any() and mask.any()

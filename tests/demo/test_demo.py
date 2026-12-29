@@ -82,3 +82,39 @@ def test_build_demo_with_and_without_chat_model(gen):
     assert build_demo(ModelRegistry(generators={"pilot": gen}, use_hub=False)) is not None
     both = ModelRegistry(generators={"base": gen, "sft": gen}, use_hub=False)
     assert build_demo(both, "Test") is not None
+    # Empty registry with file picker enabled (when --checkpoint-dir is not passed) must build.
+    empty = ModelRegistry(use_hub=False)
+    assert build_demo(empty, "Test", allow_file_picker=True) is not None
+
+
+def test_discover_checkpoints_and_dynamic_file_selection(tmp_path, gen):
+    from mozaik.demo import discover_checkpoints
+
+    (tmp_path / "pilot").mkdir()
+    (tmp_path / "base").mkdir()
+    pilot_pt = tmp_path / "pilot" / "mozaik-20m-base.pt"
+    base_st = tmp_path / "base" / "mozaik-300m-base.safetensors"
+    pilot_pt.write_bytes(b"")
+    base_st.write_bytes(b"")
+
+    found = discover_checkpoints(tmp_path)
+    assert found == {"pilot": pilot_pt, "base": base_st}
+
+    # Missing models (sft) cannot be selected or loaded.
+    reg = ModelRegistry(checkpoint_dir=tmp_path, use_hub=False, load=lambda _: gen)
+    assert reg.keys == ["pilot", "base"]
+    assert [s.key for s in reg.available(chat=False)] == ["pilot", "base"]
+    assert reg.available(chat=True) == []
+    with pytest.raises(ValueError):
+        reg.get("sft")
+
+    # Selecting a file dynamically (as from the Gradio file picker) enables sft; clearing disables it.
+    sft_file = tmp_path / "chat.safetensors"
+    sft_file.write_bytes(b"")
+    reg.set_local("sft", sft_file)
+    assert [s.key for s in reg.available(chat=True)] == ["sft"]
+    assert reg.get("sft") is gen
+    reg.set_local("sft", None)
+    assert reg.available(chat=True) == []
+    with pytest.raises(ValueError):
+        reg.get("sft")

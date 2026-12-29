@@ -465,5 +465,22 @@
   `dedup.py` Türkçe `İ` harfini bölmeden normalleştiriyor; `oasst_conversations` döngüsel ağaçlara
   karşı korumalı; `cli/evaluate.py` 16'nın katı olmayan `--seq-len`'i baştan reddediyor.
 
+### Çıkarım, safetensors/int4, WSD soğuma, SFT paketleme ve demo dosya seçici (v0.8.28, 30 Aralık 2026)
+- **Çıkarım:** `Generator`'a toplu üretim (`prefill_batch`, `next_logits_batch`, `feed_batch`,
+  `generate_ids_batch`, `complete_batch`) ve `torch.compile` (`Generator.compile()`, CLI'da
+  `--compile`, `generate.py --batch-size`) eklendi. Farklı uzunluktaki istemlerde tekli üretimle
+  birebir eşdeğerlik doğrulandı.
+- **Yayın ve niceleme:** `export_model` ve `load_model` hem `.pt` hem saf-PyTorch uyumlu
+  `.safetensors` (bf16/fp32, header `model_config` ya da komşu `config.json`) destekliyor; CPU'da
+  bf16 dosyalar otomatik fp32'ye çevrilir; `.pt` yüklemede önce `weights_only=True` denenir.
+  Gerçek paketli 4-bit ağırlık niceleme (`Int4Linear` / `quantize_int4`, `--precision int4`) ve
+  `dynamic_int8` için `torchao` desteği eklendi.
+- **Eğitim:** WSD soğuma karışımı (`cooldown_boost`, %50 TR / %50 EN korunarak kaliteli kaynakları
+  artırır), SFT uzunluk gruplama (bucketing) ve blok hizalı konuşma paketleme (`pack_sft`), ayrıca
+  eğitim sonunda isteğe bağlı bf16 `.safetensors` dışa aktarma (`export_safetensors`) eklendi.
+- **Demo (Gradio):** `scripts/demo/app.py` artık `--checkpoint-dir` ile `pilot/`, `base/`, `sft/`
+  dosyalarını otomatik buluyor; dosyası olmayan modeller seçilemiyor; `--checkpoint-dir` verilmezse
+  sayfadaki dosya seçici (`gr.File`) ile `.pt`/`.safetensors` dosyaları seçilip anında kullanılabiliyor.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

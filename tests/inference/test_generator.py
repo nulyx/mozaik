@@ -49,7 +49,12 @@ def test_chat_session_trims_history(gen):
 
 def test_quantization_helpers():
     from mozaik.eval.speed import measure_speed
-    from mozaik.inference.quantization import is_quantized, model_weight_bytes
+    from mozaik.inference.quantization import (
+        is_quantized,
+        model_precision_name,
+        model_weight_bytes,
+        quantize_int4,
+    )
 
     torch.manual_seed(0)
     model = MozaikModel(CFG).eval()
@@ -58,12 +63,24 @@ def test_quantization_helpers():
     q = dynamic_int8(model)
     assert torch.allclose(q(ids), ref, atol=0.1)
     assert is_quantized(q) and not is_quantized(model)
+    assert model_precision_name(q) == "int8"
     # Quantized model retains all linear weights in int8 (~1/4 of fp32), not just norms/embeddings.
     assert model_weight_bytes(q) > model_weight_bytes(model) * 0.25
     speed = measure_speed(Generator(q), prompt_bytes=16, new_bytes=8, repeats=1)
     assert speed["dtype"] == "int8" and speed["weights_mb"] == pytest.approx(
         model_weight_bytes(q) / 1e6
     )
+
+    # Real packed int4 shrinks linear weight memory well below fp32 and runs cleanly.
+    q4 = quantize_int4(model)
+    assert is_quantized(q4) and model_precision_name(q4) == "int4"
+    assert model_weight_bytes(q4) < model_weight_bytes(q)
+    assert torch.isfinite(q4(ids)).all()
+    sp4 = measure_speed(Generator(q4), prompt_bytes=16, new_bytes=8, repeats=1)
+    assert sp4["dtype"] == "int4" and sp4["weights_mb"] == pytest.approx(
+        model_weight_bytes(q4) / 1e6
+    )
+
     fq = fake_quantize(MozaikModel(CFG).eval(), bits=8)
     assert torch.isfinite(fq(ids)).all()
 

@@ -88,6 +88,15 @@ class PretrainStream:
         self._buffer = np.zeros(0, dtype=np.uint16)
         self.docs_per_source = [0] * len(entries)
 
+    def set_weights(self, weights: dict[str, float]) -> None:
+        """Update source sampling probabilities in place (e.g. for WSD cooldown)."""
+        w = np.asarray(
+            [max(float(weights.get(e.name, e.weight)), 0.0) for e in self.entries], dtype=np.float64
+        )
+        if w.sum() <= 0:
+            raise ValueError("cooldown weights must have a positive sum")
+        self.probs = w / w.sum()
+
     def _next_index(self) -> tuple[int, int]:
         k = int(self.rng.choice(len(self.entries), p=self.probs))
         if self._positions[k] >= len(self._orders[k]):

@@ -58,3 +58,52 @@ def test_state_memory_is_small(model):
     state = gen.new_state()
     gen.prefill(state, list(range(40)))
     assert 0 < state.memory_bytes() < 1_000_000
+
+
+@torch.no_grad()
+def test_batched_generation_matches_full_forward_mixed_lengths(model):
+    """Batched state with arbitrary prompt lengths matches exact full forward at every position."""
+    torch.manual_seed(11)
+    lengths = [0, 3, 16, 21]
+    n_total = 40
+    seqs = [torch.randint(0, 256, (1, n_total)) for _ in lengths]
+    fulls = []
+    for s in seqs:
+        padded = torch.cat([s, torch.zeros(1, 48 - n_total, dtype=torch.long)], dim=1)
+        fulls.append(model(padded)[0])
+
+    gen = Generator(model)
+    prompts = [s[0, :ln].tolist() for s, ln in zip(seqs, lengths, strict=True)]
+    state = gen.prefill_batch(prompts)
+    assert state.memory_bytes() > 0
+    for _ in range(n_total):
+        active = state.t < n_total
+        if not active.any():
+            break
+        logits = gen.next_logits_batch(state, active)
+        next_toks = torch.zeros(len(lengths), dtype=torch.long)
+        for i in range(len(lengths)):
+            if active[i]:
+                t = int(state.t[i].item())
+                assert torch.allclose(logits[i], fulls[i][t], atol=1e-4), (i, t)
+                next_toks[i] = seqs[i][0, t]
+        gen.feed_batch(state, next_toks, active)
+    assert (state.t == n_total).all()
+
+
+def test_complete_batch_matches_single_complete(model):
+    gen = Generator(model)
+    prompts = ["Merhaba", "Once upon a time, there was a cat", "x"]
+    batched = gen.complete_batch(prompts, max_bytes=20, seed=5, temperature=0.8)
+    singles = [gen.complete(p, max_bytes=20, seed=5, temperature=0.8) for p in prompts]
+    assert batched == singles
+    assert len(gen.last_stops) == len(prompts)
+
+
+def test_compiled_generator_matches_eager(model):
+    eager = Generator(model)
+    compiled = Generator(model).compile(mode="default")
+    assert compiled.compiled
+    a = eager.complete("Bugün hava", max_bytes=20, seed=3, temperature=0.0)
+    b = compiled.complete("Bugün hava", max_bytes=20, seed=3, temperature=0.0)
+    assert a == b

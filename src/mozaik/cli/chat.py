@@ -46,7 +46,7 @@ def main(profile_name: str = "sft", argv: list[str] | None = None) -> None:
     seed_everything(args.seed)
     _, checkpoint = resolve_checkpoint(args)
     session = ChatSession(
-        load_generator(checkpoint, args.device, args.precision),
+        load_generator(checkpoint, args.device, args.precision, compile=args.compile),
         args.system,
         args.max_bytes,
         **sampling_kwargs(args),

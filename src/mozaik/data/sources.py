@@ -190,6 +190,46 @@ SOURCES: tuple[Source, ...] = (
 
 SOURCES_BY_NAME = {s.name: s for s in SOURCES}
 
+# High-quality sources boosted during the WSD cooldown (decay) phase (docs/tasarim/veri.md).
+COOLDOWN_SOURCES: frozenset[str] = frozenset(
+    {
+        "wiki_tr",
+        "finepdfs_edu_tr",
+        "ozenli_bilim",
+        "wikisource_tr",
+        "bilge_math",
+        "wiki_en",
+        "cosmopedia_en",
+        "finemath_en",
+    }
+)
+
+
+def cooldown_weights(
+    base_weights: dict[str, float],
+    langs: dict[str, str],
+    boost: float = 2.0,
+    high_quality: frozenset[str] = COOLDOWN_SOURCES,
+) -> dict[str, float]:
+    """Boost high-quality sources while preserving each language's total weight share."""
+    if boost <= 1.0 or not base_weights:
+        return dict(base_weights)
+    orig_by_lang: dict[str, float] = {}
+    boosted: dict[str, float] = {}
+    boosted_by_lang: dict[str, float] = {}
+    for name, w in base_weights.items():
+        if w <= 0:
+            continue
+        lang = langs.get(name, "_")
+        orig_by_lang[lang] = orig_by_lang.get(lang, 0.0) + w
+        bw = w * boost if name in high_quality else w
+        boosted[name] = bw
+        boosted_by_lang[lang] = boosted_by_lang.get(lang, 0.0) + bw
+    return {
+        name: bw * (orig_by_lang[langs.get(name, "_")] / boosted_by_lang[langs.get(name, "_")])
+        for name, bw in boosted.items()
+    }
+
 
 def total_seen_bytes() -> int:
     return sum(s.seen_bytes for s in SOURCES)

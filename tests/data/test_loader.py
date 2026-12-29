@@ -99,3 +99,22 @@ def test_skip_matches_iterating(tmp_path):
         it2 = iter(resumed)
         got = [next(it2) for _ in range(5)]
         assert all(np.array_equal(a, b) for a, b in zip(expected, got, strict=True)), n
+
+
+def test_cooldown_weights_boost_quality_and_preserve_language_balance(tmp_path):
+    from mozaik.data.sources import cooldown_weights
+
+    base = {"fineweb2_hq_tr": 40.0, "wiki_tr": 10.0, "fineweb_edu_en": 40.0, "wiki_en": 10.0}
+    langs = {"fineweb2_hq_tr": "tr", "wiki_tr": "tr", "fineweb_edu_en": "en", "wiki_en": "en"}
+    boosted = cooldown_weights(base, langs, boost=3.0)
+    tr_total = boosted["fineweb2_hq_tr"] + boosted["wiki_tr"]
+    en_total = boosted["fineweb_edu_en"] + boosted["wiki_en"]
+    assert tr_total == pytest.approx(50.0) and en_total == pytest.approx(50.0)
+    assert boosted["wiki_tr"] / boosted["fineweb2_hq_tr"] == pytest.approx(3.0 * 10.0 / 40.0)
+
+    _write(tmp_path / "fineweb2_hq_tr", ["a" * 20] * 50)
+    _write(tmp_path / "wiki_tr", ["b" * 20] * 50)
+    stream = PretrainStream(load_mixture(tmp_path, {"fineweb2_hq_tr": 4.0, "wiki_tr": 1.0}), 64, 0)
+    before = stream.probs.copy()
+    stream.set_weights({"fineweb2_hq_tr": 1.0, "wiki_tr": 4.0})
+    assert stream.probs[1] > before[1]

@@ -66,8 +66,10 @@ python scripts/base/generate.py
 
 1. Veri yükleyici her dil ve kaynaktan, [veri.md](../tasarim/veri.md)'deki oranlarla örnekler. Belgeler
    `<eos>` ile biter, 16'nın katına `<pad>` ile tamamlanır ve 16.384 baytlık dizilere paketlenir.
-2. **Soğuma:** WSD'nin son %10'unda yüksek kaliteli kaynakların payı artırılır, dil oranı korunur.
-3. Sonuç: `checkpoints/base/mozaik-300m-base.pt`. Bu model metni tamamlar, ama talimat izlemez.
+2. **Soğuma:** `cooldown_boost > 1` (300M'de `2.0`) ile WSD'nin son %10'unda yüksek kaliteli
+   kaynakların payı kendiliğinden artırılır, %50 TR / %50 EN oranı korunur.
+3. Sonuç: `checkpoints/base/mozaik-300m-base.pt` (fp32) ve `export_safetensors = true` ile
+   `mozaik-300m-base.safetensors` (bf16). Bu model metni tamamlar, ama talimat izlemez.
 
 ## 2. Sohbet eğitimi (instruct / SFT)
 
@@ -84,7 +86,7 @@ Base modeli soru-cevap ve sohbet formatına alıştırır. Girdi, [veri.md](../t
 | Tur | 2–3 |
 | Öğrenme oranı | Tepe 2e-5, 100 adım ısınma, kosinüs azalma |
 | Global batch | ~64 konuşma |
-| Dizi | Konuşma başına bir dizi; 16.384 baytı aşanlar elenir. Kısa konuşmalar paketlenebilir. |
+| Dizi | 16.384 baytı aşan konuşmalar elenir. Uzunluğa göre gruplama (bucketing) varsayılan açıktır; `pack_sft = true` kısa konuşmaları 16 bayt blok sınırlarında arka arkaya paketler. |
 
 ### Çalıştırma
 

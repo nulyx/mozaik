@@ -292,6 +292,54 @@ def test_init_from_training_checkpoint_keeps_new_seed_rng(corpus):
     assert not torch.equal(got, torch.rand(4))
 
 
+def test_trainer_cooldown_boost_safetensors_and_sft_pack(corpus):
+    from mozaik.train.checkpoint import load_model
+    from mozaik.train.trainer import Trainer
+
+    # Base run with cooldown_boost + bf16 safetensors export.
+    cfg = _cfg(
+        corpus,
+        steps=10,
+        warmup=2,
+        decay_fraction=0.4,
+        cooldown_boost=2.0,
+        export_safetensors=True,
+        sample_every=0,
+        eval_every=0,
+    )
+    t = Trainer(cfg)
+    assert not t._cooldown_active
+    t.train()
+    assert t._cooldown_active
+    st = corpus / "ckpt" / "mozaik-tiny-base.safetensors"
+    assert st.exists()
+    loaded = load_model(st, device="cpu")
+    assert loaded.cfg.d_byte == t.model.cfg.d_byte
+
+    # Packed SFT run reduces step count by combining short conversations.
+    conv = [{"role": "user", "content": "Selam"}, {"role": "assistant", "content": "Merhaba!"}]
+    sft_dir = corpus / "sft_pack"
+    write_jsonl(sft_dir / "train.jsonl", [{"messages": conv}] * 16)
+    sft_cfg = _cfg(
+        corpus,
+        stage="sft",
+        data=str(sft_dir),
+        out=str(corpus / "sft_pack_ckpt"),
+        seq_len=1024,
+        init=str(corpus / "ckpt" / "mozaik-tiny-base.pt"),
+        steps=None,
+        epochs=1,
+        micro_batch=2,
+        pack_sft=True,
+        export_safetensors=True,
+        sample_every=0,
+        eval_every=0,
+    )
+    res = train(sft_cfg)
+    assert res["step"] < 8
+    assert (corpus / "sft_pack_ckpt" / "mozaik-tiny-chat.safetensors").exists()
+
+
 def test_summarize_validation_weights_by_bytes():
     import math
 

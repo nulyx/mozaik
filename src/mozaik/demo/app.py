@@ -53,6 +53,34 @@ MODELS: dict[str, ModelSpec] = {
     )
 }
 
+# Candidate relative paths inside a checkpoints directory (ordered by preference, per PLAN.md).
+CHECKPOINT_CANDIDATES: dict[str, tuple[str, ...]] = {
+    "pilot": (
+        "pilot/mozaik-20m-base.safetensors",
+        "pilot/mozaik-20m-base.pt",
+        "pilot/model.safetensors",
+        "pilot/last.pt",
+        "mozaik-20m-base.safetensors",
+        "mozaik-20m-base.pt",
+    ),
+    "base": (
+        "base/mozaik-300m-base.safetensors",
+        "base/mozaik-300m-base.pt",
+        "base/model.safetensors",
+        "base/last.pt",
+        "mozaik-300m-base.safetensors",
+        "mozaik-300m-base.pt",
+    ),
+    "sft": (
+        "sft/mozaik-300m-chat.safetensors",
+        "sft/mozaik-300m-chat.pt",
+        "sft/model.safetensors",
+        "sft/last.pt",
+        "mozaik-300m-chat.safetensors",
+        "mozaik-300m-chat.pt",
+    ),
+}
+
 EXAMPLES = [
     "Bir varmış bir yokmuş,",
     "Türkiye'nin en kalabalık şehri",
@@ -78,6 +106,21 @@ def stop_label(reason: str | None) -> str:
     return STOP_LABELS.get(reason or "", "")
 
 
+def discover_checkpoints(checkpoint_dir: str | Path) -> dict[str, Path]:
+    """Find ``pilot``, ``base`` and ``sft`` model files under ``checkpoint_dir``."""
+    root = Path(checkpoint_dir)
+    if not root.exists():
+        raise SystemExit(f"checkpoint klasörü bulunamadı: {root}")
+    found: dict[str, Path] = {}
+    for key, candidates in CHECKPOINT_CANDIDATES.items():
+        for rel in candidates:
+            candidate = root / rel
+            if candidate.is_file():
+                found[key] = candidate
+                break
+    return found
+
+
 def download_model(repo: str, filename: str) -> str:
     """Download a model file from the Hugging Face Hub (cached) and return its local path."""
     try:
@@ -100,33 +143,74 @@ def on_hub(spec: ModelSpec) -> bool:
 class ModelRegistry:
     """Finds the available models and loads each one once, when it is first used.
 
-    ``local`` maps model keys to local files (used instead of the Hub). ``generators`` can hold
-    models that are already loaded (tests, notebooks).
+    ``local`` maps model keys to local files (used instead of the Hub). ``checkpoint_dir``
+    scans a checkpoints folder for ``pilot``, ``base`` and ``sft`` files. ``generators`` can
+    hold models that are already loaded (tests, notebooks).
     """
 
     def __init__(
         self,
-        local: dict[str, str | Path] | None = None,
+        local: dict[str, str | Path | None] | None = None,
         use_hub: bool = True,
         load: Callable[[str], Generator] = Generator.load,
         generators: dict[str, Generator] | None = None,
+        checkpoint_dir: str | Path | None = None,
     ) -> None:
-        self.local = {k: Path(v) for k, v in (local or {}).items() if v}
-        for key, path in self.local.items():
+        discovered = discover_checkpoints(checkpoint_dir) if checkpoint_dir else {}
+        explicit = {k: Path(v) for k, v in (local or {}).items() if v}
+        for key, path in explicit.items():
             if key not in MODELS:
                 raise ValueError(f"unknown model {key!r}; expected one of {sorted(MODELS)}")
             if not path.exists():
                 raise SystemExit(f"model bulunamadı: {path}")
+        self.local: dict[str, Path] = {**discovered, **explicit}
         self.load = load
+        self.use_hub = use_hub
         self.loaded: dict[str, Generator] = dict(generators or {})
-        self.keys = [
+        self._hub_keys: set[str] = {
             key
             for key, spec in MODELS.items()
-            if key in self.loaded or key in self.local or (use_hub and on_hub(spec))
+            if use_hub and key not in self.loaded and key not in self.local and on_hub(spec)
+        }
+        self._refresh_keys()
+
+    def _refresh_keys(self) -> None:
+        self.keys = [
+            key
+            for key in MODELS
+            if key in self.loaded or key in self.local or key in self._hub_keys
         ]
+
+    def set_local(self, key: str, path: str | Path | None) -> None:
+        """Register or clear a local model file at runtime (e.g. from the Gradio file picker)."""
+        if key not in MODELS:
+            raise ValueError(f"unknown model {key!r}; expected one of {sorted(MODELS)}")
+        self.loaded.pop(key, None)
+        if path:
+            p = Path(path)
+            if not p.is_file():
+                raise ValueError(f"model dosyası bulunamadı: {p}")
+            self.local[key] = p
+        else:
+            self.local.pop(key, None)
+        self._refresh_keys()
 
     def available(self, chat: bool) -> list[ModelSpec]:
         return [MODELS[k] for k in self.keys if MODELS[k].chat == chat]
+
+    def status_markdown(self) -> str:
+        """Summary of which models (pilot, base, sft) are currently available."""
+        parts = []
+        for key, spec in MODELS.items():
+            if key in self.local:
+                parts.append(f"**{spec.label}**: hazır (`{self.local[key].name}`)")
+            elif key in self.loaded:
+                parts.append(f"**{spec.label}**: hazır")
+            elif key in self._hub_keys:
+                parts.append(f"**{spec.label}**: hazır (Hugging Face)")
+            else:
+                parts.append(f"{spec.label}: dosya yok (seçilemez)")
+        return " · ".join(parts)
 
     def get(self, key: str) -> Generator:
         if key not in self.keys:
@@ -216,15 +300,17 @@ def _seed(value) -> int | None:
     return int(value) if value is not None and value >= 0 else None
 
 
-def build_demo(models: ModelRegistry, title: str = "Mozaik"):
-    """Build the Gradio page (not launched): a completion tab and a chat tab."""
+def build_demo(models: ModelRegistry, title: str = "Mozaik", allow_file_picker: bool = False):
+    """Build the Gradio page (not launched): model selection (pilot/base/sft), generate & chat.
+
+    Only models with an available file can be selected. When ``allow_file_picker`` is True
+    (no ``--checkpoint-dir`` given on startup), the page shows file pickers so the user can
+    select local ``.pt`` or ``.safetensors`` files for ``pilot``, ``base`` and ``sft``.
+    """
     try:
         import gradio as gr
     except ImportError as e:
         raise SystemExit('gradio gerekli: pip install -e ".[demo]"') from e
-
-    completion_models = models.available(chat=False)
-    chat_models = models.available(chat=True)
 
     def sampling_controls(max_bytes: int):
         with gr.Accordion("Settings", open=False):
@@ -237,14 +323,15 @@ def build_demo(models: ModelRegistry, title: str = "Mozaik"):
             ]
         return controls
 
-    def model_choice(specs: list[ModelSpec]):
-        return gr.Dropdown(
-            [(s.label, s.key) for s in specs],
-            value=specs[-1].key,  # the largest available model
-            label="Model",
-        )
+    def _choices(chat: bool) -> tuple[list[tuple[str, str]], str | None]:
+        specs = models.available(chat=chat)
+        choices = [(s.label, s.key) for s in specs]
+        return choices, (specs[-1].key if specs else None)
 
     def complete(key, prompt, max_bytes, temperature, top_p, repetition_penalty, seed):
+        if not key or key not in models.keys or MODELS[key].chat:
+            yield "", "No base model (pilot/base) is available. Select a model file first."
+            return
         if not prompt.strip():
             yield "", "Please enter a prompt."
             return
@@ -264,6 +351,9 @@ def build_demo(models: ModelRegistry, title: str = "Mozaik"):
 
     def chat(key, message, history, system, max_bytes, temperature, top_p, rep_penalty, seed):
         history = list(history or [])
+        if not key or key not in models.keys or not MODELS[key].chat:
+            yield message, history, "No chat model (SFT) is available. Select an SFT file first."
+            return
         if not message.strip():
             yield "", history, ""
             return
@@ -287,49 +377,127 @@ def build_demo(models: ModelRegistry, title: str = "Mozaik"):
         except ValueError as exc:
             yield message, history, f"Error: {exc}"
 
+    comp_choices, comp_default = _choices(chat=False)
+    chat_choices, chat_default = _choices(chat=True)
+
     with gr.Blocks(title=title) as demo:
         gr.Markdown(f"# {title}\n{INTRO}\n\n[GitHub](https://github.com/nulyx/mozaik)")
+        model_status = gr.Markdown(models.status_markdown())
 
-        with gr.Tab("Generate"):
-            if completion_models:
-                gr.Markdown("A base model continues your text; it does not chat.")
-                with gr.Row():
-                    with gr.Column():
-                        model = model_choice(completion_models)
-                        prompt = gr.Textbox(label="Prompt (Turkish or English)", lines=3)
-                        settings = sampling_controls(300)
-                        button = gr.Button("Generate", variant="primary")
-                    with gr.Column():
-                        output = gr.Textbox(label="Output", lines=12)
-                        status = gr.Markdown()
-                gr.Examples([[e] for e in EXAMPLES], inputs=prompt)
-                inputs = [model, prompt, *settings]
-                button.click(complete, inputs, [output, status], api_name="complete")
-                prompt.submit(complete, inputs, [output, status], api_name=False)
-            else:
-                gr.Markdown("No base model is available.")
-
-        with gr.Tab("Chat"):
-            if chat_models:
-                with gr.Row():
-                    with gr.Column(scale=1):
-                        chat_model = model_choice(chat_models)
-                        system = gr.Textbox(
-                            label="System prompt", placeholder="Default: the built-in prompt"
-                        )
-                        chat_settings = sampling_controls(512)
-                    with gr.Column(scale=2):
-                        chatbot = gr.Chatbot(label="Chat", height=420)
-                        message = gr.Textbox(label="Message", placeholder="Type and press Enter")
-                        chat_status = gr.Markdown()
-                        clear = gr.Button("Clear")
-                chat_inputs = [chat_model, message, chatbot, system, *chat_settings]
-                chat_outputs = [message, chatbot, chat_status]
-                message.submit(chat, chat_inputs, chat_outputs, api_name="chat")
-                clear.click(lambda: ([], ""), None, [chatbot, chat_status], api_name=False)
-            else:
+        file_pickers: dict[str, object] = {}
+        if allow_file_picker:
+            with gr.Accordion("Model dosyaları (Pilot / Base / SFT)", open=not models.keys):
                 gr.Markdown(
-                    "The chat model (Mozaik-300M Chat) has not been released yet. It will "
-                    "appear here once it is trained."
+                    "`--checkpoint-dir` verilmedi. Aşağıdan dosya seçici ile `.pt` veya "
+                    "`.safetensors` model dosyalarını seçerek ilgili modelleri etkinleştirebilirsiniz."
                 )
+                with gr.Row():
+                    for key, spec in MODELS.items():
+                        initial = str(models.local[key]) if key in models.local else None
+                        file_pickers[key] = gr.File(
+                            value=initial,
+                            file_count="single",
+                            file_types=[".pt", ".safetensors"],
+                            type="filepath",
+                            label=spec.label,
+                        )
+
+        with gr.Tab("Generate (Pilot / Base)"):
+            gr.Markdown("A base model continues your text; it does not chat.")
+            with gr.Row():
+                with gr.Column():
+                    model = gr.Dropdown(
+                        choices=comp_choices,
+                        value=comp_default,
+                        interactive=bool(comp_choices),
+                        label="Model (pilot / base)",
+                    )
+                    prompt = gr.Textbox(
+                        label="Prompt (Turkish or English)",
+                        lines=3,
+                        interactive=bool(comp_choices),
+                    )
+                    settings = sampling_controls(300)
+                    button = gr.Button(
+                        "Generate", variant="primary", interactive=bool(comp_choices)
+                    )
+                with gr.Column():
+                    output = gr.Textbox(label="Output", lines=12)
+                    status = gr.Markdown(
+                        ""
+                        if comp_choices
+                        else "No pilot/base model file is loaded yet (unavailable)."
+                    )
+            gr.Examples([[e] for e in EXAMPLES], inputs=prompt)
+            inputs = [model, prompt, *settings]
+            button.click(complete, inputs, [output, status], api_name="complete")
+            prompt.submit(complete, inputs, [output, status], api_name=False)
+
+        with gr.Tab("Chat (SFT)"):
+            with gr.Row():
+                with gr.Column(scale=1):
+                    chat_model = gr.Dropdown(
+                        choices=chat_choices,
+                        value=chat_default,
+                        interactive=bool(chat_choices),
+                        label="Model (sft)",
+                    )
+                    system = gr.Textbox(
+                        label="System prompt",
+                        placeholder="Default: the built-in prompt",
+                        interactive=bool(chat_choices),
+                    )
+                    chat_settings = sampling_controls(512)
+                with gr.Column(scale=2):
+                    chatbot = gr.Chatbot(label="Chat", height=420)
+                    message = gr.Textbox(
+                        label="Message",
+                        placeholder="Type and press Enter",
+                        interactive=bool(chat_choices),
+                    )
+                    chat_status = gr.Markdown(
+                        ""
+                        if chat_choices
+                        else "No SFT chat model file is loaded yet (unavailable)."
+                    )
+                    clear = gr.Button("Clear")
+            chat_inputs = [chat_model, message, chatbot, system, *chat_settings]
+            chat_outputs = [message, chatbot, chat_status]
+            message.submit(chat, chat_inputs, chat_outputs, api_name="chat")
+            clear.click(lambda: ([], ""), None, [chatbot, chat_status], api_name=False)
+
+        if allow_file_picker:
+
+            def _update_files(pilot_file, base_file, sft_file):
+                for key, path in (("pilot", pilot_file), ("base", base_file), ("sft", sft_file)):
+                    models.set_local(key, path)
+                cc, cd = _choices(chat=False)
+                sc, sd = _choices(chat=True)
+                return (
+                    models.status_markdown(),
+                    gr.update(choices=cc, value=cd, interactive=bool(cc)),
+                    gr.update(interactive=bool(cc)),
+                    gr.update(interactive=bool(cc)),
+                    "" if cc else "No pilot/base model file is loaded yet (unavailable).",
+                    gr.update(choices=sc, value=sd, interactive=bool(sc)),
+                    gr.update(interactive=bool(sc)),
+                    gr.update(interactive=bool(sc)),
+                    "" if sc else "No SFT chat model file is loaded yet (unavailable).",
+                )
+
+            picker_inputs = [file_pickers["pilot"], file_pickers["base"], file_pickers["sft"]]
+            picker_outputs = [
+                model_status,
+                model,
+                prompt,
+                button,
+                status,
+                chat_model,
+                system,
+                message,
+                chat_status,
+            ]
+            for picker in picker_inputs:
+                picker.change(_update_files, picker_inputs, picker_outputs, api_name=False)
+
     return demo.queue(default_concurrency_limit=1)

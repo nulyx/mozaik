@@ -46,12 +46,15 @@ def main(profile_name: str, argv: list[str] | None = None) -> None:
     group.add_argument("--prompt", help="text to continue")
     group.add_argument("--prompt-file", help="one prompt per line")
     parser.add_argument("--out", help="JSONL output for --prompt-file")
+    parser.add_argument(
+        "--batch-size", type=int, default=1, help="prompts per batch for --prompt-file"
+    )
     add_sampling_args(parser, max_bytes=300)
     add_common_args(parser)
     args = parser.parse_args(argv)
     seed_everything(args.seed)
     _, checkpoint = resolve_checkpoint(args)
-    gen = load_generator(checkpoint, args.device, args.precision)
+    gen = load_generator(checkpoint, args.device, args.precision, compile=args.compile)
 
     if args.prompt is not None:
         _complete(gen, args.prompt, args)
@@ -64,14 +67,18 @@ def main(profile_name: str, argv: list[str] | None = None) -> None:
             p for p in Path(args.prompt_file).read_text(encoding="utf-8").splitlines() if p.strip()
         ]
         rows = []
-        for p in tqdm(prompts, desc="üretim", unit="istem", disable=args.quiet):
-            rows.append(
-                {
-                    "prompt": p,
-                    "output": gen.complete(p, args.max_bytes, args.seed, **sampling_kwargs(args)),
-                    "stop": gen.last_stop,
-                }
-            )
+        bs = max(1, args.batch_size)
+        for i in tqdm(range(0, len(prompts), bs), desc="üretim", unit="batch", disable=args.quiet):
+            chunk = prompts[i : i + bs]
+            if len(chunk) == 1:
+                out_text = gen.complete(
+                    chunk[0], args.max_bytes, args.seed, **sampling_kwargs(args)
+                )
+                rows.append({"prompt": chunk[0], "output": out_text, "stop": gen.last_stop})
+            else:
+                outs = gen.complete_batch(chunk, args.max_bytes, args.seed, **sampling_kwargs(args))
+                for p, o, stop in zip(chunk, outs, gen.last_stops, strict=True):
+                    rows.append({"prompt": p, "output": o, "stop": stop})
         text = "\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n"
         if args.out:
             Path(args.out).write_text(text, encoding="utf-8")

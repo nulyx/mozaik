@@ -44,3 +44,41 @@ class GenerationState:
         ):
             total += sum(s.numel() * s.element_size() for s in group or [])
         return total
+
+
+@dataclass
+class BatchedGenerationState:
+    """Batched state for ``B`` independent sequences with arbitrary prompt lengths."""
+
+    kv: list[KVCache]
+    summary: Tensor  # (B, 1, d_global)
+    prev_unit: Tensor  # (B, 1, d_unit)
+    prev_byte: Tensor  # (B, 1, d_byte)
+    unit_ctx: Tensor  # (B, 1, d_unit)
+    t: Tensor  # (B,) int64 current position per sequence
+    n_blocks: Tensor  # (B,) int64 completed blocks per sequence
+    enc_byte_states: list[Tensor]
+    enc_unit_states: list[Tensor]
+    dec_unit_states: list[Tensor]
+    dec_byte_states: list[Tensor]
+    enc_byte_buf: Tensor  # (B, unit_size, d_byte)
+    enc_byte_len: Tensor  # (B,) int64
+    enc_unit_buf: Tensor  # (B, units_per_block, d_unit)
+    enc_unit_len: Tensor  # (B,) int64
+    tokens: list[list[int]] = field(default_factory=list)
+    pending: bool = False
+
+    @property
+    def batch_size(self) -> int:
+        return int(self.t.shape[0])
+
+    def memory_bytes(self) -> int:
+        total = sum(c.k.numel() * c.k.element_size() * 2 for c in self.kv)
+        for group in (
+            self.enc_byte_states,
+            self.enc_unit_states,
+            self.dec_unit_states,
+            self.dec_byte_states,
+        ):
+            total += sum(s.numel() * s.element_size() for s in group)
+        return total

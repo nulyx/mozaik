@@ -232,29 +232,42 @@ class SftDataset:
     """Encoded conversations ready for batching.
 
     Each conversation gets the default system prompt and is encoded with block-aligned
-    messages. Conversations longer than ``seq_len`` are dropped, not truncated.
+    messages. Conversations longer than ``seq_len`` are dropped, not truncated. With
+    ``pack=True``, short conversations are packed back-to-back up to ``seq_len`` on block
+    boundaries to minimize padding.
     """
 
     def __init__(
-        self, conversations: list[Conversation], seq_len: int, system_prompt: str | None = None
+        self,
+        conversations: list[Conversation],
+        seq_len: int,
+        system_prompt: str | None = None,
+        pack: bool = False,
     ):
-        self.items: list[tuple[np.ndarray, np.ndarray]] = []
+        raw_items: list[tuple[np.ndarray, np.ndarray]] = []
         self.dropped = 0
         for conv in conversations:
             enc = encode_chat(with_system_prompt(conv, system_prompt))
             if len(enc) > seq_len:
                 self.dropped += 1
                 continue
-            self.items.append(
+            raw_items.append(
                 (np.asarray(enc.ids, dtype=np.uint16), np.asarray(enc.mask, dtype=bool))
             )
+        self.num_conversations = len(raw_items)
         self.seq_len = seq_len
+        self.packed = pack
+        self.items = _pack_sft_items(raw_items, seq_len) if pack else raw_items
 
     @classmethod
     def from_jsonl(
-        cls, path: str | Path, seq_len: int, system_prompt: str | None = None
+        cls,
+        path: str | Path,
+        seq_len: int,
+        system_prompt: str | None = None,
+        pack: bool = False,
     ) -> SftDataset:
-        return cls([row["messages"] for row in read_jsonl(path)], seq_len, system_prompt)
+        return cls([row["messages"] for row in read_jsonl(path)], seq_len, system_prompt, pack=pack)
 
     def __len__(self) -> int:
         return len(self.items)
@@ -266,19 +279,69 @@ class SftDataset:
         rank: int = 0,
         world_size: int = 1,
         shuffle: bool = True,
+        bucket: bool = True,
     ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
-        """One epoch of ``(ids, mask)`` batches padded to the longest item (multiple of 16)."""
+        """One epoch of ``(ids, mask)`` batches padded to the longest item (multiple of 16).
+
+        With ``bucket=True`` and ``shuffle=True``, similar-length items are grouped inside
+        shuffled megabatches to cut padding waste without changing the batch count.
+        """
         order = np.arange(len(self.items))
+        rng = np.random.default_rng(seed)
         if shuffle:
-            order = np.random.default_rng(seed).permutation(order)
+            order = rng.permutation(order)
         order = order[rank::world_size]
+        if shuffle and bucket and len(order) > batch_size * 2:
+            mega = batch_size * 16
+            groups: list[np.ndarray] = []
+            for start in range(0, len(order), mega):
+                block = order[start : start + mega]
+                block = block[np.argsort([len(self.items[i][0]) for i in block], kind="stable")]
+                for b_start in range(0, len(block), batch_size):
+                    groups.append(block[b_start : b_start + batch_size])
+            for idx in rng.permutation(len(groups)):
+                yield _collate_sft([self.items[i] for i in groups[idx]])
+            return
         for start in range(0, len(order), batch_size):
-            chunk = [self.items[i] for i in order[start : start + batch_size]]
-            length = max(len(ids) for ids, _ in chunk)
-            length += padding_needed(length)
-            ids = np.full((len(chunk), length), PAD_ID, dtype=np.uint16)
-            mask = np.zeros((len(chunk), length), dtype=bool)
-            for row, (i, m) in enumerate(chunk):
-                ids[row, : len(i)] = i
-                mask[row, : len(m)] = m
-            yield ids, mask
+            yield _collate_sft([self.items[i] for i in order[start : start + batch_size]])
+
+
+def _pack_sft_items(
+    items: list[tuple[np.ndarray, np.ndarray]], seq_len: int
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Pack block-aligned conversations into sequences of length <= ``seq_len``."""
+    if not items:
+        return []
+    # First-fit decreasing packs short and medium conversations tightly.
+    bins_ids: list[list[np.ndarray]] = []
+    bins_mask: list[list[np.ndarray]] = []
+    bins_len: list[int] = []
+    for ids, mask in sorted(items, key=lambda pair: len(pair[0]), reverse=True):
+        n = len(ids)
+        placed = False
+        for idx, used in enumerate(bins_len):
+            if used + n <= seq_len:
+                bins_ids[idx].append(ids)
+                bins_mask[idx].append(mask)
+                bins_len[idx] = used + n
+                placed = True
+                break
+        if not placed:
+            bins_ids.append([ids])
+            bins_mask.append([mask])
+            bins_len.append(n)
+    return [
+        (np.concatenate(id_parts), np.concatenate(mask_parts))
+        for id_parts, mask_parts in zip(bins_ids, bins_mask, strict=True)
+    ]
+
+
+def _collate_sft(chunk: list[tuple[np.ndarray, np.ndarray]]) -> tuple[np.ndarray, np.ndarray]:
+    length = max(len(ids) for ids, _ in chunk)
+    length += padding_needed(length)
+    ids = np.full((len(chunk), length), PAD_ID, dtype=np.uint16)
+    mask = np.zeros((len(chunk), length), dtype=bool)
+    for row, (i, m) in enumerate(chunk):
+        ids[row, : len(i)] = i
+        mask[row, : len(m)] = m
+    return ids, mask

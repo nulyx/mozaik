@@ -57,6 +57,9 @@ class TrainConfig:
     warmup: int = 300
     decay_fraction: float = 0.2
     min_lr_ratio: float = 0.0
+    cooldown_boost: float = 1.0  # >1: boost high-quality sources during WSD decay
+    pack_sft: bool = False  # pack short SFT conversations up to seq_len
+    export_safetensors: bool = False  # also export bf16 .safetensors at the end of training
     weight_decay: float = 0.1
     beta2: float = 0.95
     grad_clip: float = 1.0
@@ -166,13 +169,18 @@ def build_optimizer(
 # ---- data ----------------------------------------------------------------------------------
 
 
-def _pretrain_batches(
-    cfg: TrainConfig, d: Dist, skip_sequences: int = 0
-) -> Iterator[tuple[np.ndarray, None]]:
+def _make_pretrain_stream(cfg: TrainConfig, d: Dist, skip_sequences: int = 0):
     from mozaik.data.loader import PretrainStream, load_mixture
 
     stream = PretrainStream(load_mixture(cfg.data), cfg.seq_len, seed=cfg.seed, rank=d.rank)
     stream.skip(skip_sequences)  # resume: continue the data where the checkpoint left it
+    return stream
+
+
+def _pretrain_batches(
+    cfg: TrainConfig, d: Dist, skip_sequences: int = 0, stream=None
+) -> Iterator[tuple[np.ndarray, None]]:
+    stream = stream or _make_pretrain_stream(cfg, d, skip_sequences)
     for batch in stream.batches(cfg.micro_batch):
         yield batch, None
 
@@ -373,10 +381,14 @@ class Trainer:
             ids = [self.d.local_rank] if self.device.type == "cuda" else None
             self.train_model = DistributedDataParallel(self.train_model, device_ids=ids)
 
+        self.pretrain_stream = None
+        self._cooldown_active = False
         if cfg.stage == "sft":
             from mozaik.data.sft import SftDataset
 
-            self.sft = SftDataset.from_jsonl(Path(cfg.data) / "train.jsonl", cfg.seq_len)
+            self.sft = SftDataset.from_jsonl(
+                Path(cfg.data) / "train.jsonl", cfg.seq_len, pack=cfg.pack_sft
+            )
             per_step = cfg.micro_batch * cfg.grad_accum * self.d.world
             self.total_steps = cfg.steps or max(1, math.ceil(len(self.sft) * cfg.epochs / per_step))
             self.batches = _sft_batches(cfg, self.d, self.sft, self.data_position)
@@ -384,11 +396,13 @@ class Trainer:
             if cfg.steps is None:
                 raise ValueError("base training needs --steps")
             self.total_steps = cfg.steps
-            self.batches = _pretrain_batches(cfg, self.d, self.data_position)
+            self.pretrain_stream = _make_pretrain_stream(cfg, self.d, self.data_position)
+            self.batches = _pretrain_batches(cfg, self.d, stream=self.pretrain_stream)
             if self.data_position:
                 self._log(f"veri akışı kaldığı yerden: ilk {self.data_position} dizi atlanıyor")
         self.validation = _validation_sets(cfg) if self.d.main else {}
         self.val_langs = validation_languages(cfg)
+        self._maybe_enable_cooldown()
         self._log_file = self.out / "log.jsonl"
         self._samples_file = self.out / "samples.jsonl"
         if self.d.main:
@@ -428,6 +442,29 @@ class Trainer:
         if self.dtype == torch.float32:
             return nullcontext()
         return torch.autocast(self.device.type, dtype=self.dtype)
+
+    def _cooldown_start(self) -> int:
+        decay_steps = max(1, int(self.total_steps * self.cfg.decay_fraction))
+        return max(self.cfg.warmup, self.total_steps - decay_steps)
+
+    def _maybe_enable_cooldown(self) -> None:
+        """Boost high-quality sources once WSD enters its decay phase (preserving 50/50 TR/EN)."""
+        if (
+            self._cooldown_active
+            or self.pretrain_stream is None
+            or self.cfg.cooldown_boost <= 1.0
+            or self.step < self._cooldown_start()
+        ):
+            return
+        from mozaik.data.sources import cooldown_weights
+
+        base_w = {e.name: e.weight for e in self.pretrain_stream.entries}
+        boosted = cooldown_weights(base_w, self.val_langs, boost=self.cfg.cooldown_boost)
+        self.pretrain_stream.set_weights(boosted)
+        self._cooldown_active = True
+        self._log(
+            f"soğuma karışımı etkin (adım {self.step}): kaliteli kaynaklar ×{self.cfg.cooldown_boost:g}"
+        )
 
     def lr_at(self, step: int) -> float:
         c = self.cfg
@@ -501,9 +538,14 @@ class Trainer:
         )
         prune_checkpoints(self.out, self.cfg.keep_checkpoints)
         if final:
-            name = f"{self.cfg.model}-{'chat' if self.cfg.stage == 'sft' else 'base'}.pt"
-            export_model(self.out / name, self.model, {"step": self.step, "stage": self.cfg.stage})
-            self._log(f"model kaydedildi: {self.out / name}")
+            stem = f"{self.cfg.model}-{'chat' if self.cfg.stage == 'sft' else 'base'}"
+            meta = {"step": self.step, "stage": self.cfg.stage}
+            export_model(self.out / f"{stem}.pt", self.model, meta)
+            self._log(f"model kaydedildi: {self.out / f'{stem}.pt'}")
+            if self.cfg.export_safetensors:
+                st_path = self.out / f"{stem}.safetensors"
+                export_model(st_path, self.model, meta, dtype=torch.bfloat16)
+                self._log(f"safetensors (bf16) kaydedildi: {st_path}")
         else:
             self._log(f"checkpoint: {path.name}")
 
@@ -593,6 +635,7 @@ class Trainer:
         weighted = cfg.grad_accum > 1 or self.d.world > 1
         try:
             while self.step < self.total_steps:
+                self._maybe_enable_cooldown()
                 lr = self.lr_at(self.step)
                 for group in self.optimizer.param_groups:
                     group["lr"] = lr
