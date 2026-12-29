@@ -482,5 +482,19 @@
   dosyalarını otomatik buluyor; dosyası olmayan modeller seçilemiyor; `--checkpoint-dir` verilmezse
   sayfadaki dosya seçici (`gr.File`) ile `.pt`/`.safetensors` dosyaları seçilip anında kullanılabiliyor.
 
+### Konuma özel decoder projeksiyonları ve mimari resume koruması (v0.8.29, 30 Aralık 2026)
+- **Karar:** `LocalDecoder`'a MegaByte tarzı konuma özel projeksiyonlar (`split_projections`)
+  eklendi: `summary_proj` (`d_global → 4 × d_unit`) ve `unit_proj` (`d_unit → 4 × d_byte`) her
+  birime ve her bayta kendi alt-vektörünü verir.
+- **Geriye uyumluluk:** `MozaikConfig.split_projections` varsayılanı `False` olduğu için yayındaki
+  `mozaik-20m-base.pt` (v1) `generate.py`, `evaluate.py` ve Gradio demo (`app.py`) ile hiç
+  değişiklik gerekmeden çalışmaya devam eder.
+- **Güncel yapılandırmalar:** Hem 20M (`configs/pilot.toml`, `23,41M`) hem 300M
+  (`configs/mozaik-300m-base.toml`, `configs/mozaik-300m-sft.toml`, `297,61M`) ve `tiny.toml`
+  `split_projections = true` ile tanımlı.
+- **Mimari resume koruması:** `Trainer`, checkpoint'ten devam etmeden önce `model_config`
+  farklarını denetler (`_architecture_diff`); mimari uyuşmuyorsa açık bir Türkçe `ResumeError`
+  verir (checkpoint tek seferde okunur).
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

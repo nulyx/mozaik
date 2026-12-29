@@ -18,7 +18,7 @@ Ayrıntılar: [docs/tokenizer.md](docs/tasarim/tokenizer.md)
 3. Yoğun global transformer: 1.024 blok = 16.384 bayt (~2.400 kelime), ~271M
 4. Decoder 2 (birim düzeyi) → Decoder 1 (bayt düzeyi): otoregresif; eğitimde paralel, üretimde adım adım
 
-Toplam 294,90M parametre; bayt başına ~27M işlem. Pilot (Mozaik-20M): 22,73M.
+Toplam 297,61M parametre (`split_projections = true`); bayt başına ~27M işlem. Pilot (Mozaik-20M): 23,41M (yayındaki v1 pilot: 22,73M, `split_projections = false`).
 
 Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md)
 

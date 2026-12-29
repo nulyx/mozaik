@@ -24,6 +24,7 @@ from mozaik.model.model import MozaikModel, lm_loss
 from mozaik.progress import tqdm
 from mozaik.train.autoconf import resolve_auto
 from mozaik.train.checkpoint import (
+    apply_checkpoint,
     export_model,
     latest_checkpoint,
     load_checkpoint,
@@ -228,6 +229,41 @@ class ResumeError(RuntimeError):
     """The checkpoint to resume from does not belong to this run."""
 
 
+_ARCH_FIELDS = (
+    "vocab_size",
+    "unit_size",
+    "units_per_block",
+    "d_byte",
+    "d_unit",
+    "d_global",
+    "enc_byte_layers",
+    "enc_unit_layers",
+    "dec_unit_layers",
+    "dec_byte_layers",
+    "byte_mlp",
+    "unit_mlp",
+    "global_mlp",
+    "global_layers",
+    "global_heads",
+    "global_kv_heads",
+    "byte_kernel",
+    "unit_kernel",
+    "rope_theta",
+    "norm_eps",
+    "split_projections",
+)
+
+
+def _architecture_diff(saved: MozaikConfig, current: MozaikConfig) -> list[str]:
+    """List architectural fields where ``saved`` and ``current`` disagree."""
+    diffs = []
+    for name in _ARCH_FIELDS:
+        a, b = getattr(saved, name), getattr(current, name)
+        if a != b:
+            diffs.append(f"{name}: {a} → {b}")
+    return diffs
+
+
 def data_fingerprint(cfg: TrainConfig) -> str | None:
     """A short hash of ``<data>/report.json`` (sources and sizes), or None without a report."""
     import hashlib
@@ -343,9 +379,18 @@ class Trainer:
         self._committed_position = 0  # data_position after the last finished optimizer step
         self._resumed = bool(resume)
         if resume:
-            state = load_checkpoint(
-                resume, self.model, self.optimizer, self.scaler, map_location=self.device
-            )
+            state = load_checkpoint(resume, map_location=self.device, restore_rng=False)
+            if isinstance(state.get("model_config"), dict):
+                saved_cfg = MozaikConfig.from_dict(state["model_config"])
+                diffs = _architecture_diff(saved_cfg, self.model.cfg)
+                if diffs:
+                    detail = ", ".join(diffs)
+                    raise ResumeError(
+                        f"{resume} farklı bir model mimarisiyle eğitilmiş ({detail}); bu "
+                        "yapılandırmayla devam edilemez. Sıfırdan başlamak için yeni bir "
+                        "--checkpoint-dir verin ya da --no-resume kullanın (eski eğitim "
+                        "previous-… klasörüne taşınır)."
+                    )
             previous = (state.get("extra") or {}).get("data_fingerprint")
             if previous and self.data_fingerprint and previous != self.data_fingerprint:
                 raise ResumeError(
@@ -360,6 +405,7 @@ class Trainer:
                     "Yeni bir --checkpoint-dir verin, --no-resume kullanın ya da bilerek devam etmek "
                     "için --trust-checkpoint ekleyin."
                 )
+            apply_checkpoint(state, self.model, self.optimizer, self.scaler)
             self.step = int(state["step"])
             self._log(f"devam: {resume} (adım {self.step})")
             position = (state.get("extra") or {}).get("data_position")

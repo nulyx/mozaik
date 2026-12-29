@@ -50,9 +50,9 @@ flowchart LR
 | Bayt gömmesi | 0,10M | 0,05M |
 | Encoder (iki aşama + küçültmeler) | 12,86M | 3,22M |
 | Global transformer | 270,59M | 16,92M |
-| Yerel decoder (iki aşama) | 11,35M | 2,55M |
+| Yerel decoder (iki aşama, konuma özel projeksiyon) | 14,05M | 3,23M |
 | Çıkış katmanı | gömmeyle paylaşımlı | gömmeyle paylaşımlı |
-| **Toplam** | **294,90M** | **22,73M** |
+| **Toplam** | **297,61M** | **23,41M** |
 
 ### İşlem maliyeti
 
@@ -124,13 +124,15 @@ Blok `j`'nin `k`. biriminin (k ∈ 0..3) girdisi:
 
 ```
 g2[j, k] = u_enc[prev_unit]                   # from the encoder, shifted by one unit
-         + W_summary @ summary[j]             # block summary (same vector for all 4 units)
+         + (W_summary @ summary[j])[k]        # per-unit slice from block summary (4 x d_unit)
          + P2[k]                              # unit position within the block
 y2 = decoder2(g2)                             # 2 layers, kernel 5 -> (B, 4096, 640)
 ```
 
 "Önceki birim", encoder'ın gerçek baytlardan ürettiği bir önceki birim vektörüdür (Encoder 2
-çıktısı). Böylece decoder, blok içinde önceki birimlerin ne olduğunu bilir.
+çıktısı). Böylece decoder, blok içinde önceki birimlerin ne olduğunu bilir. `split_projections`
+açıkken (güncel tüm yapılandırmalar) `W_summary` 4 ayrı birim dilimi (`d_global → 4 × d_unit`)
+üretir; kapalıyken (eski checkpoint'ler) tek vektör 4 birime paylaşılır.
 
 ### 5. Decoder 1 (bayt düzeyi)
 
@@ -138,7 +140,7 @@ Birim `m`'nin `i`. baytının (i ∈ 0..3) girdisi:
 
 ```
 g1[m, i] = E[prev_byte]                       # true previous byte, shifted by one
-         + W_unit @ y2[m]                     # unit context (same vector for all 4 bytes)
+         + (W_unit @ y2[m])[i]                # per-byte slice from unit context (4 x d_byte)
          + P1[i]                              # byte position within the unit
 y1 = decoder1(g1)                             # 3 layers, kernel 7
 logits = rms_norm(y1) @ E.T                   # (B, 16384, 272)
@@ -147,8 +149,9 @@ logits = rms_norm(y1) @ E.T                   # (B, 16384, 272)
 Konvolüsyonlar birim ve blok sınırlarında durmaz, tüm dizi üzerinde kayar. Decoder 1'in 3
 katmanı × çekirdek 7, her bayta **son 19 baytı** görme imkânı verir; sınırlardaki kopukluğu kapatır.
 
-Öğrenilen bir upsample yoktur: üst düzeyin vektörü alt düzeyin her pozisyonuna doğrudan
-eklenir (MegaByte benzeri).
+Encoder 4 konumu birleştirip sıkıştırırken, decoder `split_projections = true` ile tek vektörü 4
+konum için 4 ayrı alt-vektöre açar (MegaByte tarzı). Eski checkpoint'ler (`split_projections = false`)
+geriye dönük uyumlu olarak yüklenmeye devam eder.
 
 ## Uygulama notları
 
@@ -158,8 +161,9 @@ eklenir (MegaByte benzeri).
   dolgu); üretimde aynı kod tek bir yeni pozisyonu işler. Attention katmanı KV önbelleğini destekler.
 - Gradient checkpointing yalnızca bayt düzeyindeki konvolüsyon yığınlarında açılır
   (`set_gradient_checkpointing`).
-- Gerçek parametre sayıları: Mozaik-300M **294,905M**, Mozaik-20M **22,737M**
-  (`count_parameters`, bellek ayırmadan hesaplar).
+- Gerçek parametre sayıları (`split_projections = true`): Mozaik-300M **297,608M**, Mozaik-20M
+  **23,412M** (eski `split_projections = false`: 294,905M ve 22,737M; `count_parameters`, bellek
+  ayırmadan hesaplar).
 
 ## Nedensellik
 

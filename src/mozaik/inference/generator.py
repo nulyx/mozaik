@@ -448,9 +448,11 @@ class Generator:
         self.prefill(state, prompt_ids)
         constraint = Utf8Constraint() if sampling.utf8_constraint else None
         limit = min(max_new, self.cfg.max_seq_len - state.t)
-        for _ in range(limit):
+        for step in range(limit):
             logits = self.next_logits(state)
-            tok = sample_token(logits, sampling, state.tokens, constraint, rng)
+            tok = sample_token(
+                logits, sampling, state.tokens, constraint, rng, max_char_bytes=limit - step
+            )
             if tok in stop_ids:
                 self.last_stop = STOP_NAMES.get(tok, "eos")
                 return
@@ -481,14 +483,22 @@ class Generator:
         outputs: list[list[int]] = [[] for _ in range(b)]
         stops = ["limit"] * b
         active = state.t < self.cfg.max_seq_len
-        for _ in range(max_new):
+        for step in range(max_new):
             if not active.any():
                 break
             logits = self.next_logits_batch(state, active)
             next_toks = torch.zeros(b, device=self.device, dtype=torch.long)
             feed_active = active.clone()
             for i in active.nonzero(as_tuple=False).squeeze(-1).tolist():
-                tok = sample_token(logits[i], sampling, state.tokens[i], constraints[i], rngs[i])
+                rem = min(max_new - step, self.cfg.max_seq_len - int(state.t[i].item()))
+                tok = sample_token(
+                    logits[i],
+                    sampling,
+                    state.tokens[i],
+                    constraints[i],
+                    rngs[i],
+                    max_char_bytes=rem,
+                )
                 if tok in stop_ids:
                     stops[i] = STOP_NAMES.get(tok, "eos")
                     active[i] = False

@@ -158,22 +158,14 @@ def save_checkpoint(
     return path
 
 
-def load_checkpoint(
-    path: str | Path,
+def apply_checkpoint(
+    state: dict,
     model: nn.Module | None = None,
     optimizer=None,
     scaler=None,
-    map_location="cpu",
     restore_rng: bool = True,
 ) -> dict:
-    """Load a checkpoint into the given objects and return the raw state."""
-    path = Path(path)
-    if path.suffix == ".safetensors":
-        tensors, meta = _load_safetensors(path)
-        cfg_data = json.loads(meta["model_config"]) if "model_config" in meta else {}
-        state = {"model": tensors, "model_config": cfg_data, "step": 0}
-    else:
-        state = _safe_torch_load(path, map_location=map_location)
+    """Apply an already-loaded checkpoint ``state`` dict to the given objects."""
     if model is not None:
         unwrap(model).load_state_dict(state["model"])
     if optimizer is not None and state.get("optimizer"):
@@ -192,6 +184,25 @@ def load_checkpoint(
         ):
             torch.cuda.set_rng_state_all([s.cpu().to(torch.uint8) for s in cuda_states])
     return state
+
+
+def load_checkpoint(
+    path: str | Path,
+    model: nn.Module | None = None,
+    optimizer=None,
+    scaler=None,
+    map_location="cpu",
+    restore_rng: bool = True,
+) -> dict:
+    """Load a checkpoint into the given objects and return the raw state."""
+    path = Path(path)
+    if path.suffix == ".safetensors":
+        tensors, meta = _load_safetensors(path)
+        cfg_data = json.loads(meta["model_config"]) if "model_config" in meta else {}
+        state = {"model": tensors, "model_config": cfg_data, "step": 0}
+    else:
+        state = _safe_torch_load(path, map_location=map_location)
+    return apply_checkpoint(state, model, optimizer, scaler, restore_rng=restore_rng)
 
 
 def export_model(

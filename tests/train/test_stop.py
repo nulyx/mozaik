@@ -365,3 +365,19 @@ def test_checkpoint_without_data_record_needs_trust(tmp_path, data, monkeypatch)
     cfg = _cfg(tmp_path, data, steps=8)
     cfg.trust_checkpoint = True
     assert trainer_mod.Trainer(cfg).step == 4
+
+
+def test_resume_refuses_architecture_mismatch(tmp_path, data, monkeypatch):
+    from mozaik.model.config import get_config
+
+    monkeypatch.setattr(
+        trainer_mod, "KeyStop", lambda enabled=True, fd=None: KeyStop(enabled=False)
+    )
+    old_cfg = _cfg(tmp_path, data, steps=4)
+    old_cfg.model_overrides = get_config("mozaik-tiny", split_projections=False).to_dict()
+    trainer_mod.Trainer(old_cfg).train()
+
+    new_cfg = _cfg(tmp_path, data, steps=8)
+    new_cfg.model_overrides = get_config("mozaik-tiny", split_projections=True).to_dict()
+    with pytest.raises(trainer_mod.ResumeError, match="split_projections: False → True"):
+        trainer_mod.Trainer(new_cfg)

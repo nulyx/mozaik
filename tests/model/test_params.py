@@ -2,14 +2,17 @@ import pytest
 
 from mozaik.model import count_parameters, get_config
 
-# Values from docs/mimari.md
-DOCUMENTED = {"mozaik-300m": 294.90e6, "mozaik-20m": 22.73e6}
+# Values from docs/tasarim/mimari.md (split_projections=True)
+DOCUMENTED = {"mozaik-300m": 297.61e6, "mozaik-20m": 23.41e6}
+LEGACY = {"mozaik-300m": 294.90e6, "mozaik-20m": 22.73e6}
 
 
 @pytest.mark.parametrize("name", sorted(DOCUMENTED))
 def test_parameter_count_matches_docs(name):
     n = count_parameters(get_config(name))
     assert abs(n - DOCUMENTED[name]) / DOCUMENTED[name] < 0.005, f"{name}: {n / 1e6:.2f}M"
+    n_legacy = count_parameters(get_config(name, split_projections=False))
+    assert abs(n_legacy - LEGACY[name]) / LEGACY[name] < 0.005
 
 
 def test_config_validation():

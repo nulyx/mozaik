@@ -36,13 +36,18 @@ class Utf8Constraint:
         self.next_min = 0x80
         self.next_max = 0xBF
 
-    def allowed(self, vocab_size: int = VOCAB_SIZE) -> Tensor:
+    def allowed(self, vocab_size: int = VOCAB_SIZE, max_len: int | None = None) -> Tensor:
         mask = torch.zeros(vocab_size, dtype=torch.bool)
         if self.remaining:
             mask[self.next_min : self.next_max + 1] = True  # valid continuation bytes (RFC 3629)
             return mask
-        mask[:0x80] = True  # ASCII
-        mask[0xC2:0xF5] = True  # valid lead bytes
+        mask[:0x80] = True  # 1-byte ASCII
+        if max_len is None or max_len >= 2:
+            mask[0xC2:0xE0] = True  # 2-byte lead bytes
+        if max_len is None or max_len >= 3:
+            mask[0xE0:0xF0] = True  # 3-byte lead bytes
+        if max_len is None or max_len >= 4:
+            mask[0xF0:0xF5] = True  # 4-byte lead bytes
         mask[NUM_BYTES:] = True  # special tokens are fine between characters
         return mask
 
@@ -94,6 +99,7 @@ def sample_token(
     recent: Sequence[int] = (),
     constraint: Utf8Constraint | None = None,
     generator: torch.Generator | None = None,
+    max_char_bytes: int | None = None,
 ) -> int:
     """Pick the next token from ``logits`` of shape (vocab,)."""
     logits = logits.float().cpu()
@@ -101,7 +107,7 @@ def sample_token(
     logits = apply_repetition_penalty(logits, window, cfg.repetition_penalty)
     allowed = _ALLOWED.clone()
     if constraint is not None:
-        allowed &= constraint.allowed(logits.shape[0])
+        allowed &= constraint.allowed(logits.shape[0], max_len=max_char_bytes)
         if constraint.remaining:
             allowed[EOS_ID] = allowed[END_ID] = False
     for tok in (PAD_ID, BOS_ID):
