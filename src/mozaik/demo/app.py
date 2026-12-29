@@ -28,6 +28,18 @@ INTRO = (
 )
 
 
+STOP_LABELS = {
+    "eos": "Stopped: the model ended the text (`<eos>`).",
+    "end": "Stopped: the model ended its turn (`<|end|>`).",
+    "limit": "Stopped: the byte limit was reached.",
+}
+
+
+def stop_label(reason: str | None) -> str:
+    """Page text for why generation stopped (``Generator.last_stop``)."""
+    return STOP_LABELS.get(reason or "", "")
+
+
 def download_model(repo: str = DEFAULT_REPO, filename: str = DEFAULT_FILE) -> str:
     """Download a model file from the Hugging Face Hub (cached) and return its local path."""
     try:
@@ -73,9 +85,16 @@ def build_demo(gen: Generator, title: str = "Mozaik"):
 
     def complete(prompt, max_bytes, temperature, top_p, repetition_penalty, seed):
         seed = int(seed) if seed is not None and seed >= 0 else None
-        yield from stream_completion(
+        if not prompt.strip():
+            yield "", "Please enter a prompt."
+            return
+        text = prompt
+        for text in stream_completion(
             gen, prompt, int(max_bytes), temperature, top_p, repetition_penalty, seed
-        )
+        ):
+            yield text, "Generating…"
+        # The queue runs one request at a time, so last_stop belongs to this request.
+        yield text, stop_label(gen.last_stop)
 
     with gr.Blocks(title=title) as demo:
         gr.Markdown(f"# {title}\n{INTRO}\n\n[GitHub](https://github.com/nulyx/mozaik)")
@@ -91,9 +110,11 @@ def build_demo(gen: Generator, title: str = "Mozaik"):
                     )
                     seed = gr.Number(value=-1, precision=0, label="Seed (-1 = random)")
                 button = gr.Button("Generate", variant="primary")
-            output = gr.Textbox(label="Output", lines=12)
+            with gr.Column():
+                output = gr.Textbox(label="Output", lines=12)
+                status = gr.Markdown()
         gr.Examples([[e] for e in EXAMPLES], inputs=prompt)
         inputs = [prompt, max_bytes, temperature, top_p, repetition_penalty, seed]
-        button.click(complete, inputs, output, api_name="complete")
-        prompt.submit(complete, inputs, output, api_name=False)
+        button.click(complete, inputs, [output, status], api_name="complete")
+        prompt.submit(complete, inputs, [output, status], api_name=False)
     return demo.queue(default_concurrency_limit=1)

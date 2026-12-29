@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from mozaik.demo import stream_completion
+from mozaik.demo import stop_label, stream_completion
 from mozaik.inference import Generator
 from mozaik.model import MozaikModel, get_config
 
@@ -31,3 +31,11 @@ def test_build_demo_without_launching(gen):
     from mozaik.demo import build_demo
 
     assert build_demo(gen, "Test") is not None
+
+
+def test_stop_reason_is_shown(gen):
+    list(stream_completion(gen, "Merhaba", max_bytes=8, seed=3))
+    assert gen.last_stop in {"eos", "end", "limit"}
+    assert stop_label("limit") == "Stopped: the byte limit was reached."
+    assert "<eos>" in stop_label("eos")
+    assert stop_label(None) == ""

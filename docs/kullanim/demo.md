@@ -25,6 +25,11 @@ indirilen dosya önbellekte kalır. CPU'da çalışır, GPU varsa onu kullanır.
 
 Sayfadaki ayarlar: en fazla yeni bayt, sıcaklık, top-p, tekrar cezası ve tohum (-1: rastgele).
 
+Çıktının altında üretimin neden bittiği yazar: model metni `<eos>` ile bitirdi, `<|end|>` ile
+sırasını bitirdi ya da bayt sınırına ulaşıldı (`generate.py`'deki `(eos)` / `(end)` / `(sınır)`).
+Base modeller genelde sınıra kadar yazar; EOS eğitimde belge başına bir kez geçtiği için olasılığı
+çok küçüktür ve top-p bunu çoğu zaman keser.
+
 ## Colab
 
 ```bash

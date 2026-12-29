@@ -405,5 +405,11 @@
   organizasyonda Team planı gerekiyor. Space kararı 300M aşamasına bırakıldı; demo HF'ye konmadı.
 - Model kartına "Quick start" eklendi: repoyu klonlamadan `pip install "mozaik[hf] @ git+…"`.
 
+### Demoda bitiş nedeni (v0.8.24)
+- Demo sayfası çıktının altında üretimin neden bittiğini yazıyor (`<eos>`, `<|end|>`, bayt sınırı).
+- Pilotta EOS ölçüldü (örnekleme kapalı, 1.200 bayt): ortalama olasılık %0,002–0,016, en fazla %2;
+  hiç seçilmedi. Hata değil: EOS belge başına bir kez geçiyor ve top-p 0,9 bu kadar küçük olasılığı
+  kesiyor. Durmayı SFT'deki `<|end|>` öğretecek.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.
