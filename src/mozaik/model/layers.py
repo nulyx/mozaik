@@ -119,20 +119,60 @@ class ConvStack(nn.Module):
 
 
 class RotaryEmbedding(nn.Module):
-    """Precomputed rotary position tables with automatic growth on demand."""
+    """Precomputed rotary position tables with optional YaRN context-extension scaling."""
 
-    def __init__(self, head_dim: int, theta: float, max_len: int = 1024) -> None:
+    def __init__(
+        self,
+        head_dim: int,
+        theta: float,
+        max_len: int = 1024,
+        scale: float = 1.0,
+        orig_max_len: int | None = None,
+        beta_fast: float = 32.0,
+        beta_slow: float = 1.0,
+    ) -> None:
         super().__init__()
-        inv_freq = 1.0 / (theta ** (torch.arange(0, head_dim, 2, dtype=torch.float32) / head_dim))
+        self.scale = float(scale)
+        inv_freq_extrap = 1.0 / (
+            theta ** (torch.arange(0, head_dim, 2, dtype=torch.float32) / head_dim)
+        )
+        if self.scale > 1.0:
+            orig = orig_max_len or max(1, int(round(max_len / self.scale)))
+            half = head_dim // 2
+            low = max(
+                math.floor(
+                    head_dim * math.log(orig / (beta_fast * 2 * math.pi)) / (2 * math.log(theta))
+                ),
+                0,
+            )
+            high = min(
+                math.ceil(
+                    head_dim * math.log(orig / (beta_slow * 2 * math.pi)) / (2 * math.log(theta))
+                ),
+                half - 1,
+            )
+            ramp = ((torch.arange(half, dtype=torch.float32) - low) / max(high - low, 1e-3)).clamp(
+                0.0, 1.0
+            )
+            extrap_factor = 1.0 - ramp
+            inv_freq = (inv_freq_extrap / self.scale) * (
+                1.0 - extrap_factor
+            ) + inv_freq_extrap * extrap_factor
+            self.mscale = 0.1 * math.log(self.scale) + 1.0
+        else:
+            inv_freq = inv_freq_extrap
+            self.mscale = 1.0
         self.register_buffer("inv_freq", inv_freq, persistent=False)
-        cos, sin = self._compute(max(max_len, 1), inv_freq)
+        cos, sin = self._compute(max(max_len, 1), inv_freq, self.mscale)
         self.register_buffer("cos_cached", cos, persistent=False)
         self.register_buffer("sin_cached", sin, persistent=False)
 
     @staticmethod
-    def _compute(length: int, inv_freq: Tensor) -> tuple[Tensor, Tensor]:
+    def _compute(length: int, inv_freq: Tensor, mscale: float = 1.0) -> tuple[Tensor, Tensor]:
         pos = torch.arange(length, device=inv_freq.device, dtype=torch.float32)
         freqs = torch.outer(pos, inv_freq)
+        if mscale != 1.0:
+            return freqs.cos() * mscale, freqs.sin() * mscale
         return freqs.cos(), freqs.sin()
 
     def _ensure_cache(self, end: int, device: torch.device) -> None:
@@ -140,7 +180,7 @@ class RotaryEmbedding(nn.Module):
             self.inv_freq = self.inv_freq.to(device)
         if end > self.cos_cached.shape[0] or self.cos_cached.device != device:
             new_len = max(end, self.cos_cached.shape[0])
-            cos, sin = self._compute(new_len, self.inv_freq)
+            cos, sin = self._compute(new_len, self.inv_freq, self.mscale)
             self.cos_cached = cos
             self.sin_cached = sin
 
@@ -238,6 +278,7 @@ class Attention(nn.Module):
         rope: tuple[Tensor, Tensor],
         cache: KVCache | None = None,
         cache_indices: Tensor | None = None,
+        attn_mask: Tensor | None = None,
     ) -> Tensor:
         b, t, _ = x.shape
         q, k, v = self.wqkv(x).split((self.q_dim, self.kv_dim, self.kv_dim), dim=-1)
@@ -248,7 +289,6 @@ class Attention(nn.Module):
         cos, sin = rope
         q, k = apply_rotary(q, cos, sin), apply_rotary(k, cos, sin)
         past = 0
-        attn_mask: Tensor | None = None
         if cache is not None:
             if cache_indices is not None:
                 k, v, attn_mask = cache.update_indices(cache_indices, k, v)
@@ -290,8 +330,9 @@ class TransformerBlock(nn.Module):
         rope: tuple[Tensor, Tensor],
         cache: KVCache | None = None,
         cache_indices: Tensor | None = None,
+        attn_mask: Tensor | None = None,
     ) -> Tensor:
-        x = x + self.attn(self.norm1(x), rope, cache, cache_indices)
+        x = x + self.attn(self.norm1(x), rope, cache, cache_indices, attn_mask)
         return x + self.mlp(self.norm2(x))
 
 

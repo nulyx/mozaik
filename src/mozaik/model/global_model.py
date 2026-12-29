@@ -19,7 +19,13 @@ class GlobalTransformer(nn.Module):
             for _ in range(cfg.global_layers)
         )
         self.norm = RMSNorm(cfg.d_global, cfg.norm_eps)
-        self.rope = RotaryEmbedding(cfg.head_dim, cfg.rope_theta, cfg.max_blocks)
+        self.rope = RotaryEmbedding(
+            cfg.head_dim,
+            cfg.rope_theta,
+            cfg.max_blocks,
+            scale=cfg.rope_scale,
+            orig_max_len=cfg.rope_orig_max_blocks,
+        )
 
     def new_caches(self, batch: int, device, dtype) -> list[KVCache]:
         cfg = self.cfg
@@ -34,10 +40,11 @@ class GlobalTransformer(nn.Module):
         start: int | Tensor = 0,
         caches: list[KVCache] | None = None,
         cache_indices: Tensor | None = None,
+        attn_mask: Tensor | None = None,
     ) -> Tensor:
         """Blocks (B, n, d_global) at positions ``start..start+n-1`` -> outputs (B, n, d_global)."""
         rope = self.rope(start, blocks.shape[1], blocks.device)
         x = blocks
         for i, layer in enumerate(self.layers):
-            x = layer(x, rope, None if caches is None else caches[i], cache_indices)
+            x = layer(x, rope, None if caches is None else caches[i], cache_indices, attn_mask)
         return self.norm(x)

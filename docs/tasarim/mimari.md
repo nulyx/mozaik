@@ -50,9 +50,10 @@ flowchart LR
 | Bayt gömmesi | 0,10M | 0,05M |
 | Encoder (iki aşama + küçültmeler) | 12,86M | 3,22M |
 | Global transformer | 270,59M | 16,92M |
-| Yerel decoder (iki aşama, konuma özel projeksiyon) | 14,05M | 3,23M |
-| Çıkış katmanı | gömmeyle paylaşımlı | gömmeyle paylaşımlı |
-| **Toplam** | **297,61M** | **23,41M** |
+| Yerel decoder (iki aşama, konuma özel projeksiyon) | 14,05M | 3,22M |
+| Çıkış katmanı (`lm_head`, bağımsız) | 0,10M | 0,05M |
+| MTP başlığı (1 adım, yalnızca eğitimde) | 1,48M | 0,37M |
+| **Toplam** | **299,19M** | **23,84M** |
 
 ### İşlem maliyeti
 
@@ -98,7 +99,8 @@ olan konvolüsyonla aynı şey). Kademeli sıkıştırma, tek adımda 16× küç
 Llama tarzı standart decoder (hece tasarımıyla aynı):
 
 - Ön normalizasyon (`F.rms_norm`, fp32), bias yok
-- Önbellekli RoPE (θ = 10.000), 1.024 blok pozisyonu
+- Önbellekli RoPE (θ = 100.000) + isteğe bağlı YaRN bağlam uzatma (`rope_scale > 1.0`), 1.024 blok pozisyonu
+- Paketli eğitimde/SFT'de belge-içi dikkat maskesi (`<bos>` ve `<|system|>` sınırlarında önceki belgelere dikkat kapatılır; tek belgede hızlı `is_causal=True` yolu kullanılır)
 - Birleştirilmiş QKV projeksiyonu (`wqkv`) ve GQA: 16 sorgu head'i, 4 KV head'i, head boyutu 64
 - QK-norm
 - Birleştirilmiş kapılı SwiGLU MLP (`w_gate_up` + `w_down`)
@@ -143,7 +145,9 @@ g1[m, i] = E[prev_byte]                       # true previous byte, shifted by o
          + (W_unit @ y2[m])[i]                # per-byte slice from unit context (4 x d_byte)
          + P1[i]                              # byte position within the unit
 y1 = decoder1(g1)                             # 3 layers, kernel 7
-logits = rms_norm(y1) @ E.T                   # (B, 16384, 272)
+logits = lm_head(rms_norm(y1))                # (B, 16384, 272), untied from E
+# Eğitimde isteğe bağlı 1 adımlık MTP (DeepSeek-V3 tarzı):
+# h_mtp = MTPModule(y1[:, :-1], E[byte_ids[:, :-1]]) -> lm_head(h_mtp)
 ```
 
 Konvolüsyonlar birim ve blok sınırlarında durmaz, tüm dizi üzerinde kayar. Decoder 1'in 3
@@ -162,11 +166,12 @@ bayt adımlarında yalnızca önceden projekte edilmiş dilim okunur.
   KV önbelleğini destekler.
 - Gradient checkpointing yalnızca bayt düzeyindeki konvolüsyon yığınlarında açılır
   (`set_gradient_checkpointing`).
-- Gerçek parametre sayıları: Mozaik-300M **297,608M**, Mozaik-20M **23,412M** (`count_parameters`,
+- Gerçek parametre sayıları: Mozaik-300M **299,192M**, Mozaik-20M **23,836M** (`count_parameters`,
   bellek ayırmadan hesaplar).
-- **Geriye uyumluluk notu:** `v0.8.30` ile birleştirilmiş QKV (`wqkv`), birleştirilmiş SwiGLU
-  (`w_gate_up`) ve standart konuma özel decoder projeksiyonlarına geçildiği için `v0.8.29` ve öncesi
-  eski pilot checkpoint'leri (`mozaik-20m-v1`) güncel kodla doğrudan yüklenemez.
+- **Geriye uyumluluk notu:** `v0.8.30+` ile birleştirilmiş QKV (`wqkv`), birleştirilmiş SwiGLU
+  (`w_gate_up`), bağımsız `lm_head`, MTP başlığı ve standart konuma özel decoder projeksiyonlarına
+  geçildiği için `v0.8.29` ve öncesi eski pilot checkpoint'leri (`mozaik-20m-v1`) güncel kodla
+  doğrudan yüklenemez.
 
 ## Nedensellik
 
@@ -191,9 +196,14 @@ pozisyonların logit'lerini **hiç** değiştirmemelidir. Bu test her mimari de�
 
 ```
 loss = cross_entropy(logits, targets, ignore_index=PAD)
+     + z_loss_weight * mean(logsumexp(logits)^2)
+     + mtp_weight * mtp_cross_entropy
 ```
 
-- Kayıp ve RMSNorm fp32'de hesaplanır.
+- Kayıp, `z_loss` (`1e-4`) ve RMSNorm fp32'de hesaplanır; loglanan kayıp ve BPB saf cross-entropy'dir.
+- Optimizatör: ön eğitimde hibrit **Muon + AdamW** (`optimizer = "muon"`, 2B gizli matrislerde 5
+  adımlık Newton-Schulz ortogonalizasyonu, diğer parametrelerde AdamW); SFT'de **AdamW** (veya
+  `--optimizer adamw|muon`).
 - Ağırlıklar: normal dağılım, std 0,02. Artık dallarının çıkış projeksiyonları: std 0,02 / √(2 × katman).
 - RMSNorm ağırlıkları 1; başlangıç vektörü std 0,02.
 

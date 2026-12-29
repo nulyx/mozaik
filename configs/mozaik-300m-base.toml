@@ -20,6 +20,8 @@ global_heads = 16
 global_kv_heads = 4
 byte_kernel = 7
 unit_kernel = 5
+rope_theta = 100000.0
+mtp_depth = 1
 
 [train]
 stage = "base"
@@ -38,6 +40,9 @@ warmup = 1000
 decay_fraction = 0.1
 cooldown_boost = 2.0
 export_safetensors = true
+optimizer = "muon"
+z_loss_weight = 1e-4
+mtp_weight = 0.1
 weight_decay = 0.1
 beta2 = 0.95
 grad_clip = 1.0

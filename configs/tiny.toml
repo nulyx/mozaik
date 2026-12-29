@@ -17,6 +17,8 @@ global_mlp = 128
 global_layers = 2
 global_heads = 4
 global_kv_heads = 2
+rope_theta = 100000.0
+mtp_depth = 1
 
 [train]
 stage = "base"
@@ -28,6 +30,7 @@ grad_accum = 1
 steps = "auto"           # from report.json; pass --steps for a quick run
 lr = 3e-3
 warmup = 2
+optimizer = "muon"
 device = "cpu"
 sample_every = 10
 eval_every = 10

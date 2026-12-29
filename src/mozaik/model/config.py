@@ -36,7 +36,10 @@ class MozaikConfig:
     byte_kernel: int = 7
     unit_kernel: int = 5
 
-    rope_theta: float = 10_000.0
+    rope_theta: float = 100_000.0
+    rope_scale: float = 1.0  # >1.0 activates YaRN context extension
+    rope_orig_max_blocks: int | None = None  # original block length for YaRN when scaled
+    mtp_depth: int = 1  # sequential multi-byte prediction heads (training only; 0 disables)
     norm_eps: float = 1e-5
     init_std: float = 0.02
     gradient_checkpointing: bool = False
@@ -50,6 +53,10 @@ class MozaikConfig:
             raise ValueError("global_heads must be divisible by global_kv_heads")
         if self.max_seq_len % self.block_size:
             raise ValueError("max_seq_len must be a multiple of the block size")
+        if self.rope_scale < 1.0:
+            raise ValueError("rope_scale must be >= 1.0")
+        if self.mtp_depth < 0:
+            raise ValueError("mtp_depth must be >= 0")
 
     @property
     def block_size(self) -> int:

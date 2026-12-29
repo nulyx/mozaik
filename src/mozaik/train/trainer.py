@@ -20,7 +20,7 @@ import torch
 import torch.distributed as dist
 
 from mozaik.model.config import PRESETS, MozaikConfig
-from mozaik.model.model import MozaikModel, lm_loss
+from mozaik.model.model import MozaikModel, training_loss
 from mozaik.progress import tqdm
 from mozaik.train.autoconf import resolve_auto
 from mozaik.train.checkpoint import (
@@ -31,6 +31,7 @@ from mozaik.train.checkpoint import (
     prune_checkpoints,
     save_checkpoint,
 )
+from mozaik.train.optim import build_muon_adamw
 from mozaik.train.samples import format_samples, generate_samples
 from mozaik.train.schedule import cosine_lr, wsd_lr
 from mozaik.train.stop import KeyStop
@@ -61,6 +62,9 @@ class TrainConfig:
     cooldown_boost: float = 1.0  # >1: boost high-quality sources during WSD decay
     pack_sft: bool = False  # pack short SFT conversations up to seq_len
     export_safetensors: bool = False  # also export bf16 .safetensors at the end of training
+    optimizer: str = "muon"  # "muon" (hybrid Muon + AdamW) or "adamw"
+    z_loss_weight: float = 1e-4  # auxiliary logit regularization (0 disables)
+    mtp_weight: float = 0.1  # auxiliary multi-byte prediction loss weight (0 disables)
     weight_decay: float = 0.1
     beta2: float = 0.95
     grad_clip: float = 1.0
@@ -148,12 +152,23 @@ def resolve_dtype(precision: str, device: torch.device) -> torch.dtype:
 def build_optimizer(
     model: torch.nn.Module, cfg: TrainConfig, device: torch.device
 ) -> torch.optim.Optimizer:
-    """AdamW; no weight decay on norms, biases, embeddings and start vectors."""
+    """Build hybrid Muon+AdamW (default) or pure AdamW."""
+    opt_name = cfg.optimizer.lower()
+    if opt_name == "muon":
+        return build_muon_adamw(
+            model,
+            lr=cfg.lr,
+            weight_decay=cfg.weight_decay,
+            beta1=0.9,
+            beta2=cfg.beta2,
+        )
+    if opt_name != "adamw":
+        raise ValueError(f"unknown optimizer {cfg.optimizer!r}; expected 'muon' or 'adamw'")
     decay, no_decay = [], []
     for name, p in model.named_parameters():
         if not p.requires_grad:
             continue
-        if p.dim() < 2 or "embed" in name or name.endswith("_pos.weight"):
+        if p.dim() < 2 or "embed" in name or "lm_head" in name or name.endswith("_pos.weight"):
             no_decay.append(p)
         else:
             decay.append(p)
@@ -249,6 +264,9 @@ _ARCH_FIELDS = (
     "byte_kernel",
     "unit_kernel",
     "rope_theta",
+    "rope_scale",
+    "rope_orig_max_blocks",
+    "mtp_depth",
     "norm_eps",
 )
 
@@ -369,6 +387,9 @@ class Trainer:
         resume = latest_checkpoint(self.out) if cfg.resume == "auto" else cfg.resume
         if cfg.init and not resume:
             load_checkpoint(cfg.init, self.model, map_location=self.device, restore_rng=False)
+        if self.model.cfg.mtp_depth > 0 and cfg.mtp_weight <= 0.0:
+            for p in self.model.mtp.parameters():
+                p.requires_grad_(False)
         self.optimizer = build_optimizer(self.model, cfg, self.device)
         self.scaler = torch.amp.GradScaler(self.device.type, enabled=self.dtype == torch.float16)
         self.step = 0
@@ -688,6 +709,7 @@ class Trainer:
             self._log("durdurmak için Ctrl+C (Colab'da ■): checkpoint kaydedilip çıkılır")
         ref_scale = float(max(cfg.seq_len * cfg.micro_batch * cfg.grad_accum, 1))
         weighted = cfg.grad_accum > 1 or self.d.world > 1
+        use_mtp = self.model.cfg.mtp_depth > 0 and cfg.mtp_weight > 0.0
         try:
             while self.step < self.total_steps:
                 self._maybe_enable_cooldown()
@@ -704,14 +726,24 @@ class Trainer:
                     ctx = model.no_sync() if self.d.world > 1 and not sync else nullcontext()
                     with ctx:
                         with self._autocast():
-                            logits = model(ids_t)
-                        loss, n = lm_loss(logits, ids_t, mask_t)
+                            if use_mtp:
+                                logits, mtp_logits = model(ids_t, return_mtp=True)
+                            else:
+                                logits, mtp_logits = model(ids_t), None
+                        loss, ce_loss, n = training_loss(
+                            logits,
+                            ids_t,
+                            mask_t,
+                            z_loss_weight=cfg.z_loss_weight,
+                            mtp_logits=mtp_logits,
+                            mtp_weight=cfg.mtp_weight if use_mtp else 0.0,
+                        )
                         n_val = float(n.item())
                         if not weighted:
                             self.scaler.scale(loss).backward()
                         else:
                             self.scaler.scale(loss * (n_val / ref_scale)).backward()
-                    total_nll += loss.item() * n_val
+                    total_nll += ce_loss.item() * n_val
                     total_targets += n_val
                     tokens_since += ids.size
                 self.scaler.unscale_(self.optimizer)

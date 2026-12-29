@@ -3,7 +3,7 @@ import pytest
 from mozaik.model import count_parameters, get_config
 
 # Values from docs/tasarim/mimari.md
-DOCUMENTED = {"mozaik-300m": 297.61e6, "mozaik-20m": 23.41e6}
+DOCUMENTED = {"mozaik-300m": 299.19e6, "mozaik-20m": 23.84e6}
 
 
 @pytest.mark.parametrize("name", sorted(DOCUMENTED))
@@ -17,6 +17,10 @@ def test_config_validation():
         get_config("mozaik-tiny", d_global=65)
     with pytest.raises(ValueError, match="head_dim"):
         get_config("mozaik-tiny", d_global=60, global_heads=4)
+    with pytest.raises(ValueError, match="rope_scale"):
+        get_config("mozaik-tiny", rope_scale=0.5)
+    with pytest.raises(ValueError, match="mtp_depth"):
+        get_config("mozaik-tiny", mtp_depth=-1)
     with pytest.raises(KeyError):
         get_config("yok")
 

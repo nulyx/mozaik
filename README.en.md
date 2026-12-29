@@ -13,7 +13,7 @@
 <br>
 
 ![Status](https://img.shields.io/badge/status-in_development-orange?style=for-the-badge)
-![Version](https://img.shields.io/badge/version-0.8.30-blue?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.8.31-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -36,7 +36,7 @@ on **Turkish and English in equal shares (50% / 50%)**.
 Most language models split text with a tokenizer. Mozaik has none: bytes are compressed
 **16×** in two stages, so the large model works on a short sequence of blocks.
 
-> **Result:** ~298M parameters of capacity, trained at only ~27M operations per byte.
+> **Result:** ~299M parameters of capacity, trained at only ~27M operations per byte.
 
 ---
 

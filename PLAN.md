@@ -18,7 +18,7 @@ Ayrıntılar: [docs/tokenizer.md](docs/tasarim/tokenizer.md)
 3. Yoğun global transformer: 1.024 blok = 16.384 bayt (~2.400 kelime), ~271M
 4. Decoder 2 (birim düzeyi) → Decoder 1 (bayt düzeyi): otoregresif; eğitimde paralel, üretimde adım adım
 
-Toplam 297,61M parametre; bayt başına ~27M işlem. Pilot (Mozaik-20M): 23,41M (not: yayındaki v1 pilot `v0.8.16` eski mimariyle eğitildiği için `v0.8.30+` kodla çalışmaz; yeni pilot eğitilince güncellenecek).
+Toplam 299,19M parametre (bağımsız `lm_head` + 1 adımlık MTP dahil); bayt başına ~27M işlem. Pilot (Mozaik-20M): 23,84M (not: yayındaki v1 pilot `v0.8.16` eski mimariyle eğitildiği için `v0.8.30+` kodla çalışmaz; yeni pilot eğitilince güncellenecek).
 
 Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md)
 
@@ -36,7 +36,7 @@ Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md)
 - SFT: ~50 bin konuşma (~25 bin TR, ~25 bin EN) + iki dilli Mozaik kimlik seti.
 - Eğitim sırasında belirli aralıklarla TR ve EN örnek çıktılar üretilir.
 - Donanım: pilot **1 × L4**; base ve SFT için henüz belli değil. Birden fazla GPU'da veri paralelliği (DDP).
-- GPU'ya göre bf16 ya da fp16 + GradScaler, torch.compile, AdamW, WSD öğrenme oranı programı.
+- GPU'ya göre bf16 ya da fp16 + GradScaler, torch.compile, hibrit Muon + AdamW (SFT'de AdamW), WSD öğrenme oranı programı, `z_loss`, 1 adımlık MTP.
 - Global batch ~1M bayt, ~27 bin adım. Checkpoint 30 dakikada bir.
 - Ayrıntılar: [docs/egitim.md](docs/egitim/egitim.md) · Değerlendirme: [docs/degerlendirme.md](docs/kullanim/degerlendirme.md)
 

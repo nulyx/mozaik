@@ -515,5 +515,27 @@
   karşı açık Türkçe hata üretir. GitHub Release `mozaik-20m-v1` ve Hugging Face
   `bilgicoderteam/Mozaik-20M-Pilot-Base` sayfalarına uyumluluk notu eklendi.
 
+### Çekirdek mimari ve eğitim yükseltmeleri (v0.8.31, 30 Aralık 2026)
+- **Belge-içi dikkat maskesi (`block_document_mask`):** `GlobalTransformer`, paketli ön eğitim
+  (`<bos>`) ve paketli SFT (`<|system|>`) dizilerinde yeni belgenin önceki belge bloklarına dikkat
+  vermesini engeller; tek belgeli dizilerde ve çıkarımda sıfır maliyetli `is_causal=True` yolu
+  korunur. Nedensellik testleri sınır tokenleriyle doğrulandı.
+- **Bağımsız `lm_head` (untied):** Çıkış projeksiyonu (`Linear(d_byte, 272)`) `embed` tablosundan
+  ayrıldı (+52K / +104K parametre).
+- **Hafif 1 adımlık MTP (`MTPModule`, DeepSeek-V3 tarzı):** `mtp_depth = 1`, `mtp_weight = 0.1`.
+  Eğitimde `y1[:, t]` + `embed(ids[:, t])` birleşimini tek nedensel `ConvBlock` ve ortak `lm_head`
+  üzerinden geçirerek `t+1` baytını tahmin eder (`<pad>`, `<eos>`, `<|end|>` sınırları maskelenir).
+  Çıkarımda çalışmaz (sıfır gecikme); SFT'de `mtp_weight = 0.0` ile dondurulur (DDP uyumlu).
+- **Eğitimde `z_loss`:** `training_loss`, geri yayılıma `z_loss_weight = 1e-4` logit
+  düzenlileştirmesi eklerken loglanan kayıp ve doğrulama BPB'sini saf cross-entropy olarak korur.
+- **Hibrit Muon + AdamW optimizatörü (`src/mozaik/train/optim.py`):** Saf PyTorch (5 adımlık
+  Newton-Schulz + RMS ölçekleme); 2B gizli matrislerde Muon, gömme/`lm_head`/norm/bias/conv
+  ağırlıklarında AdamW. `optimizer = "muon"` (ön eğitim varsayılanı), SFT'de `"adamw"`, CLI'da
+  `--optimizer muon|adamw`.
+- **`rope_theta = 100_000` + YaRN (`rope_scale`):** Ön eğitim `rope_theta = 100_000`,
+  `rope_scale = 1.0` ile başlar; ileride uzun bağlam uzatması için `rope_scale > 1.0` verildiğinde
+  `RotaryEmbedding` otomatik olarak YaRN (NTK-by-parts frekans rampası + `mscale`) uygular.
+- **Güncel parametre sayıları:** Mozaik-300M **299,19M**, Mozaik-20M **23,84M**.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

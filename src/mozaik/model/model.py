@@ -7,11 +7,32 @@ import torch.nn.functional as F
 from torch import Tensor, nn
 
 from mozaik.model.config import MozaikConfig
-from mozaik.model.decoder import LocalDecoder
+from mozaik.model.decoder import LocalDecoder, MTPModule
 from mozaik.model.encoder import ByteEncoder
 from mozaik.model.global_model import GlobalTransformer
 from mozaik.model.layers import init_weights
-from mozaik.tokenizer.constants import BOS_ID, PAD_ID
+from mozaik.tokenizer.constants import BOS_ID, END_ID, EOS_ID, PAD_ID, SYSTEM_ID
+
+
+def block_document_mask(ids: Tensor, block_size: int) -> Tensor | None:
+    """Build a causal block-level attention mask that isolates packed documents/conversations.
+
+    Every pretraining document starts with ``<bos>`` on a block boundary, and every packed
+    SFT conversation starts with ``<|system|>`` on a block boundary. Returns ``None`` when
+    the sequence contains a single document so SDPA takes the fast ``is_causal=True`` path.
+    """
+    block_starts = ids[:, ::block_size]
+    nb = block_starts.shape[1]
+    if nb <= 1:
+        return None
+    is_new_doc = (block_starts == BOS_ID) | (block_starts == SYSTEM_ID)
+    if not torch.compiler.is_compiling() and not bool(is_new_doc[:, 1:].any()):
+        return None
+    doc_ids = is_new_doc.cumsum(dim=1)
+    idx = torch.arange(nb, device=ids.device)
+    causal = idx[:, None] >= idx[None, :]
+    same_doc = doc_ids[:, :, None] == doc_ids[:, None, :]
+    return (same_doc & causal)[:, None, :, :]
 
 
 class MozaikModel(nn.Module):
@@ -29,12 +50,15 @@ class MozaikModel(nn.Module):
         self.encoder = ByteEncoder(cfg)
         self.global_model = GlobalTransformer(cfg)
         self.decoder = LocalDecoder(cfg)
+        self.lm_head = nn.Linear(cfg.d_byte, cfg.vocab_size, bias=False)
+        self.mtp = nn.ModuleList(MTPModule(cfg) for _ in range(cfg.mtp_depth))
         self._init_weights()
         self.set_gradient_checkpointing(cfg.gradient_checkpointing)
 
     def _init_weights(self) -> None:
         std = self.cfg.init_std
         nn.init.normal_(self.embed.weight, std=std)
+        nn.init.normal_(self.lm_head.weight, std=std)
         init_weights(self.encoder.byte_stack, std, self.cfg.enc_byte_layers)
         init_weights(self.encoder.unit_stack, std, self.cfg.enc_unit_layers)
         nn.init.normal_(self.encoder.down1.weight, std=std)
@@ -49,6 +73,9 @@ class MozaikModel(nn.Module):
             self.decoder.byte_pos,
         ):
             nn.init.normal_(m.weight, std=std)
+        for mtp_mod in self.mtp:
+            nn.init.normal_(mtp_mod.proj.weight, std=std)
+            init_weights(mtp_mod.block, std, 1)
 
     def set_gradient_checkpointing(self, enabled: bool) -> None:
         """Recompute byte-level activations in the backward pass to save memory."""
@@ -59,10 +86,16 @@ class MozaikModel(nn.Module):
         return sum(p.numel() for p in self.parameters())
 
     def logits_from_features(self, y: Tensor) -> Tensor:
-        return F.linear(y, self.embed.weight)
+        return self.lm_head(y)
 
-    def forward(self, ids: Tensor) -> Tensor:
-        """``ids``: (B, T) with T a multiple of the block size -> logits (B, T, vocab)."""
+    def forward(
+        self, ids: Tensor, return_mtp: bool = False
+    ) -> Tensor | tuple[Tensor, list[Tensor]]:
+        """``ids``: (B, T) with T a multiple of the block size -> logits (B, T, vocab).
+
+        With ``return_mtp=True``, returns ``(logits, mtp_logits)`` where ``mtp_logits[d]``
+        has shape ``(B, T - d - 1, vocab)`` predicting ``ids[:, d + 1:]``.
+        """
         t = ids.shape[1]
         if t % self.cfg.block_size:
             raise ValueError(f"sequence length {t} is not a multiple of {self.cfg.block_size}")
@@ -70,9 +103,21 @@ class MozaikModel(nn.Module):
             raise ValueError(f"sequence length {t} exceeds max_seq_len {self.cfg.max_seq_len}")
         x = self.embed(ids)
         u_enc, blocks = self.encoder(x)
-        h = self.global_model(blocks)
+        doc_mask = block_document_mask(ids, self.cfg.block_size)
+        h = self.global_model(blocks, attn_mask=doc_mask)
         y = self.decoder(h, u_enc, x)
-        return self.logits_from_features(y)
+        logits = self.logits_from_features(y)
+        if not return_mtp:
+            return logits
+        mtp_logits: list[Tensor] = []
+        h_mtp = y
+        for d, mod in enumerate(self.mtp):
+            shift = d + 1
+            if t <= shift:
+                break
+            h_mtp = mod(h_mtp[:, :-1], x[:, shift - 1 : -1])
+            mtp_logits.append(self.logits_from_features(h_mtp))
+        return logits, mtp_logits
 
 
 def default_loss_mask(ids: Tensor) -> Tensor:
@@ -93,6 +138,57 @@ def lm_loss(logits: Tensor, targets: Tensor, mask: Tensor | None = None) -> tupl
     mask = mask.reshape(-1).to(flat.dtype)
     n = mask.sum()
     return (flat * mask).sum() / n.clamp(min=1), n
+
+
+def training_loss(
+    logits: Tensor,
+    targets: Tensor,
+    mask: Tensor | None = None,
+    z_loss_weight: float = 0.0,
+    mtp_logits: list[Tensor] | None = None,
+    mtp_weight: float = 0.0,
+) -> tuple[Tensor, Tensor, Tensor]:
+    """Training objective combining cross-entropy, optional z-loss, and optional MTP loss.
+
+    Returns ``(total_loss, ce_loss, num_targets)`` so callers backpropagate ``total_loss``
+    while logging pure ``ce_loss`` (for exact BPB comparability).
+    """
+    base_mask = default_loss_mask(targets) if mask is None else mask.bool()
+    logits_f = logits.float()
+    flat_logits = logits_f.reshape(-1, logits_f.shape[-1])
+    flat_ce = F.cross_entropy(flat_logits, targets.reshape(-1).long(), reduction="none")
+    flat_mask = base_mask.reshape(-1).to(flat_ce.dtype)
+    n = flat_mask.sum()
+    denom = n.clamp(min=1)
+    ce_loss = (flat_ce * flat_mask).sum() / denom
+    total = ce_loss
+
+    if z_loss_weight > 0.0:
+        log_z = torch.logsumexp(flat_logits, dim=-1)
+        z_loss = (log_z.pow(2) * flat_mask).sum() / denom
+        total = total + z_loss_weight * z_loss
+
+    if mtp_logits and mtp_weight > 0.0:
+        mtp_sum = logits_f.new_zeros(())
+        mtp_count = 0
+        for d, m_logits in enumerate(mtp_logits):
+            shift = d + 1
+            m_tgt = targets[:, shift:]
+            m_mask = base_mask[:, shift:].clone()
+            # Never predict across padding, document ends, or message ends.
+            for k in range(shift):
+                prev_tok = targets[:, k : targets.shape[1] - shift + k]
+                m_mask &= (prev_tok != PAD_ID) & (prev_tok != EOS_ID) & (prev_tok != END_ID)
+            m_loss, m_n = lm_loss(m_logits, m_tgt, m_mask)
+            if m_n.item() > 0:
+                mtp_sum = mtp_sum + m_loss
+                mtp_count += 1
+            else:
+                # Keep graph connected (zero gradient) so DDP never sees unused MTP params.
+                mtp_sum = mtp_sum + m_logits.float().sum() * 0.0
+        total = total + (mtp_weight * (mtp_sum / mtp_count) if mtp_count > 0 else mtp_sum)
+
+    return total, ce_loss, n
 
 
 @torch.no_grad()

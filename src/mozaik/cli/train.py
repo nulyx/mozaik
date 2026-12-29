@@ -51,6 +51,7 @@ def _parser(profile: Profile) -> argparse.ArgumentParser:
         "--ckpt-minutes", type=float, dest="ckpt_every_minutes", help="minutes between checkpoints"
     )
     parser.add_argument("--precision", choices=["auto", "fp32", "fp16", "bf16"])
+    parser.add_argument("--optimizer", choices=["muon", "adamw"])
     parser.add_argument(
         "--compile", action="store_true", default=None, help="torch.compile the model"
     )
@@ -76,6 +77,7 @@ OVERRIDES = (
     "eval_every",
     "ckpt_every_minutes",
     "precision",
+    "optimizer",
     "compile",
     "device",
     "seed",

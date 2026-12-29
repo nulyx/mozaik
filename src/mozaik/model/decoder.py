@@ -20,7 +20,7 @@ import torch
 from torch import Tensor, nn
 
 from mozaik.model.config import MozaikConfig
-from mozaik.model.layers import ConvStack, RMSNorm
+from mozaik.model.layers import ConvBlock, ConvStack, RMSNorm
 
 
 class LocalDecoder(nn.Module):
@@ -116,3 +116,25 @@ class LocalDecoder(nn.Module):
         )
         y1, _ = self.decode_bytes(g1)
         return y1
+
+
+class MTPModule(nn.Module):
+    """Lightweight sequential multi-byte prediction step (DeepSeek-V3 style).
+
+    Combines normalized decoder features ``h`` at step ``t`` (which depend on ``0..t-1``)
+    with the normalized embedding of byte ``t`` and runs one causal ``ConvBlock`` to
+    produce features predicting byte ``t + 1`` through the shared ``lm_head``.
+    """
+
+    def __init__(self, cfg: MozaikConfig) -> None:
+        super().__init__()
+        self.norm_h = RMSNorm(cfg.d_byte, cfg.norm_eps)
+        self.norm_e = RMSNorm(cfg.d_byte, cfg.norm_eps)
+        self.proj = nn.Linear(2 * cfg.d_byte, cfg.d_byte, bias=False)
+        self.block = ConvBlock(cfg.d_byte, cfg.byte_mlp, cfg.byte_kernel, cfg.norm_eps)
+        self.norm_out = RMSNorm(cfg.d_byte, cfg.norm_eps)
+
+    def forward(self, h: Tensor, emb: Tensor) -> Tensor:
+        x = self.proj(torch.cat([self.norm_h(h), self.norm_e(emb)], dim=-1))
+        y, _ = self.block(x)
+        return self.norm_out(y)
