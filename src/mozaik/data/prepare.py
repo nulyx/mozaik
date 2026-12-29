@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Iterable
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 from pathlib import Path
 
 from mozaik.data.dedup import Deduplicator
@@ -129,14 +129,16 @@ def _prepare_sources(
         with (
             ShardWriter(out_dir / source.name) as train,
             ShardWriter(out_dir / "validation" / source.name) as val,
+            closing(
+                prepared_stream(
+                    streams(source),
+                    executor,
+                    workers,
+                    gutenberg=source.strip_gutenberg,
+                    synthetic=source.synthetic,
+                )
+            ) as docs,
         ):
-            docs = prepared_stream(
-                streams(source),
-                executor,
-                workers,
-                gutenberg=source.strip_gutenberg,
-                synthetic=source.synthetic,
-            )
             for data, key in docs:
                 if not data:
                     stats["dropped_clean"] += 1

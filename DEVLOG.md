@@ -454,5 +454,16 @@
     `CUDA_VISIBLE_DEVICES`'a uyuyor; Colab notebook'ları ve belgeler (`egitim.md`, `gelistirme.md`,
     `degerlendirme.md`, `betikler.md`, `PLAN.md`) kodla uyumlu hale getirildi.
 
+### İkinci denetim: uç durum düzeltmeleri (v0.8.27, 29 Aralık 2026)
+- `Trainer`: `cfg.init` yüklemesinde `restore_rng=False` (SFT başlangıcında `--seed` korunur);
+  DDP'de `grad_accum == 1` iken de hedef bayt ağırlıklandırması aktif; `eval_bytes=0` ve boş
+  `report.json` güvenli.
+- Çıkarım ve sohbet: `repetition_penalty <= 0` reddediliyor; bağlamı aşan mesajda `ChatSession.ask`
+  kullanıcı turunu geri alıyor, `sft/chat.py` ve Gradio demosu çökmüyor; `/set` bilimsel gösterimi
+  (`1e-2`) destekliyor; `byte_codec.render` negatif ID'lerde çökmüyor.
+- Veri ve değerlendirme: `prepare_pretraining` erken `break`'te işçi üretecini kapatıyor (`closing`);
+  `dedup.py` Türkçe `İ` harfini bölmeden normalleştiriyor; `oasst_conversations` döngüsel ağaçlara
+  karşı korumalı; `cli/evaluate.py` 16'nın katı olmayan `--seq-len`'i baştan reddediyor.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

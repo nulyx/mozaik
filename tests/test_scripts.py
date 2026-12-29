@@ -241,9 +241,9 @@ def test_base_then_sft_scripts(work):
         "8",
         "--device",
         "cpu",
-        stdin="/set temp=0.5\n/set temperature=abc\n/set max_bytes=8\nSelam\n/clear\n/quit\n",
+        stdin="/set temp=0.5\n/set temperature=abc\n/set temperature=1e-2\n/set max_bytes=8\nSelam\n/clear\n/quit\n",
     )
-    assert "geçersiz ayar" in out and "max_bytes = 8" in out
+    assert "geçersiz ayar" in out and "temperature = 0.01" in out and "max_bytes = 8" in out
     assert "Mozaik:" in out and "sıfırlandı" in out
     assert any(mark in out for mark in ("(end)", "(eos)", "(sınır)"))
 

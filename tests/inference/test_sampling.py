@@ -104,3 +104,7 @@ def test_repetition_penalty_lowers_repeated_tokens():
         temperature=0.0, repetition_penalty=1.5, repetition_window=0, utf8_constraint=False
     )
     assert sample_token(logits, cfg_zero, recent=[1]) == 1
+    import pytest
+
+    with pytest.raises(ValueError, match="repetition_penalty"):
+        sample_token(logits, SamplingConfig(repetition_penalty=0.0), recent=[1])

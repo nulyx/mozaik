@@ -132,9 +132,13 @@ def oasst_conversations(rows: Iterable[dict], lang: str) -> Iterator[Conversatio
     for root in (r for r in by_id.values() if not r.get("parent_id")):
         path = [root]
         node = root
+        visited = {root["message_id"]}
         while children.get(node["message_id"]):
-            kids = children[node["message_id"]]
+            kids = [k for k in children[node["message_id"]] if k["message_id"] not in visited]
+            if not kids:
+                break
             node = min(kids, key=lambda k: k.get("rank") if k.get("rank") is not None else 99)
+            visited.add(node["message_id"])
             path.append(node)
         while path and _ROLE_MAP.get(str(path[-1].get("role") or "").lower()) != "assistant":
             path.pop()

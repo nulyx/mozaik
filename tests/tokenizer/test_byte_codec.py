@@ -61,3 +61,4 @@ def test_decode_invalid_bytes_replaced():
 def test_render_shows_special_tokens():
     ids = [BOS_ID, *encode("hi"), EOS_ID]
     assert render(ids) == "<bos>hi<eos>"
+    assert render([-1, *encode("ok")]) == "<-1>ok"

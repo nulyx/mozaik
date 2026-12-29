@@ -50,6 +50,11 @@ def test_evaluate_bpb_per_language(model, tmp_path):
     assert set(r["languages"]) == {"tr", "en"}
     assert r["total"]["bytes"] == r["sources"]["a_tr"]["bytes"] + r["sources"]["b_en"]["bytes"]
 
+    # Empty report.json and max_bytes=0 must not crash.
+    (tmp_path / "report.json").write_text("{}")
+    empty = evaluate_bpb(model, tmp_path, seq_len=128, max_bytes=0, batch_size=2, quiet=True)
+    assert empty["sources"] == {} and empty["total"]["bytes"] == 0
+
 
 def test_score_choices_and_items(model):
     scores = score_choices(model, "Soru: 2+2?\nCevap:", [" 4", " beş", " yedi yüz"])

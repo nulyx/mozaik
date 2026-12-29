@@ -11,6 +11,10 @@ def test_exact_dedup_ignores_case_and_punctuation():
     assert len(d) == 2
 
 
+def test_exact_dedup_handles_turkish_dotted_i():
+    assert fingerprint("İstanbul çok güzel!") == fingerprint("istanbul çok güzel")
+
+
 def test_near_duplicates_are_kept():
     d = Deduplicator()
     assert not d.is_duplicate(BASE)

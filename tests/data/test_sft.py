@@ -85,6 +85,14 @@ def test_oasst_tree():
     ]
     assert list(oasst_conversations(rows_with_tail, "tr")) == convs
 
+    # Cycles in malformed trees must terminate instead of hanging.
+    cyclic = [
+        {"message_id": "1", "parent_id": None, "role": "prompter", "text": "Soru", "lang": "tr"},
+        {"message_id": "2", "parent_id": "1", "role": "assistant", "text": "Cevap", "lang": "tr"},
+        {"message_id": "1", "parent_id": "2", "role": "prompter", "text": "Döngü", "lang": "tr"},
+    ]
+    assert list(oasst_conversations(cyclic, "tr")) == []
+
 
 def test_identity_conversations():
     convs = identity_conversations(200, seed=0)

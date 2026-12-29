@@ -24,12 +24,13 @@ HELP = """Komutlar:
 
 
 def _parse_setting(raw: str):
-    low = raw.strip().lower()
+    raw = raw.strip()
+    low = raw.lower()
     if low in ("true", "yes", "on"):
         return True
     if low in ("false", "no", "off"):
         return False
-    return float(raw) if "." in raw else int(raw)
+    return float(raw) if any(c in raw for c in ".eE") else int(raw)
 
 
 def main(profile_name: str = "sft", argv: list[str] | None = None) -> None:
@@ -85,6 +86,10 @@ def main(profile_name: str = "sft", argv: list[str] | None = None) -> None:
                 print(HELP)
             continue
         print("Mozaik: ", end="", flush=True)
-        for piece in session.ask(text):
-            print(piece, end="", flush=True)
+        try:
+            for piece in session.ask(text):
+                print(piece, end="", flush=True)
+        except ValueError as exc:
+            print(f"(hata: {exc})")
+            continue
         print(f" {stop_mark(session.last_stop)}")

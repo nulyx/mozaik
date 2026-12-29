@@ -251,10 +251,14 @@ def build_demo(models: ModelRegistry, title: str = "Mozaik"):
         yield prompt, f"Loading {MODELS[key].label}…"
         gen = models.get(key)
         text = prompt
-        for text in stream_completion(
-            gen, prompt, int(max_bytes), temperature, top_p, repetition_penalty, _seed(seed)
-        ):
-            yield text, "Generating…"
+        try:
+            for text in stream_completion(
+                gen, prompt, int(max_bytes), temperature, top_p, repetition_penalty, _seed(seed)
+            ):
+                yield text, "Generating…"
+        except ValueError as exc:
+            yield text, f"Error: {exc}"
+            return
         # The queue runs one request at a time, so last_stop belongs to this request.
         yield text, stop_label(gen.last_stop)
 
@@ -266,19 +270,22 @@ def build_demo(models: ModelRegistry, title: str = "Mozaik"):
         shown = [*history, {"role": "user", "content": message}]
         yield "", [*shown, {"role": "assistant", "content": ""}], f"Loading {MODELS[key].label}…"
         gen = models.get(key)
-        for reply, reason in stream_chat(
-            gen,
-            message,
-            history,
-            system,
-            int(max_bytes),
-            temperature,
-            top_p,
-            rep_penalty,
-            _seed(seed),
-        ):
-            status = stop_label(reason) if reason else "Generating…"
-            yield "", [*shown, {"role": "assistant", "content": reply}], status
+        try:
+            for reply, reason in stream_chat(
+                gen,
+                message,
+                history,
+                system,
+                int(max_bytes),
+                temperature,
+                top_p,
+                rep_penalty,
+                _seed(seed),
+            ):
+                status = stop_label(reason) if reason else "Generating…"
+                yield "", [*shown, {"role": "assistant", "content": reply}], status
+        except ValueError as exc:
+            yield message, history, f"Error: {exc}"
 
     with gr.Blocks(title=title) as demo:
         gr.Markdown(f"# {title}\n{INTRO}\n\n[GitHub](https://github.com/nulyx/mozaik)")

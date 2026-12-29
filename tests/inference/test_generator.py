@@ -76,6 +76,17 @@ def test_chat_session_set_validates_settings(gen):
     assert chat.sampling["utf8_constraint"] is False
     with pytest.raises(ValueError, match="unknown setting"):
         chat.set(temp=0.5)
+    with pytest.raises(ValueError, match="repetition_penalty"):
+        chat.set(repetition_penalty=0)
+    with pytest.raises(ValueError, match="max_bytes"):
+        chat.set(max_bytes=0)
+
+
+def test_chat_session_rolls_back_history_on_overlong_message(gen):
+    chat = ChatSession(gen, max_bytes=16)
+    with pytest.raises(ValueError, match="context window"):
+        list(chat.ask("x" * (CFG.max_seq_len + 100)))
+    assert chat.history == []
 
 
 @pytest.mark.parametrize(

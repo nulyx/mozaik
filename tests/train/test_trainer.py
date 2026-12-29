@@ -262,6 +262,36 @@ def test_grad_accum_weights_by_target_count(corpus):
         assert torch.allclose(a, b, atol=1e-5)
 
 
+def test_init_from_training_checkpoint_keeps_new_seed_rng(corpus):
+    import torch
+
+    from mozaik.train.trainer import Trainer
+
+    train(_cfg(corpus, steps=4, sample_every=0, eval_every=0))
+    last_pt = corpus / "ckpt" / "last.pt"
+    t = Trainer(
+        _cfg(
+            corpus,
+            out=str(corpus / "fresh"),
+            init=str(last_pt),
+            resume=None,
+            seed=99,
+            steps=1,
+            sample_every=0,
+            eval_every=0,
+            eval_bytes=0,
+        )
+    )
+    got = torch.rand(4)
+    torch.manual_seed(99)
+    # Trainer.__init__ creates MozaikModel (consuming RNG), then init loads weights without
+    # restoring last.pt's RNG, so eval_bytes=0 also yields an empty validation dict cleanly.
+    assert t.validation == {} and got.shape == (4,)
+    state = torch.load(last_pt, weights_only=False)
+    torch.set_rng_state(state["rng"]["torch"].cpu().to(torch.uint8))
+    assert not torch.equal(got, torch.rand(4))
+
+
 def test_summarize_validation_weights_by_bytes():
     import math
 

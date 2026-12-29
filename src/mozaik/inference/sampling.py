@@ -77,6 +77,8 @@ class Utf8Constraint:
 
 
 def apply_repetition_penalty(logits: Tensor, recent: Sequence[int], penalty: float) -> Tensor:
+    if penalty <= 0:
+        raise ValueError("repetition_penalty must be > 0")
     if penalty == 1.0 or not recent:
         return logits
     idx = torch.tensor(sorted(set(recent)), device=logits.device, dtype=torch.long)

@@ -30,7 +30,7 @@ def render(ids: Iterable[int]) -> str:
     buffer = bytearray()
     for i in ids:
         i = int(i)
-        if i < NUM_BYTES:
+        if 0 <= i < NUM_BYTES:
             buffer.append(i)
             continue
         if buffer:

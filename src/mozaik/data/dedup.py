@@ -18,7 +18,10 @@ def fingerprint(text: str) -> bytes:
 
     Documents that differ only in case, punctuation or whitespace get the same key.
     """
-    return hashlib.blake2b(" ".join(_WORD.findall(text.lower())).encode(), digest_size=16).digest()
+    # Turkish dotted 'İ' lowercases to 'i\u0307' in Python; strip the combining dot so '\w+'
+    # keeps the word intact instead of splitting 'İstanbul' into ['i', 'stanbul'].
+    lowered = text.replace("\u0130", "i").replace("\u0307", "").lower()
+    return hashlib.blake2b(" ".join(_WORD.findall(lowered)).encode(), digest_size=16).digest()
 
 
 class Deduplicator:

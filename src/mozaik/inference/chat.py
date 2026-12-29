@@ -36,7 +36,10 @@ class ChatSession:
         from mozaik.inference.sampling import SamplingConfig
 
         if "max_bytes" in sampling:
-            self.max_bytes = int(sampling.pop("max_bytes"))
+            max_bytes = int(sampling.pop("max_bytes"))
+            if max_bytes <= 0:
+                raise ValueError("max_bytes must be > 0")
+            self.max_bytes = max_bytes
         valid = {f.name for f in fields(SamplingConfig)}
         unknown = sorted(set(sampling) - valid)
         if unknown:
@@ -44,6 +47,8 @@ class ChatSession:
                 f"unknown setting(s): {', '.join(unknown)}; "
                 f"valid: {', '.join(sorted(valid | {'max_bytes'}))}"
             )
+        if "repetition_penalty" in sampling and sampling["repetition_penalty"] <= 0:
+            raise ValueError("repetition_penalty must be > 0")
         self.sampling.update(sampling)
 
     def _fit_history(self) -> None:
@@ -62,11 +67,16 @@ class ChatSession:
         self.history.append({"role": "user", "content": text})
         self._fit_history()
         pieces: list[str] = []
-        for piece in self.generator.chat_stream(
-            self.history, self.max_bytes, self.system_prompt, seed, **self.sampling
-        ):
-            pieces.append(piece)
-            yield piece
+        try:
+            for piece in self.generator.chat_stream(
+                self.history, self.max_bytes, self.system_prompt, seed, **self.sampling
+            ):
+                pieces.append(piece)
+                yield piece
+        except BaseException:
+            if self.history and self.history[-1]["role"] == "user":
+                self.history.pop()
+            raise
         self.history.append({"role": "assistant", "content": "".join(pieces)})
 
     @property

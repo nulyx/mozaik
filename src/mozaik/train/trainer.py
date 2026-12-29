@@ -295,7 +295,9 @@ def _validation_sets(cfg: TrainConfig):
     for name, prefix in list_shards(data / "validation").items():
         reader = ShardReader(prefix)
         if len(reader):
-            sets[name] = np.stack(list(validation_sequences(reader, cfg.seq_len, cfg.eval_bytes)))
+            seq_list = list(validation_sequences(reader, cfg.seq_len, cfg.eval_bytes))
+            if seq_list:
+                sets[name] = np.stack(seq_list)
     return sets
 
 
@@ -323,7 +325,7 @@ class Trainer:
         self.model = MozaikModel(model_cfg).to(self.device)
         resume = latest_checkpoint(self.out) if cfg.resume == "auto" else cfg.resume
         if cfg.init and not resume:
-            load_checkpoint(cfg.init, self.model, map_location=self.device)
+            load_checkpoint(cfg.init, self.model, map_location=self.device, restore_rng=False)
         self.optimizer = build_optimizer(self.model, cfg, self.device)
         self.scaler = torch.amp.GradScaler(self.device.type, enabled=self.dtype == torch.float16)
         self.step = 0
@@ -588,6 +590,7 @@ class Trainer:
         else:
             self._log("durdurmak için Ctrl+C (Colab'da ■): checkpoint kaydedilip çıkılır")
         ref_scale = float(max(cfg.seq_len * cfg.micro_batch * cfg.grad_accum, 1))
+        weighted = cfg.grad_accum > 1 or self.d.world > 1
         try:
             while self.step < self.total_steps:
                 lr = self.lr_at(self.step)
@@ -606,7 +609,7 @@ class Trainer:
                             logits = model(ids_t)
                         loss, n = lm_loss(logits, ids_t, mask_t)
                         n_val = float(n.item())
-                        if cfg.grad_accum == 1:
+                        if not weighted:
                             self.scaler.scale(loss).backward()
                         else:
                             self.scaler.scale(loss * (n_val / ref_scale)).backward()
@@ -614,7 +617,7 @@ class Trainer:
                     total_targets += n_val
                     tokens_since += ids.size
                 self.scaler.unscale_(self.optimizer)
-                if cfg.grad_accum > 1:
+                if weighted:
                     avg_targets = total_targets
                     if self.d.world > 1:
                         t_n = torch.tensor([total_targets], device=self.device, dtype=torch.float64)

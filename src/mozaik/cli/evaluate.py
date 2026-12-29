@@ -91,6 +91,10 @@ def main(profile_name: str, argv: list[str] | None = None) -> None:
     gen = load_generator(checkpoint, args.device, args.precision)
     model = gen.model
     seq_len = min(args.seq_len, model.cfg.max_seq_len)
+    if seq_len <= 0 or seq_len % model.cfg.block_size:
+        raise SystemExit(
+            f"--seq-len pozitif ve {model.cfg.block_size}'nın katı olmalı (verilen: {args.seq_len})"
+        )
     report = Path(args.report)
     stem = report.with_suffix("")
 

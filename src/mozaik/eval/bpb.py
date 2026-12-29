@@ -79,7 +79,7 @@ def evaluate_bpb(
     if report.exists():
         langs = {
             k: v.get("lang")
-            for k, v in json.loads(report.read_text(encoding="utf-8"))["sources"].items()
+            for k, v in json.loads(report.read_text(encoding="utf-8")).get("sources", {}).items()
         }
     model.eval()
     per_source, per_lang = {}, {}
@@ -91,7 +91,11 @@ def evaluate_bpb(
         if not len(reader):
             bar.update(1)
             continue
-        seqs = np.stack(list(validation_sequences(reader, seq_len, max_bytes)))
+        seq_list = list(validation_sequences(reader, seq_len, max_bytes))
+        if not seq_list:
+            bar.update(1)
+            continue
+        seqs = np.stack(seq_list)
         nats, n = 0.0, 0
         steps = range(0, len(seqs), batch_size)
         for i in tqdm(steps, desc=name, unit="batch", leave=False, disable=quiet):
