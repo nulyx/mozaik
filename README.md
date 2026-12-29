@@ -13,7 +13,7 @@
 <br>
 
 ![Durum](https://img.shields.io/badge/durum-geliştirme-orange?style=for-the-badge)
-![Sürüm](https://img.shields.io/badge/sürüm-0.8.21-blue?style=for-the-badge)
+![Sürüm](https://img.shields.io/badge/sürüm-0.8.22-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=testler&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -115,8 +115,14 @@ python scripts/pilot/evaluate.py                 # report → reports/pilot.md
 python scripts/pilot/generate.py                 # type your own prompts
 ```
 
-Eğitmeden denemek için hazır model: [mozaik-20m-v1](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v1).
-`mozaik-20m-base.pt` dosyasını `checkpoints/pilot/` klasörüne koyup `generate.py`'yi çalıştırın.
+Eğitmeden denemek için hazır model: [Hugging Face](https://huggingface.co/bilgicoderteam/Mozaik-20M-Pilot-Base) ya da
+[GitHub Releases](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v1).
+`mozaik-20m-base.pt` dosyasını `checkpoints/pilot/` klasörüne koyup `generate.py`'yi çalıştırın:
+
+```bash
+pip install -e ".[hf]"
+hf download bilgicoderteam/Mozaik-20M-Pilot-Base mozaik-20m-base.pt --local-dir checkpoints/pilot
+```
 
 ### Base: Mozaik-300M
 
@@ -267,6 +273,7 @@ git clone https://github.com/nulyx/mozaik
 cd mozaik
 pip install -e .                 # model, training, inference (with PyTorch)
 pip install -e ".[data]"         # + datasets, to download the training data
+pip install -e ".[hf]"           # + huggingface_hub, to download models from Hugging Face
 pip install -e ".[dev]"          # + development tools
 ```
 

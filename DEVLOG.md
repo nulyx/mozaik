@@ -390,5 +390,12 @@
 - Hugging Face model kartı ileride İngilizce olacak (kısa Türkçe özetle).
 - Test: iki README'deki sürüm rozeti `pyproject.toml` ile aynı olmalı.
 
+### Hugging Face (v0.8.22, 29 Aralık 2026)
+- **Karar:** `huggingface_hub` isteğe bağlı `[hf]` ekinde; modeli indirmek için `hf download`.
+- Pilot modeli [bilgicoderteam/Mozaik-20M-Pilot-Base](https://huggingface.co/bilgicoderteam/Mozaik-20M-Pilot-Base) reposuna yüklendi: `.pt` (koddaki
+  `Generator.load` ile), `model.safetensors` + `config.json` (aynı ağırlıklar, birebir doğrulandı),
+  `samples.json` ve İngilizce model kartı (Mozaik'in anlamı, mimari, kullanım, sınırlar, veri atıfları).
+  BPB raporu henüz yok; pilot değerlendirmesinden sonra karta eklenecek.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

@@ -13,7 +13,7 @@
 <br>
 
 ![Status](https://img.shields.io/badge/status-in_development-orange?style=for-the-badge)
-![Version](https://img.shields.io/badge/version-0.8.21-blue?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.8.22-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -72,13 +72,17 @@ git clone https://github.com/nulyx/mozaik
 cd mozaik
 pip install -e .                 # model, training, inference (with PyTorch)
 pip install -e ".[data]"         # + datasets, to download the training data
+pip install -e ".[hf]"           # + huggingface_hub, to download models from Hugging Face
 pip install -e ".[dev]"          # + development tools
 ```
 
-A ready-made pilot model is available: [mozaik-20m-v1](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v1).
+A ready-made pilot model is available on [Hugging Face](https://huggingface.co/bilgicoderteam/Mozaik-20M-Pilot-Base) and in
+[GitHub Releases](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v1).
 Put `mozaik-20m-base.pt` into `checkpoints/pilot/` and run:
 
 ```bash
+pip install -e ".[hf]"
+hf download bilgicoderteam/Mozaik-20M-Pilot-Base mozaik-20m-base.pt --local-dir checkpoints/pilot
 python scripts/pilot/generate.py --prompt "Once upon a time,"
 ```
 

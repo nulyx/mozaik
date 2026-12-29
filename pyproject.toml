@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mozaik"
-version = "0.8.21"
+version = "0.8.22"
 description = "A byte-level, hierarchical, bilingual (Turkish-English) language model trained from scratch"
 readme = "README.md"
 license = "Apache-2.0"
@@ -25,6 +25,9 @@ dependencies = [
 [project.optional-dependencies]
 data = [
     "datasets>=3.0",
+]
+hf = [
+    "huggingface_hub>=0.30",
 ]
 dev = [
     "pytest>=8.0",
