@@ -17,3 +17,10 @@ def test_subpackages_import():
     for name in SUBPACKAGES:
         module = importlib.import_module(f"mozaik.{name}")
         assert module.__doc__, f"mozaik.{name} must have a docstring"
+
+
+def test_readme_version_badges_match():
+    version = mozaik.__version__
+    for name, label in [("README.md", "sürüm"), ("README.en.md", "version")]:
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert f"badge/{label}-{version}-" in text, f"{name} version badge is not {version}"

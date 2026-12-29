@@ -383,5 +383,12 @@
 - **Karar:** "CV ve hobi" ifadeleri kaldırıldı; Mozaik deneysel bir model mimarisi çalışması olarak
   tanımlanıyor (`PLAN.md`, kimlik setindeki 3. cevap TR/EN).
 
+### İngilizce README (v0.8.21)
+- **Karar:** GitHub'da ana dil Türkçe kalıyor; yabancı ziyaretçiler için kısa bir `README.en.md`
+  eklendi (ne olduğu, mimari, kurulum, kullanım, yol haritası). İki README başında dil bağlantısı var.
+- AGENTS.md kural 8'e istisna: `README.en.md` İngilizce, `README.md` ile birlikte güncellenir.
+- Hugging Face model kartı ileride İngilizce olacak (kısa Türkçe özetle).
+- Test: iki README'deki sürüm rozeti `pyproject.toml` ile aynı olmalı.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.
