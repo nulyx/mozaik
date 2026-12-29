@@ -379,5 +379,9 @@
   bir 16 baytlık blokta) ve bölüm başlıkları için 3 × 3 karo ikonlar (`ikonlar/`). Açık ve koyu
   temada denendi.
 
+### Proje tanımı (v0.8.20)
+- **Karar:** "CV ve hobi" ifadeleri kaldırıldı; Mozaik deneysel bir model mimarisi çalışması olarak
+  tanımlanıyor (`PLAN.md`, kimlik setindeki 3. cevap TR/EN).
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

@@ -1,7 +1,7 @@
 # Mozaik — Proje Planı
 
 Sıfırdan eğitilen, **bayt tabanlı**, hiyerarşik, **iki dilli** (Türkçe + İngilizce) bir dil modeli.
-Amaç: CV ve hobi için özgün, iki dilde basit düzeyde sohbet edebilen bir model.
+Deneysel bir model mimarisi çalışmasıdır.
 
 ## Kararlar
 
