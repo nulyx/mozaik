@@ -31,6 +31,19 @@ class ChatSession:
         self.system_prompt = prompt
 
     def set(self, **sampling) -> None:
+        from dataclasses import fields
+
+        from mozaik.inference.sampling import SamplingConfig
+
+        if "max_bytes" in sampling:
+            self.max_bytes = int(sampling.pop("max_bytes"))
+        valid = {f.name for f in fields(SamplingConfig)}
+        unknown = sorted(set(sampling) - valid)
+        if unknown:
+            raise ValueError(
+                f"unknown setting(s): {', '.join(unknown)}; "
+                f"valid: {', '.join(sorted(valid | {'max_bytes'}))}"
+            )
         self.sampling.update(sampling)
 
     def _fit_history(self) -> None:

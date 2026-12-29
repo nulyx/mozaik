@@ -207,8 +207,18 @@ def get_sources(names: list[str] | None = None) -> list[Source]:
 SHUFFLE_BYTES = 64 * 2**20  # text held for shuffling while streaming one source
 
 
+def _value_bytes(value) -> int:
+    if isinstance(value, str):
+        return len(value)
+    if isinstance(value, (list, tuple)):
+        return sum(_value_bytes(item) for item in value)
+    if isinstance(value, dict):
+        return sum(_value_bytes(item) for item in value.values())
+    return 0
+
+
 def _row_bytes(row: dict) -> int:
-    return sum(len(v) for v in row.values() if isinstance(v, str))
+    return _value_bytes(row)
 
 
 def byte_shuffle(rows: Iterable[dict], max_bytes: int, seed: int = 42) -> Iterator[dict]:

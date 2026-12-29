@@ -11,6 +11,14 @@ def test_auto_batch_cpu_keeps_bytes_per_step():
     assert micro == 2 and micro * accum * 128 == 262_144
 
 
+def test_auto_batch_auto_does_not_crash(monkeypatch):
+    import torch
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    micro, accum = auto_batch("auto", 16_384)
+    assert micro == 2 and micro * accum * 16_384 == 262_144
+
+
 def test_steps_from_report(tmp_path):
     (tmp_path / "report.json").write_text(
         json.dumps({"sources": {"a": {"seen_bytes": 1_000_000}, "b": {"seen_bytes": 48_576}}})
@@ -49,3 +57,11 @@ def test_plot_curves_with_rows_from_two_runs(tmp_path):
     (tmp_path / "log.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
     path = plot_curves(tmp_path)
     assert path is None or path.exists()
+
+
+def test_read_log_and_plot_curves_handle_empty_and_corrupt_lines(tmp_path):
+    (tmp_path / "log.jsonl").write_text("", encoding="utf-8")
+    assert plot_curves(tmp_path) is None
+    (tmp_path / "log.jsonl").write_text('{"step": 1, "loss": 2.0}\n{broken\n', encoding="utf-8")
+    train_rows, val_rows = read_log(tmp_path)
+    assert len(train_rows) == 1 and val_rows == []

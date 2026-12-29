@@ -84,11 +84,13 @@ Sürüm iki yerde tutulur ve aynı olmalıdır (bir test bunu kontrol eder):
 
 | Grup | İçerik | Ne zaman |
 |---|---|---|
-| (temel) | numpy | her zaman |
-| `train` | torch, datasets | model ve eğitim |
+| (temel) | numpy, tqdm, torch | her zaman |
+| `data` | datasets | veri seti indirme |
+| `hf` | huggingface_hub | Hugging Face'ten model indirme |
+| `demo` | gradio, huggingface_hub | tarayıcıda demo sayfası |
 | `dev` | pytest, ruff | geliştirme |
 
-`tqdm` temel bağımlılıktır. Pilot grafikleri için `matplotlib` isteğe bağlıdır; yoksa grafik atlanır.
+Eğitim grafikleri için `matplotlib` isteğe bağlıdır; yoksa grafik atlanır.
 
 ## Proje yapısı
 

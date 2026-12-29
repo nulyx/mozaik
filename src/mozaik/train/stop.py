@@ -35,7 +35,9 @@ class KeyStop:
         if not enabled:
             return
         if fd is None:
-            fd = self._terminal_stdin() or self._pipe_stdin()
+            fd = self._terminal_stdin()
+            if fd is None:
+                fd = self._pipe_stdin()
             if fd is None:
                 return
         else:
@@ -106,12 +108,12 @@ class KeyStop:
         if self._thread is not None:
             self._thread.join(timeout=1.0)
             self._thread = None
-        if self._saved_mode is not None:
+        if self._saved_mode is not None and self._fd is not None:
             try:
                 import termios
 
                 termios.tcsetattr(self._fd, termios.TCSADRAIN, self._saved_mode)
-            except (ImportError, OSError, ValueError):
+            except (ImportError, OSError, ValueError, TypeError):
                 pass
             self._saved_mode = None
 

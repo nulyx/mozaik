@@ -44,6 +44,8 @@ class MozaikConfig:
     def __post_init__(self) -> None:
         if self.d_global % self.global_heads:
             raise ValueError("d_global must be divisible by global_heads")
+        if self.head_dim % 2:
+            raise ValueError("head_dim (d_global // global_heads) must be even")
         if self.global_heads % self.global_kv_heads:
             raise ValueError("global_heads must be divisible by global_kv_heads")
         if self.max_seq_len % self.block_size:

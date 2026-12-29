@@ -136,6 +136,8 @@ def oasst_conversations(rows: Iterable[dict], lang: str) -> Iterator[Conversatio
             kids = children[node["message_id"]]
             node = min(kids, key=lambda k: k.get("rank") if k.get("rank") is not None else 99)
             path.append(node)
+        while path and _ROLE_MAP.get(str(path[-1].get("role") or "").lower()) != "assistant":
+            path.pop()
         conv = normalize_conversation({"role": m["role"], "content": m["text"]} for m in path)
         if conv:
             yield conv

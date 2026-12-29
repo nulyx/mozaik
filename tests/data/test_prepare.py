@@ -41,6 +41,19 @@ def test_prepare_pretraining_resumes(tmp_path, monkeypatch):
     prepare_pretraining(tmp_path, "pilot", ["havadis"], fail, 1_000, quiet=True)
 
 
+def test_prepare_pretraining_keeps_cross_source_dedup_on_resume(tmp_path, monkeypatch):
+    monkeypatch.setattr("mozaik.data.sources.PILOT_TOTAL_BYTES", 10**9)
+    shared = " ".join(f"ortak{j}" for j in range(60))
+    unique = " ".join(f"ozgun{j}" for j in range(60))
+
+    prepare_pretraining(tmp_path, "pilot", ["havadis"], lambda s: iter([shared]), 0, quiet=True)
+    report = prepare_pretraining(
+        tmp_path, "pilot", ["havadis", "wiki_en"], lambda s: iter([shared, unique]), 0, quiet=True
+    )
+    info = report["sources"]["wiki_en"]
+    assert info["docs"] == 1 and info["dropped_dup"] == 1
+
+
 def test_prepare_pretraining_drops_dirty_and_duplicate(tmp_path, monkeypatch):
     monkeypatch.setattr("mozaik.data.sources.PILOT_TOTAL_BYTES", 10**9)
 

@@ -48,14 +48,34 @@ def test_chat_session_trims_history(gen):
 
 
 def test_quantization_helpers():
+    from mozaik.eval.speed import measure_speed
+    from mozaik.inference.quantization import is_quantized, model_weight_bytes
+
     torch.manual_seed(0)
     model = MozaikModel(CFG).eval()
     ids = torch.randint(0, 256, (1, 32))
     ref = model(ids)
     q = dynamic_int8(model)
     assert torch.allclose(q(ids), ref, atol=0.1)
+    assert is_quantized(q) and not is_quantized(model)
+    # Quantized model retains all linear weights in int8 (~1/4 of fp32), not just norms/embeddings.
+    assert model_weight_bytes(q) > model_weight_bytes(model) * 0.25
+    speed = measure_speed(Generator(q), prompt_bytes=16, new_bytes=8, repeats=1)
+    assert speed["dtype"] == "int8" and speed["weights_mb"] == pytest.approx(
+        model_weight_bytes(q) / 1e6
+    )
     fq = fake_quantize(MozaikModel(CFG).eval(), bits=8)
     assert torch.isfinite(fq(ids)).all()
+
+
+def test_chat_session_set_validates_settings(gen):
+    chat = ChatSession(gen, max_bytes=16)
+    chat.set(max_bytes=64, temperature=0.5, utf8_constraint=False)
+    assert chat.max_bytes == 64
+    assert chat.sampling["temperature"] == 0.5
+    assert chat.sampling["utf8_constraint"] is False
+    with pytest.raises(ValueError, match="unknown setting"):
+        chat.set(temp=0.5)
 
 
 @pytest.mark.parametrize(

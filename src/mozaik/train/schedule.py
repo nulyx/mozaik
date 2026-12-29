@@ -17,13 +17,14 @@ def wsd_lr(
 
     The plateau makes it possible to extend training later and only redo the decay.
     """
-    if step < warmup:
+    if warmup > 0 and step < warmup:
         return peak * (step + 1) / warmup
     decay_steps = max(1, int(total_steps * decay_fraction))
-    decay_start = total_steps - decay_steps
+    decay_start = max(warmup, total_steps - decay_steps)
     if step < decay_start:
         return peak
-    progress = min(1.0, (step - decay_start) / decay_steps)
+    remaining = max(1, total_steps - decay_start)
+    progress = min(1.0, (step - decay_start) / remaining)
     return peak * (min_ratio + (1.0 - min_ratio) * (1.0 - progress))
 
 

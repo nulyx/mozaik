@@ -11,6 +11,10 @@ def test_wsd_shape():
     assert wsd_lr(899, total, peak, warmup=100, decay_fraction=0.1) == peak
     assert wsd_lr(950, total, peak, warmup=100, decay_fraction=0.1) == pytest.approx(peak * 0.5)
     assert wsd_lr(1000, total, peak, warmup=100, decay_fraction=0.1) == pytest.approx(0.0)
+    # Short run where warmup > total - decay_steps stays continuous at step == warmup.
+    assert wsd_lr(299, 350, peak, warmup=300, decay_fraction=0.2) == pytest.approx(peak)
+    assert wsd_lr(300, 350, peak, warmup=300, decay_fraction=0.2) == pytest.approx(peak)
+    assert wsd_lr(325, 350, peak, warmup=300, decay_fraction=0.2) == pytest.approx(peak * 0.5)
 
 
 def test_cosine_shape():

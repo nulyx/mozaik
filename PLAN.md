@@ -71,8 +71,8 @@ Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md)
 ## Aşamalar
 
 - [x] 0. Tasarım: veri setleri, girdi, mimari, eğitim (`docs/`)
-- [ ] 1. Kod: bayt girdisi, veri hattı, model, eğitim, değerlendirme
-- [ ] 2. Pilot (Mozaik-20M): yalnızca bayt + 16×, ~2 GB veri, 1 × L4 ile, `scripts/pilot/` betikleriyle ([docs/pilot.md](docs/egitim/pilot.md))
+- [x] 1. Kod: bayt girdisi, veri hattı, model, eğitim, değerlendirme
+- [x] 2. Pilot (Mozaik-20M): yalnızca bayt + 16×, ~2 GB veri, 1 × L4 ile, `scripts/pilot/` betikleriyle ([docs/pilot.md](docs/egitim/pilot.md))
 - [ ] 3. Ön eğitim (Mozaik-300M)
 - [ ] 4. SFT: iki dilli sohbet
 - [ ] 5. Karşılaştırma ve rapor: BPB, hız, testler, sohbet kalitesi

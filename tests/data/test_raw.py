@@ -186,6 +186,44 @@ def test_byte_shuffle_bounds_its_buffer():
     assert list(byte_shuffle(iter(rows[:3]), max_bytes=0, seed=1)) == rows[:3]  # one at a time
 
 
+def test_byte_shuffle_bounds_list_valued_rows():
+    """Rows like ForumSohbetleri hold text in list[str] fields and must still be bounded."""
+    from mozaik.data.sources import byte_shuffle
+
+    exhausted = False
+
+    def stream():
+        nonlocal exhausted
+        for i in range(50):
+            yield {"texts": ["x" * 200, "y" * 200], "i": i}
+        exhausted = True
+
+    it = byte_shuffle(stream(), max_bytes=1000, seed=0)
+    next(it)
+    assert not exhausted
+
+
+def test_download_cli_does_not_fail_on_stale_error_of_other_source(tmp_path, monkeypatch):
+    from mozaik.cli.data import download_main
+    from mozaik.data import raw as raw_mod
+
+    monkeypatch.setattr("mozaik.data.sources.PILOT_TOTAL_BYTES", 200_000)
+    raw = tmp_path / "raw"
+    # Simulate a previous run where another source recorded an error.
+    raw.mkdir()
+    (raw / "download.json").write_text(
+        json.dumps({"sources": {"forum_tr": {"lang": "tr", "bytes": 0, "error": "old error"}}})
+    )
+    real_dl = raw_mod.download_pretraining
+    monkeypatch.setattr(
+        raw_mod,
+        "download_pretraining",
+        lambda *a, **kw: real_dl(*a, text_streams=_texts, isolate=False, **kw),
+    )
+    download_main(["--target", "pilot", "--raw-dir", str(raw), "--sources", "havadis", "--quiet"])
+    assert available_sources(raw) == ["havadis"]
+
+
 def test_jsonl_rows_read_lines_pyarrow_rejects(tmp_path):
     from mozaik.data.sources import _forum, get_sources, jsonl_rows
 

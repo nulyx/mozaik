@@ -35,6 +35,52 @@ def test_keystop_without_terminal_does_not_listen():
     assert not KeyStop(enabled=False).listening
 
 
+def test_keystop_handles_terminal_fd_zero(monkeypatch):
+    """Real terminals have stdin fd == 0, which is falsy in Python."""
+    import select
+    import termios
+
+    r, w = os.pipe()
+    restored = []
+    pipe_called = []
+
+    def fake_terminal_stdin(self):
+        self._saved_mode = ["saved"]
+        self.mode = "key"
+        return 0
+
+    def fake_pipe_stdin(self):
+        pipe_called.append(True)
+        return None
+
+    real_select, real_read = select.select, os.read
+    monkeypatch.setattr(KeyStop, "_terminal_stdin", fake_terminal_stdin)
+    monkeypatch.setattr(KeyStop, "_pipe_stdin", fake_pipe_stdin)
+    monkeypatch.setattr(
+        select,
+        "select",
+        lambda fds, *a: ([0], [], []) if real_select([r], [], [], 0.05)[0] else ([], [], []),
+    )
+    monkeypatch.setattr(os, "read", lambda fd, n: real_read(r, n) if fd == 0 else b"")
+    monkeypatch.setattr(termios, "tcsetattr", lambda fd, when, mode: restored.append((fd, mode)))
+
+    stop = KeyStop()
+    try:
+        assert not pipe_called
+        assert stop.listening and stop.mode == "key"
+        os.write(w, b"q")
+        for _ in range(50):
+            if stop.requested:
+                break
+            time.sleep(0.02)
+        assert stop.requested
+    finally:
+        stop.close()
+        os.close(w)
+        os.close(r)
+    assert restored == [(0, ["saved"])]
+
+
 class _StopAfter:
     """Pretends q is pressed after ``n`` checks."""
 

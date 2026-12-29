@@ -52,9 +52,55 @@ def test_utf8_constraint_blocks_stop_inside_character():
     assert sample_token(logits, SamplingConfig(temperature=0.0), constraint=c) == 0xA7
 
 
+def test_utf8_constraint_blocks_overlong_and_surrogates():
+    # 0xE0: second byte must be 0xA0..0xBF (0x80..0x9F are overlong)
+    c = Utf8Constraint()
+    c.update(0xE0)
+    m = c.allowed()
+    assert not m[0x80] and not m[0x9F] and m[0xA0] and m[0xBF]
+
+    # 0xED: second byte must be 0x80..0x9F (0xA0..0xBF are UTF-16 surrogates)
+    c = Utf8Constraint()
+    c.update(0xED)
+    m = c.allowed()
+    assert m[0x80] and m[0x9F] and not m[0xA0] and not m[0xBF]
+
+    # 0xF0: second byte must be 0x90..0xBF; 0xF4: 0x80..0x8F
+    c = Utf8Constraint()
+    c.update(0xF0)
+    m = c.allowed()
+    assert not m[0x8F] and m[0x90] and m[0xBF]
+
+    c = Utf8Constraint()
+    c.update(0xF4)
+    m = c.allowed()
+    assert m[0x80] and m[0x8F] and not m[0x90]
+
+    # Fuzz sampling with random logits must always produce valid UTF-8.
+    rng = torch.Generator().manual_seed(0)
+    c = Utf8Constraint()
+    cfg = SamplingConfig(temperature=1.0, top_p=1.0, repetition_penalty=1.0, utf8_constraint=True)
+    out = []
+    for _ in range(500):
+        tok = sample_token(torch.randn(VOCAB_SIZE, generator=rng), cfg, constraint=c, generator=rng)
+        if tok >= 256:
+            break
+        c.update(tok)
+        out.append(tok)
+    while c.remaining:
+        tok = sample_token(torch.randn(VOCAB_SIZE, generator=rng), cfg, constraint=c, generator=rng)
+        c.update(tok)
+        out.append(tok)
+    bytes(out).decode("utf-8", errors="strict")
+
+
 def test_repetition_penalty_lowers_repeated_tokens():
     logits = torch.zeros(VOCAB_SIZE)
     logits[1] = 2.0
     logits[2] = 1.9
     cfg = SamplingConfig(temperature=0.0, repetition_penalty=1.5, utf8_constraint=False)
     assert sample_token(logits, cfg, recent=[1]) == 2
+    cfg_zero = SamplingConfig(
+        temperature=0.0, repetition_penalty=1.5, repetition_window=0, utf8_constraint=False
+    )
+    assert sample_token(logits, cfg_zero, recent=[1]) == 1

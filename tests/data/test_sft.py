@@ -78,11 +78,21 @@ def test_oasst_tree():
     convs = list(oasst_conversations(rows, "tr"))
     assert convs == [[{"role": "user", "content": "Soru"}, {"role": "assistant", "content": "İyi"}]]
 
+    # A trailing unanswered prompter turn should be trimmed instead of dropping the conversation.
+    rows_with_tail = [
+        *rows,
+        {"message_id": "5", "parent_id": "2", "role": "prompter", "text": "Devam?", "lang": "tr"},
+    ]
+    assert list(oasst_conversations(rows_with_tail, "tr")) == convs
+
 
 def test_identity_conversations():
     convs = identity_conversations(200, seed=0)
     assert len(convs) == 200
     assert all(normalize_conversation(c) == c for c in convs)
+    questions = [c[0]["content"] for c in convs]
+    assert not any("Merhaba!" in q and not q.startswith("Merhaba! ") for q in questions)
+    assert any(not q.endswith("?") for q in questions)
     text = " ".join(c[1]["content"] for c in convs)
     assert "Mozaik" in text
 

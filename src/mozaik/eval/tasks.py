@@ -152,9 +152,13 @@ def score_choices(
     logp = F.log_softmax(model(ids_t).float(), dim=-1)
     scores = []
     for i, (r, c) in enumerate(zip(rows, choices, strict=True)):
-        n = len(encode(c))
+        n = min(len(encode(c)), length)
+        if n == 0:
+            scores.append(float("-inf"))
+            continue
         end = min(len(r), length)
-        positions = torch.arange(end - n, end, device=device)
+        start = max(0, end - n)
+        positions = torch.arange(start, end, device=device)
         scores.append(float(logp[i, positions, ids_t[i, positions]].mean()))
     return scores
 

@@ -68,6 +68,7 @@ def load_checkpoint(
     optimizer=None,
     scaler=None,
     map_location="cpu",
+    restore_rng: bool = True,
 ) -> dict:
     """Load a checkpoint into the given objects and return the raw state."""
     state = torch.load(path, map_location=map_location, weights_only=False)
@@ -77,6 +78,17 @@ def load_checkpoint(
         optimizer.load_state_dict(state["optimizer"])
     if scaler is not None and state.get("scaler"):
         scaler.load_state_dict(state["scaler"])
+    if restore_rng and isinstance(state.get("rng"), dict):
+        rng = state["rng"]
+        if rng.get("torch") is not None:
+            torch.set_rng_state(rng["torch"].cpu().to(torch.uint8))
+        cuda_states = rng.get("cuda")
+        if (
+            cuda_states
+            and torch.cuda.is_available()
+            and len(cuda_states) == torch.cuda.device_count()
+        ):
+            torch.cuda.set_rng_state_all([s.cpu().to(torch.uint8) for s in cuda_states])
     return state
 
 

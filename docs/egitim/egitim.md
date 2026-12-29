@@ -108,9 +108,9 @@ modelin nasıl geliştiği kayıp sayısının ötesinde gözle de izlenir.
 
 | | Base | SFT |
 |---|---|---|
-| Sıklık | Her 1.000 adımda (pilotta her 250 adımda) | Her 200 adımda ve her tur sonunda |
+| Sıklık | Her 1.000 adımda (pilotta her 250 adımda) | Her 200 adımda |
 | İstemler | Sabit 6 istem: 3 TR, 3 EN, metin başlangıcı | Sabit 6 soru: 3 TR, 3 EN, sohbet şablonunda |
-| Örnekleme | Sıcaklık 0,8, top-p 0,95, en fazla 256 bayt | Sıcaklık 0,7, top-p 0,9, en fazla 512 bayt |
+| Örnekleme | Sıcaklık 0,8, top-p 0,95, en fazla 256 bayt | Sıcaklık 0,8, top-p 0,95, en fazla 256 bayt (`sample_bytes`) |
 
 Örnek istemler (`src/mozaik/train/samples.py` içinde sabit):
 
@@ -176,8 +176,8 @@ src/mozaik/cli/     # scripts/{data,pilot,base,sft} betiklerinin ortak kodu
 - Ayarlar `configs/*.toml` dosyalarından `load_run_config` ile okunur; komut satırından gelenler üstüne yazılır ([yapilandirma.md](yapilandirma.md)).
 - Hassasiyet `auto`: CUDA'da Ampere ve sonrası (L4, A100) bf16, T4 fp16 + GradScaler, CPU fp32.
 - Ağırlık azaltma yalnızca 2B matrislere uygulanır (normlar, gömmeler ve başlangıç vektörleri hariç).
-- `resume="auto"`, çıktı klasöründeki `last.pt`'den devam eder. Veri akışı kaldığı yerden değil,
-  yeni rastgele sırayla devam eder.
+- `resume="auto"`, çıktı klasöründeki `last.pt`'den devam eder. Veri akışı da kaydedilen
+  konumdan (`data_position`) devam eder; önceki diziler atlanır.
 - CPU testinde (`tests/train/test_trainer.py`) küçük model kaybı belirgin düşürüyor, kaldığı yerden
   devam ediyor ve SFT base modelin üzerinden çalışıyor.
 

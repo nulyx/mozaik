@@ -92,7 +92,7 @@ def test_pilot_scripts(work):
         "cpu",
     )
     assert out.startswith("Bugün")
-    assert "(sınır)" in out or "(eos)" in out  # why generation stopped
+    assert any(mark in out for mark in ("(sınır)", "(eos)", "(end)"))  # why generation stopped
     out = run(
         "pilot/generate.py",
         "--config",
@@ -241,8 +241,9 @@ def test_base_then_sft_scripts(work):
         "8",
         "--device",
         "cpu",
-        stdin="Selam\n/clear\n/quit\n",
+        stdin="/set temp=0.5\n/set temperature=abc\n/set max_bytes=8\nSelam\n/clear\n/quit\n",
     )
+    assert "geçersiz ayar" in out and "max_bytes = 8" in out
     assert "Mozaik:" in out and "sıfırlandı" in out
     assert any(mark in out for mark in ("(end)", "(eos)", "(sınır)"))
 

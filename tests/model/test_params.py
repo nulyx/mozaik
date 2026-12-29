@@ -15,5 +15,22 @@ def test_parameter_count_matches_docs(name):
 def test_config_validation():
     with pytest.raises(ValueError):
         get_config("mozaik-tiny", d_global=65)
+    with pytest.raises(ValueError, match="head_dim"):
+        get_config("mozaik-tiny", d_global=60, global_heads=4)
     with pytest.raises(KeyError):
         get_config("yok")
+
+
+def test_init_weights_scales_residual_conv():
+    import math
+
+    import torch
+
+    from mozaik.model.layers import ConvStack, init_weights
+
+    torch.manual_seed(0)
+    stack = ConvStack(layers=8, dim=256, hidden=256, kernel=7, eps=1e-5)
+    init_weights(stack, std=0.02, residual_layers=8)
+    expected = 0.02 / math.sqrt(16)
+    conv_std = stack.blocks[0].conv.weight.std().item()
+    assert abs(conv_std - expected) < 0.002

@@ -15,7 +15,7 @@ from mozaik.data.dedup import Deduplicator
 from mozaik.data.identity import identity_conversations
 from mozaik.data.parallel import make_executor, prepared_stream
 from mozaik.data.sft import SFT_SOURCES, Conversation, SftSource, stream_conversations, write_jsonl
-from mozaik.data.shards import ShardWriter
+from mozaik.data.shards import ShardReader, ShardWriter
 from mozaik.data.sources import MB, Source, get_sources, stream_texts
 from mozaik.progress import tqdm
 
@@ -77,6 +77,15 @@ def prepare_pretraining(
     return report
 
 
+def _seed_dedup(dedup: Deduplicator, out_dir: Path, name: str) -> None:
+    """Reload fingerprints of an already finished source so cross-source dedup survives resume."""
+    for prefix in (out_dir / name, out_dir / "validation" / name):
+        if prefix.with_name(prefix.name + ".idx").exists():
+            reader = ShardReader(prefix)
+            for i in range(len(reader)):
+                dedup.is_duplicate(reader.text(i))
+
+
 def _prepare_sources(
     sources,
     out_dir,
@@ -90,11 +99,14 @@ def _prepare_sources(
     executor,
     workers,
 ) -> None:
+    if all((out_dir / f"{source.name}.done").exists() for source in sources):
+        return
     outer = tqdm(sources, desc="kaynaklar", unit="kaynak", disable=quiet)
     for source in outer:
         outer.set_postfix_str(source.name)
         done = out_dir / f"{source.name}.done"
         if done.exists():
+            _seed_dedup(dedup, out_dir, source.name)
             continue
         goal = source.target_bytes(target)
         stats = {

@@ -422,5 +422,37 @@
   yayınlanınca kod değişmeden eklenir. `--checkpoint`/`--repo`/`--file` yerine `--pilot`, `--base`,
   `--sft`, `--offline`. Base ve SFT repo adları planlanan adlar.
 
+### Kod ve mimari denetimi, hata düzeltmeleri (v0.8.26, 29 Aralık 2026)
+- **Kritik düzeltmeler:**
+  - `KeyStop`: gerçek terminalde `stdin` dosya tanımlayıcısı `0` olduğu için `0 or _pipe_stdin()`
+    yanlışlıkla dinleyiciyi atlıyor ve çıkışta `tcsetattr(None, ...)` ile çöküyordu; `None`
+    denetimi düzeltildi.
+  - `byte_shuffle`: `_row_bytes` artık liste/sözlük içindeki metinleri de sayıyor (`ForumSohbetleri`
+    tüm veri setini RAM'e yığmıyor).
+  - SFT devam etme: `Trainer`, `resume` varsa `cfg.init`'i gereksiz yere yüklemiyor; `base.pt`
+    olmasa da `last.pt`'den devam ediyor.
+  - `Utf8Constraint`: RFC 3629'daki `0xE0`, `0xED`, `0xF0`, `0xF4` ikinci bayt kısıtları eklendi.
+  - `auto_batch("auto")`: CPU'da `torch.device("auto")` hatası giderildi.
+- **Eğitim, çıkarım, veri ve betik düzeltmeleri:**
+  - `cli/train.py` DDP çıkışında `dist.destroy_process_group()` çağırıyor; `setup_distributed`
+    60 dakikalık zaman aşımı kullanıyor; `bytes_per_s` örnek/doğrulama/kayıt sürelerini dışarıda
+    bırakıyor.
+  - Gradyan biriktirme mikro-batch'leri hedef bayt sayısına göre ağırlıklandırıyor; bitmiş bir
+    eğitim yeniden çağrıldığında `nan` kayıp ve çift doğrulama satırı yazmıyor; boş `SftDataset`
+    sonsuz döngü yerine hata veriyor.
+  - `Trainer`, `[model].max_seq_len` değerini `seq_len` ile daraltmıyor; `MozaikConfig` çift
+    `head_dim` denetliyor; `init_weights` artık `CausalDWConv` ağırlığını da ölçekliyor; `wsd_lr`
+    `warmup > decay_start` durumunda kesintisiz; `load_checkpoint` RNG durumunu geri yüklüyor.
+  - `dynamic_int8` ağırlık boyutu ve veri tipi (`int8`) hız ölçümünde doğru raporlanıyor;
+    `measure_speed` istemi bağlam penceresine sığdırıyor; `score_choices` boş ve çok uzun
+    seçenekleri güvenle işliyor; `repetition_window == 0` düzeltildi.
+  - `prepare_pretraining` kaldığı yerden devamda bitmiş kaynakların parmak izlerini tekrar
+    ayıklayıcıya yüklüyor; `shards.py` nokta içeren adları koruyor; `oasst_conversations` sondaki
+    cevapsız kullanıcı turunu atarak konuşmayı kurtarıyor; `identity.py` boşluk ve `?` varyasyonu
+    düzeltildi; `download_main` diğer kaynakların eski hatalarıyla takılmıyor.
+  - `ChatSession.set` ve `sft/chat.py` `/set` geçersiz ayarlarda çökmüyor; `common.sh` `launcher()`
+    `CUDA_VISIBLE_DEVICES`'a uyuyor; Colab notebook'ları ve belgeler (`egitim.md`, `gelistirme.md`,
+    `degerlendirme.md`, `betikler.md`, `PLAN.md`) kodla uyumlu hale getirildi.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

@@ -38,6 +38,30 @@ def fake_quantize(model: nn.Module, bits: int = 8) -> nn.Module:
     return model
 
 
+def _packed_tensors(model: nn.Module):
+    """Yield packed weight/bias tensors from dynamically quantized layers."""
+    for module in model.modules():
+        if hasattr(module, "_packed_params") and callable(getattr(module, "weight", None)):
+            yield module.weight()
+            bias = module.bias() if callable(getattr(module, "bias", None)) else None
+            if bias is not None:
+                yield bias
+
+
+def is_quantized(model: nn.Module) -> bool:
+    """True if ``model`` contains dynamically quantized layers."""
+    return any(True for _ in _packed_tensors(model))
+
+
+def model_weight_bytes(model: nn.Module) -> int:
+    """Actual weight memory in bytes, including dynamically quantized layers."""
+    total = sum(p.numel() * p.element_size() for p in model.parameters())
+    total += sum(t.numel() * t.element_size() for t in _packed_tensors(model))
+    return total
+
+
 def weight_bytes(model: nn.Module, bits: int) -> int:
     """Approximate weight memory if all parameters were stored with ``bits`` bits."""
-    return sum(p.numel() for p in model.parameters()) * bits // 8
+    numel = sum(p.numel() for p in model.parameters())
+    numel += sum(t.numel() for t in _packed_tensors(model))
+    return numel * bits // 8

@@ -29,6 +29,16 @@ def test_save_load_roundtrip(tmp_path):
     assert opt2.state_dict()["state"]
 
 
+def test_load_checkpoint_restores_rng_state(tmp_path):
+    torch.manual_seed(123)
+    model = MozaikModel(get_config("mozaik-tiny"))
+    save_checkpoint(tmp_path / "rng.pt", model, step=1)
+    expected = torch.rand(8)
+    torch.manual_seed(999)
+    load_checkpoint(tmp_path / "rng.pt", model)
+    assert torch.equal(torch.rand(8), expected)
+
+
 def test_export_and_load_model(tmp_path):
     model = MozaikModel(get_config("mozaik-tiny"))
     export_model(tmp_path / "m.pt", model, {"stage": "base"})

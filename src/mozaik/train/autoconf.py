@@ -12,7 +12,10 @@ BYTES_PER_STEP = 262_144  # ~256 KB per GPU and optimizer step, on T4 and L4 ali
 
 def auto_batch(device: str | torch.device = "auto", seq_len: int = 16_384) -> tuple[int, int]:
     """(micro_batch, grad_accum) that keep ~256 KB per step: L4/A100 8 x 2, T4 4 x 4, CPU 2."""
-    device = torch.device("cuda" if device == "auto" and torch.cuda.is_available() else device)
+    if device == "auto":
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    else:
+        device = torch.device(device)
     if device.type == "cuda":
         major, _ = torch.cuda.get_device_capability(device)
         micro = 8 if major >= 8 else 4

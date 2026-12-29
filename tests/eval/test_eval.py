@@ -62,6 +62,18 @@ def test_score_choices_and_items(model):
     assert len(chat_scores) == 2
 
 
+def test_score_choices_handles_empty_and_overlong(model):
+    scores = score_choices(model, "Soru:", ["", " cevap", "x" * (CFG.max_seq_len + 50)])
+    assert scores[0] == float("-inf")
+    assert np.isfinite(scores[1]) and np.isfinite(scores[2])
+
+
+def test_measure_speed_clamps_prompt_to_context(model):
+    gen = Generator(model)
+    speed = measure_speed(gen, prompt_bytes=CFG.max_seq_len, new_bytes=8, repeats=1)
+    assert speed["bytes_per_s"] > 0
+
+
 def test_task_adapters():
     arc = TASKS["arc_tr"].adapter(
         {"question": "Q", "choices": {"text": ["a", "b"], "label": ["A", "B"]}, "answerKey": "B"}

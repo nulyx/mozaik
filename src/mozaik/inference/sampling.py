@@ -33,11 +33,13 @@ class Utf8Constraint:
 
     def __init__(self) -> None:
         self.remaining = 0  # continuation bytes still expected
+        self.next_min = 0x80
+        self.next_max = 0xBF
 
     def allowed(self, vocab_size: int = VOCAB_SIZE) -> Tensor:
         mask = torch.zeros(vocab_size, dtype=torch.bool)
         if self.remaining:
-            mask[0x80:0xC0] = True  # only continuation bytes
+            mask[self.next_min : self.next_max + 1] = True  # valid continuation bytes (RFC 3629)
             return mask
         mask[:0x80] = True  # ASCII
         mask[0xC2:0xF5] = True  # valid lead bytes
@@ -47,14 +49,31 @@ class Utf8Constraint:
     def update(self, token: int) -> None:
         if token >= NUM_BYTES:
             self.remaining = 0
+            self.next_min, self.next_max = 0x80, 0xBF
         elif self.remaining:
             self.remaining -= 1
+            self.next_min, self.next_max = 0x80, 0xBF
         elif 0xC2 <= token <= 0xDF:
             self.remaining = 1
-        elif 0xE0 <= token <= 0xEF:
+            self.next_min, self.next_max = 0x80, 0xBF
+        elif token == 0xE0:
             self.remaining = 2
-        elif 0xF0 <= token <= 0xF4:
+            self.next_min, self.next_max = 0xA0, 0xBF
+        elif token == 0xED:
+            self.remaining = 2
+            self.next_min, self.next_max = 0x80, 0x9F
+        elif 0xE1 <= token <= 0xEF:
+            self.remaining = 2
+            self.next_min, self.next_max = 0x80, 0xBF
+        elif token == 0xF0:
             self.remaining = 3
+            self.next_min, self.next_max = 0x90, 0xBF
+        elif token == 0xF4:
+            self.remaining = 3
+            self.next_min, self.next_max = 0x80, 0x8F
+        elif 0xF1 <= token <= 0xF3:
+            self.remaining = 3
+            self.next_min, self.next_max = 0x80, 0xBF
 
 
 def apply_repetition_penalty(logits: Tensor, recent: Sequence[int], penalty: float) -> Tensor:
@@ -76,9 +95,8 @@ def sample_token(
 ) -> int:
     """Pick the next token from ``logits`` of shape (vocab,)."""
     logits = logits.float().cpu()
-    logits = apply_repetition_penalty(
-        logits, list(recent)[-cfg.repetition_window :], cfg.repetition_penalty
-    )
+    window = list(recent)[-cfg.repetition_window :] if cfg.repetition_window > 0 else ()
+    logits = apply_repetition_penalty(logits, window, cfg.repetition_penalty)
     allowed = _ALLOWED.clone()
     if constraint is not None:
         allowed &= constraint.allowed(logits.shape[0])

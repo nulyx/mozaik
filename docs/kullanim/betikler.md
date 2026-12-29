@@ -79,7 +79,7 @@ yarım kalan dosya `.part` olarak kalır ve bir sonraki çalıştırmada baştan
 
 | Seçenek | Anlamı |
 |---|---|
-| `--target` | `pilot`, `full` ya da `sft` ([veri.md](../tasarim/veri.md)) |
+| `--target` | `pilot`, `base` ya da `sft` ([veri.md](../tasarim/veri.md)) |
 | `--raw-dir` | **Ham verinin yazılacağı klasör** (varsayılan `data/raw/<target>`); ör. Drive |
 | `--sources` | Virgülle ayrılmış kaynak adları; boşsa hepsi |
 | `--overfetch` | Hedefin kaç katı indirileceği (varsayılan 1,4; SFT 1,2) |

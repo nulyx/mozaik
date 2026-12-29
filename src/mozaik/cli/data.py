@@ -98,7 +98,7 @@ def download_main(argv: list[str] | None = None) -> None:
         )
         by_lang: dict[str, int] = {}
         for s in report["sources"].values():
-            by_lang[s["lang"]] = by_lang.get(s["lang"], 0) + s["bytes"]
+            by_lang[s["lang"]] = by_lang.get(s["lang"], 0) + s.get("bytes", 0)
         print(
             "bitti: "
             + " · ".join(f"{k.upper()} {_gb(v)}" for k, v in sorted(by_lang.items(), reverse=True))
@@ -108,13 +108,19 @@ def download_main(argv: list[str] | None = None) -> None:
         print(f"not: bu kaynaklar hedeften önce bitti (veri seti küçük): {', '.join(exhausted)}")
     from mozaik.data.raw import missing_sources
 
-    failed = {k: s["error"] for k, s in report["sources"].items() if "error" in s}
+    wanted = _names(args.sources)
+    failed = {
+        k: s["error"]
+        for k, s in report["sources"].items()
+        if "error" in s and (not wanted or k in wanted)
+    }
     missing = missing_sources(raw_dir, args.target)
-    if args.sources:
-        missing = [n for n in missing if n in _names(args.sources)]
-    if failed or missing:
-        print(f"\nHATA: {len(missing)} kaynak inmedi:", file=sys.stderr)
-        for name in missing:
+    if wanted:
+        missing = [n for n in missing if n in wanted]
+    problems = sorted(set(missing) | {k for k in failed if k in missing or args.force})
+    if problems:
+        print(f"\nHATA: {len(problems)} kaynak inmedi:", file=sys.stderr)
+        for name in problems:
             print(f"  {name}: {failed.get(name, 'indirilmedi')}", file=sys.stderr)
         print("Aynı komutu yeniden çalıştırın: inen kaynaklar atlanır.", file=sys.stderr)
         raise SystemExit(1)

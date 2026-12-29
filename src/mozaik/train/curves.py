@@ -12,7 +12,14 @@ LN2 = math.log(2)
 def read_log(out_dir: str | Path) -> tuple[list[dict], list[dict]]:
     """Training rows and validation rows from ``log.jsonl``."""
     path = Path(out_dir) / "log.jsonl"
-    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line:
+            continue
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
     return [r for r in rows if "loss" in r], [r for r in rows if "validation" in r]
 
 
@@ -31,6 +38,8 @@ def plot_curves(out_dir: str | Path, path: str | Path | None = None) -> Path | N
     if not (Path(out_dir) / "log.jsonl").exists():
         return None
     train_rows, val_rows = read_log(out_dir)
+    if not train_rows and not val_rows:
+        return None
     path = Path(path or Path(out_dir) / "curves.png")
     fig, axes = plt.subplots(1, 2, figsize=(14, 4))
     steps = [r["step"] for r in train_rows]

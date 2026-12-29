@@ -101,3 +101,21 @@ def test_sft_needs_a_base_model(tmp_path):
         text=True,
     )
     assert proc.returncode == 1 and "Base model bulunamadı" in proc.stderr
+
+
+def test_launcher_respects_cuda_visible_devices():
+    def call(extra_env):
+        env = {k: v for k, v in os.environ.items() if k not in ("NPROC", "TORCHRUN_ARGS")}
+        env.update({"PYTHON": "mypython", **extra_env})
+        proc = subprocess.run(
+            ["bash", "-c", f'source "{BASH / "common.sh"}" && launcher'],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return proc.stdout.strip()
+
+    assert call({"CUDA_VISIBLE_DEVICES": "0"}) == "mypython"
+    assert call({"CUDA_VISIBLE_DEVICES": ""}) == "mypython"
+    assert call({"CUDA_VISIBLE_DEVICES": "0,2"}) == "torchrun --standalone --nproc_per_node=2"

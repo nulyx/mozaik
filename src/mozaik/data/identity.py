@@ -78,7 +78,7 @@ _EN_TO_TR = [
     'Can you translate "{x}" into Turkish?',
 ]
 
-_GREETINGS = [("Merhaba!", ""), ("Selam,", " "), ("", "")]
+_GREETINGS = [("Merhaba!", " "), ("Selam,", " "), ("", "")]
 
 
 def _vary(question: str, rng: random.Random) -> str:
@@ -86,7 +86,7 @@ def _vary(question: str, rng: random.Random) -> str:
     if rng.random() < 0.3:
         q = q.lower()
     if rng.random() < 0.2:
-        q = q.rstrip("?") + "?"
+        q = q.rstrip("?")
     prefix, sep = rng.choice(_GREETINGS)
     return f"{prefix}{sep}{q}".strip() if prefix else q
 

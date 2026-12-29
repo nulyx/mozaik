@@ -12,6 +12,7 @@ import time
 from collections.abc import Iterator
 from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field
+from datetime import timedelta
 from pathlib import Path
 
 import numpy as np
@@ -114,7 +115,7 @@ def setup_distributed() -> Dist:
     if world == 1:
         return Dist()
     backend = "nccl" if torch.cuda.is_available() else "gloo"
-    dist.init_process_group(backend)
+    dist.init_process_group(backend, timeout=timedelta(minutes=60))
     local = int(os.environ.get("LOCAL_RANK", "0"))
     if torch.cuda.is_available():
         torch.cuda.set_device(local)
@@ -179,15 +180,21 @@ def _pretrain_batches(
 def _sft_batches(
     cfg: TrainConfig, d: Dist, dataset, skip_batches: int = 0
 ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+    if len(dataset) == 0:
+        raise ValueError("SFT dataset is empty (no conversations fit in seq_len)")
     epoch = 0
     while True:
+        yielded = False
         for batch in dataset.batches(
             cfg.micro_batch, seed=cfg.seed + epoch, rank=d.rank, world_size=d.world
         ):
+            yielded = True
             if skip_batches > 0:  # resume: skip what the checkpoint has already seen
                 skip_batches -= 1
                 continue
             yield batch
+        if not yielded:
+            raise ValueError("SFT dataset has no batches for this rank")
         epoch += 1
 
 
@@ -307,13 +314,15 @@ class Trainer:
         torch.manual_seed(cfg.seed + self.d.rank)
 
         resolve_auto(cfg, self.device, self.d.world)
+        base_model_cfg = build_model_config(cfg)
         model_cfg = build_model_config(
             cfg,
-            max_seq_len=max(cfg.seq_len, 16),
+            max_seq_len=max(base_model_cfg.max_seq_len, cfg.seq_len, 16),
             gradient_checkpointing=cfg.gradient_checkpointing,
         )
         self.model = MozaikModel(model_cfg).to(self.device)
-        if cfg.init:
+        resume = latest_checkpoint(self.out) if cfg.resume == "auto" else cfg.resume
+        if cfg.init and not resume:
             load_checkpoint(cfg.init, self.model, map_location=self.device)
         self.optimizer = build_optimizer(self.model, cfg, self.device)
         self.scaler = torch.amp.GradScaler(self.device.type, enabled=self.dtype == torch.float16)
@@ -322,7 +331,6 @@ class Trainer:
         self.data_fingerprint = data_fingerprint(cfg)
         self.data_position = 0  # training micro-batch rows (pretraining) / micro-batches (sft) seen
         self._committed_position = 0  # data_position after the last finished optimizer step
-        resume = latest_checkpoint(self.out) if cfg.resume == "auto" else cfg.resume
         self._resumed = bool(resume)
         if resume:
             state = load_checkpoint(
@@ -522,10 +530,37 @@ class Trainer:
             "stopped": reason,
         }
 
+    def _last_logged_loss(self) -> float:
+        """Last training loss written to ``log.jsonl``, or ``0.0`` if none."""
+        if not self._log_file.exists():
+            return 0.0
+        last = 0.0
+        for line in self._log_file.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if "loss" in row:
+                last = float(row["loss"])
+        return last
+
     # ---- main loop ----
 
     def train(self) -> dict:
         cfg = self.cfg
+        if self.step >= self.total_steps:
+            final_name = f"{cfg.model}-{'chat' if cfg.stage == 'sft' else 'base'}.pt"
+            if not (self.out / final_name).exists():
+                self.save(final=True)
+            if self.d.world > 1:
+                dist.barrier()
+            return {
+                "step": self.step,
+                "loss": self._last_logged_loss(),
+                "history": [],
+                "validation": {},
+                "stopped": None,
+            }
         model = self.train_model
         model.train()
         bar = tqdm(
@@ -552,12 +587,14 @@ class Trainer:
             self._log("durdurmak için q yazıp Enter: checkpoint kaydedilip çıkılır")
         else:
             self._log("durdurmak için Ctrl+C (Colab'da ■): checkpoint kaydedilip çıkılır")
+        ref_scale = float(max(cfg.seq_len * cfg.micro_batch * cfg.grad_accum, 1))
         try:
             while self.step < self.total_steps:
                 lr = self.lr_at(self.step)
                 for group in self.optimizer.param_groups:
                     group["lr"] = lr
-                total_loss = 0.0
+                total_nll = 0.0
+                total_targets = 0.0
                 for micro in range(cfg.grad_accum):
                     ids, mask = next(self.batches)
                     self.data_position += ids.shape[0] if cfg.stage != "sft" else 1
@@ -567,11 +604,29 @@ class Trainer:
                     with ctx:
                         with self._autocast():
                             logits = model(ids_t)
-                        loss, _ = lm_loss(logits, ids_t, mask_t)
-                        self.scaler.scale(loss / cfg.grad_accum).backward()
-                    total_loss += loss.item() / cfg.grad_accum
+                        loss, n = lm_loss(logits, ids_t, mask_t)
+                        n_val = float(n.item())
+                        if cfg.grad_accum == 1:
+                            self.scaler.scale(loss).backward()
+                        else:
+                            self.scaler.scale(loss * (n_val / ref_scale)).backward()
+                    total_nll += loss.item() * n_val
+                    total_targets += n_val
                     tokens_since += ids.size
                 self.scaler.unscale_(self.optimizer)
+                if cfg.grad_accum > 1:
+                    avg_targets = total_targets
+                    if self.d.world > 1:
+                        t_n = torch.tensor([total_targets], device=self.device, dtype=torch.float64)
+                        dist.all_reduce(t_n, op=dist.ReduceOp.AVG)
+                        avg_targets = float(t_n.item())
+                    if avg_targets > 0:
+                        corr = ref_scale / avg_targets
+                        if abs(corr - 1.0) > 1e-6:
+                            for p in self.model.parameters():
+                                if p.grad is not None:
+                                    p.grad.mul_(corr)
+                total_loss = total_nll / total_targets if total_targets > 0 else 0.0
                 grad_norm = torch.nn.utils.clip_grad_norm_(
                     self.model.parameters(), cfg.grad_clip
                 ).item()
@@ -602,19 +657,26 @@ class Trainer:
                     }
                     self._write_jsonl(self._log_file, row)
                     tokens_since, t0 = 0, time.time()
+                pause_start = time.time()
+                did_pause = False
                 if cfg.sample_every and self.step % cfg.sample_every == 0:
                     self.samples()
+                    did_pause = True
                 if cfg.eval_every and self.step % cfg.eval_every == 0 and self.validation:
                     results = self.evaluate()
                     val_bpb = self._report_validation(results)
                     last_eval = self.step
                     bar.set_postfix({**postfix, "val_bpb": f"{val_bpb:.3f}"}, refresh=False)
+                    did_pause = True
                 minutes = (time.time() - last_ckpt) / 60
                 if (
                     cfg.ckpt_every_steps and self.step % cfg.ckpt_every_steps == 0
                 ) or minutes >= cfg.ckpt_every_minutes:
                     self.save()
                     last_ckpt = time.time()
+                    did_pause = True
+                if did_pause:
+                    t0 += time.time() - pause_start
                 if self.step < self.total_steps and self._stop_requested(stop):
                     stopped = "q"
                     break

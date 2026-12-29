@@ -23,6 +23,15 @@ HELP = """Komutlar:
   /quit               çık"""
 
 
+def _parse_setting(raw: str):
+    low = raw.strip().lower()
+    if low in ("true", "yes", "on"):
+        return True
+    if low in ("false", "no", "off"):
+        return False
+    return float(raw) if "." in raw else int(raw)
+
+
 def main(profile_name: str = "sft", argv: list[str] | None = None) -> None:
     from mozaik.inference import ChatSession, stop_mark
 
@@ -62,8 +71,13 @@ def main(profile_name: str = "sft", argv: list[str] | None = None) -> None:
                 print("(sistem mesajı değişti)")
             elif cmd == "/set" and "=" in rest:
                 key, _, value = rest.partition("=")
-                session.set(**{key.strip(): float(value) if "." in value else int(value)})
-                print(f"({key.strip()} = {value.strip()})")
+                try:
+                    parsed = _parse_setting(value)
+                    session.set(**{key.strip(): parsed})
+                except ValueError as exc:
+                    print(f"(geçersiz ayar: {exc})")
+                else:
+                    print(f"({key.strip()} = {parsed})")
             elif cmd == "/save" and rest:
                 session.save(rest)
                 print(f"(kaydedildi: {rest})")

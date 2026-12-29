@@ -44,7 +44,7 @@ BPB = total_loss_nats / (ln(2) * num_bytes)
 
 - Sabit ~50 soruluk set: 25 TR, 25 EN. Günlük sohbet, bilgi, yazma, çeviri, "bilmiyorum" demesi
   gereken sorular ve kullanıcının dilinde cevap verme.
-- Cevaplar `eval_outputs/chat/<checkpoint>.jsonl` dosyasına yazılır, elle incelenir.
+- Cevaplar `<rapor>_chat.jsonl` (ör. `reports/sft_chat.jsonl`) dosyasına yazılır, elle incelenir.
 - İki checkpoint'in cevapları yan yana karşılaştırılabilir.
 
 ## Çalıştırma

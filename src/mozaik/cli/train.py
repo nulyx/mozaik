@@ -100,45 +100,52 @@ def _load(args: argparse.Namespace, profile: Profile, **extra):
 
 
 def _run(cfg, plot: bool) -> dict:
-    from mozaik.train.curves import plot_curves
-    from mozaik.train.trainer import Trainer
+    import torch.distributed as dist
 
-    if cfg.stage == "sft" and cfg.init and not Path(cfg.init).exists() and cfg.resume is None:
+    from mozaik.train.checkpoint import latest_checkpoint
+    from mozaik.train.curves import plot_curves
+    from mozaik.train.trainer import ResumeError, Trainer
+
+    resume = latest_checkpoint(cfg.out) if cfg.resume == "auto" else cfg.resume
+    if cfg.stage == "sft" and cfg.init and not Path(cfg.init).exists() and not resume:
         raise SystemExit(f"base model bulunamadı: {cfg.init} (--base ile verin)")
-    from mozaik.train.trainer import ResumeError
 
     try:
         trainer = Trainer(cfg)
     except ResumeError as exc:
         raise SystemExit(f"HATA: {exc}") from None
-    if trainer.d.main:
-        print(
-            f"{cfg.model} · {cfg.stage} · {trainer.total_steps} adım · mikro batch {cfg.micro_batch} × "
-            f"{cfg.grad_accum} × {trainer.d.world} GPU · {trainer.device} "
-            f"{str(trainer.dtype).removeprefix('torch.')} · checkpoint'ler: {cfg.out}"
-        )
-    result = trainer.train()
-    if trainer.d.main:
-        val = result.get("validation") or {}
-        if result.get("stopped"):
+    try:
+        if trainer.d.main:
             print(
-                f"durduruldu: adım {result['step']}/{trainer.total_steps} · devam etmek için aynı komut"
+                f"{cfg.model} · {cfg.stage} · {trainer.total_steps} adım · mikro batch {cfg.micro_batch} × "
+                f"{cfg.grad_accum} × {trainer.d.world} GPU · {trainer.device} "
+                f"{str(trainer.dtype).removeprefix('torch.')} · checkpoint'ler: {cfg.out}"
             )
-        else:
-            print(f"bitti: adım {result['step']}, son kayıp {result['loss']:.4f}")
-        if val and not result.get("stopped"):
-            from mozaik.train.trainer import summarize_validation
+        result = trainer.train()
+        if trainer.d.main:
+            val = result.get("validation") or {}
+            if result.get("stopped"):
+                print(
+                    f"durduruldu: adım {result['step']}/{trainer.total_steps} · devam etmek için aynı komut"
+                )
+            else:
+                print(f"bitti: adım {result['step']}, son kayıp {result['loss']:.4f}")
+            if val and not result.get("stopped"):
+                from mozaik.train.trainer import summarize_validation
 
-            total = summarize_validation(val, trainer.val_langs)["total"]
-            print(f"doğrulama BPB (toplam): {total:.3f}")
-        try:
-            curves = plot_curves(cfg.out) if plot else None
-        except Exception as exc:  # a plotting problem must never fail a finished training
-            curves = None
-            print(f"uyarı: grafik çizilemedi ({type(exc).__name__}: {exc})", file=sys.stderr)
-        if curves:
-            print(f"grafikler: {curves}")
-    return result
+                total = summarize_validation(val, trainer.val_langs)["total"]
+                print(f"doğrulama BPB (toplam): {total:.3f}")
+            try:
+                curves = plot_curves(cfg.out) if plot else None
+            except Exception as exc:  # a plotting problem must never fail a finished training
+                curves = None
+                print(f"uyarı: grafik çizilemedi ({type(exc).__name__}: {exc})", file=sys.stderr)
+            if curves:
+                print(f"grafikler: {curves}")
+        return result
+    finally:
+        if trainer.d.world > 1 and dist.is_initialized():
+            dist.destroy_process_group()
 
 
 def main(profile_name: str, argv: list[str] | None = None) -> None:

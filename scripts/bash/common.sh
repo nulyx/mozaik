@@ -63,7 +63,22 @@ launcher() {
     fi
     local n="${NPROC:-}"
     if [[ -z "$n" ]]; then
-        n="$(nvidia-smi -L 2>/dev/null | grep -c GPU || true)"
+        if [[ "${CUDA_VISIBLE_DEVICES+x}" == "x" ]]; then
+            if [[ -z "$CUDA_VISIBLE_DEVICES" || "$CUDA_VISIBLE_DEVICES" == "NoDevFiles" ]]; then
+                n=0
+            else
+                local IFS=,
+                local -a devs=()
+                read -r -a devs <<< "$CUDA_VISIBLE_DEVICES"
+                n=0
+                local d
+                for d in "${devs[@]}"; do
+                    [[ -n "$d" ]] && n=$((n + 1))
+                done
+            fi
+        else
+            n="$(nvidia-smi -L 2>/dev/null | grep -c GPU || true)"
+        fi
     fi
     if [[ "${n:-0}" -gt 1 ]]; then
         echo torchrun --standalone --nproc_per_node="$n"

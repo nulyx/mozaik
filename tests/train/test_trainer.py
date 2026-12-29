@@ -143,6 +143,125 @@ def test_base_requires_steps(corpus):
         train(_cfg(corpus, steps=None))
 
 
+def test_sft_resume_works_without_base_model(corpus):
+    train(_cfg(corpus, steps=10, sample_every=0, eval_every=0))
+    base = corpus / "ckpt" / "mozaik-tiny-base.pt"
+    conv = [
+        {"role": "user", "content": "Selam!"},
+        {"role": "assistant", "content": "Merhaba!"},
+    ]
+    sft_dir = corpus / "sft"
+    write_jsonl(sft_dir / "train.jsonl", [{"messages": conv}] * 16)
+    cfg = _cfg(
+        corpus,
+        stage="sft",
+        data=str(sft_dir),
+        out=str(corpus / "sft_ckpt"),
+        seq_len=256,
+        init=str(base),
+        resume="auto",
+        steps=2,
+        micro_batch=4,
+        sample_every=0,
+        eval_every=0,
+    )
+    train(cfg)
+    base.unlink()  # resuming from last.pt must not require the original base checkpoint
+    cfg.steps = 4
+    result = train(cfg)
+    assert result["step"] == 4
+
+
+def test_trainer_preserves_model_max_seq_len(corpus):
+    from mozaik.train.trainer import Trainer
+
+    # mozaik-tiny preset has max_seq_len=256; training with seq_len=128 must keep 256.
+    t = Trainer(_cfg(corpus, seq_len=128, steps=2, sample_every=0, eval_every=0))
+    assert t.model.cfg.max_seq_len == 256
+
+
+def test_empty_sft_dataset_raises():
+    from mozaik.data.sft import SftDataset
+    from mozaik.train.trainer import Dist, _sft_batches
+
+    ds = SftDataset([], seq_len=256)
+    with pytest.raises(ValueError, match="empty"):
+        next(_sft_batches(TrainConfig(stage="sft"), Dist(), ds))
+
+
+def test_resume_already_finished_does_not_return_nan_or_duplicate_val(corpus):
+    train(_cfg(corpus, steps=10, log_every=5, sample_every=0, eval_every=10))
+    out = corpus / "ckpt"
+    val_before = [
+        json.loads(line)
+        for line in (out / "log.jsonl").read_text(encoding="utf-8").splitlines()
+        if "validation" in line
+    ]
+    res = train(_cfg(corpus, steps=10, resume="auto", log_every=5, sample_every=0, eval_every=10))
+    assert res["step"] == 10 and res["loss"] == res["loss"] and res["history"] == []
+    val_after = [
+        json.loads(line)
+        for line in (out / "log.jsonl").read_text(encoding="utf-8").splitlines()
+        if "validation" in line
+    ]
+    assert len(val_after) == len(val_before)
+
+
+def test_grad_accum_weights_by_target_count(corpus):
+    import numpy as np
+    import torch
+
+    from mozaik.train.trainer import Trainer
+
+    # Two micro-batches with very different target counts (2 targets vs 18 targets).
+    short_ids = np.full((1, 32), 256, dtype=np.uint16)
+    short_ids[0, :4] = [257, 65, 66, 258]
+    short_mask = np.zeros((1, 32), dtype=bool)
+    short_mask[0, 1:3] = True
+
+    long_ids = np.full((1, 32), 256, dtype=np.uint16)
+    long_ids[0, :20] = [257, *range(65, 83), 258]
+    long_mask = np.zeros((1, 32), dtype=bool)
+    long_mask[0, 1:19] = True
+
+    cfg1 = _cfg(
+        corpus,
+        out=str(corpus / "g1"),
+        seq_len=32,
+        micro_batch=2,
+        grad_accum=1,
+        steps=1,
+        lr=1e-3,
+        warmup=1,
+        sample_every=0,
+        eval_every=0,
+    )
+    cfg2 = _cfg(
+        corpus,
+        out=str(corpus / "g2"),
+        seq_len=32,
+        micro_batch=1,
+        grad_accum=2,
+        steps=1,
+        lr=1e-3,
+        warmup=1,
+        sample_every=0,
+        eval_every=0,
+    )
+    t1 = Trainer(cfg1)
+    t2 = Trainer(cfg2)
+    t2.model.load_state_dict(t1.model.state_dict())
+    t1.batches = iter(
+        [(np.concatenate([short_ids, long_ids]), np.concatenate([short_mask, long_mask]))]
+    )
+    t2.batches = iter([(short_ids, short_mask), (long_ids, long_mask)])
+    r1 = t1.train()
+    r2 = t2.train()
+    assert r1["loss"] == pytest.approx(r2["loss"], rel=1e-5)
+    for a, b in zip(t1.model.parameters(), t2.model.parameters(), strict=True):
+        assert torch.allclose(a, b, atol=1e-5)
+
+
 def test_summarize_validation_weights_by_bytes():
     import math
 

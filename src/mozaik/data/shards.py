@@ -7,6 +7,11 @@ from pathlib import Path
 import numpy as np
 
 
+def _shard_path(prefix: Path, ext: str) -> Path:
+    """Append ``ext`` (``.bin`` or ``.idx``) without losing dots in the shard name."""
+    return prefix.with_name(prefix.name + ext)
+
+
 class ShardWriter:
     """Appends documents to ``<prefix>.bin`` and writes ``<prefix>.idx`` on close.
 
@@ -16,7 +21,7 @@ class ShardWriter:
     def __init__(self, prefix: str | Path) -> None:
         self.prefix = Path(prefix)
         self.prefix.parent.mkdir(parents=True, exist_ok=True)
-        self._bin = open(self.prefix.with_suffix(".bin"), "wb")  # noqa: SIM115
+        self._bin = open(_shard_path(self.prefix, ".bin"), "wb")  # noqa: SIM115
         self._offsets = [0]
 
     @property
@@ -40,7 +45,7 @@ class ShardWriter:
         if self._bin.closed:
             return
         self._bin.close()
-        np.asarray(self._offsets, dtype=np.uint64).tofile(self.prefix.with_suffix(".idx"))
+        np.asarray(self._offsets, dtype=np.uint64).tofile(_shard_path(self.prefix, ".idx"))
 
     def __enter__(self) -> ShardWriter:
         return self
@@ -54,8 +59,8 @@ class ShardReader:
 
     def __init__(self, prefix: str | Path) -> None:
         self.prefix = Path(prefix)
-        self.offsets = np.fromfile(self.prefix.with_suffix(".idx"), dtype=np.uint64)
-        bin_path = self.prefix.with_suffix(".bin")
+        self.offsets = np.fromfile(_shard_path(self.prefix, ".idx"), dtype=np.uint64)
+        bin_path = _shard_path(self.prefix, ".bin")
         if self.offsets[-1] == 0:
             self.data = np.zeros(0, dtype=np.uint8)
         else:
@@ -78,4 +83,4 @@ class ShardReader:
 def list_shards(directory: str | Path) -> dict[str, Path]:
     """Map shard name -> prefix for every ``*.idx`` file in ``directory``."""
     directory = Path(directory)
-    return {p.stem: p.with_suffix("") for p in sorted(directory.glob("*.idx"))}
+    return {p.stem: p.with_name(p.stem) for p in sorted(directory.glob("*.idx"))}

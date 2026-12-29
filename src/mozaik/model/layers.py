@@ -204,9 +204,9 @@ def init_weights(module: nn.Module, std: float, residual_layers: int) -> None:
     """Normal init; residual output projections are scaled by ``1/sqrt(2 * layers)``."""
     out_std = std / math.sqrt(2 * max(residual_layers, 1))
     for name, p in module.named_parameters():
-        if p.dim() < 2 and not name.endswith("conv.weight"):
+        if p.dim() < 2:
             continue
-        if name.endswith(("w_down.weight", "wo.weight")):
+        if name.endswith(("w_down.weight", "wo.weight", "conv.weight")):
             nn.init.normal_(p, mean=0.0, std=out_std)
         else:
             nn.init.normal_(p, mean=0.0, std=std)

@@ -20,3 +20,11 @@ def test_roundtrip(tmp_path):
 def test_empty_shard(tmp_path):
     ShardWriter(tmp_path / "bos").close()
     assert len(ShardReader(tmp_path / "bos")) == 0
+
+
+def test_shard_names_with_dots(tmp_path):
+    with ShardWriter(tmp_path / "source.v1.0") as w:
+        w.write_text("merhaba")
+    assert list(list_shards(tmp_path)) == ["source.v1.0"]
+    reader = ShardReader(list_shards(tmp_path)["source.v1.0"])
+    assert len(reader) == 1 and reader.text(0) == "merhaba"
