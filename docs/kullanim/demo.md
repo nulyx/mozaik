@@ -28,7 +28,7 @@ Modeller ilk kullanıldıklarında yüklenir ve bellekte kalır (300M bf16 safet
 
 | Model | Hugging Face reposu | Dosya | Durum |
 |---|---|---|---|
-| Pilot | [bilgicoderteam/Mozaik-20M-Pilot-Base](https://huggingface.co/bilgicoderteam/Mozaik-20M-Pilot-Base) | `mozaik-20m-base.pt` | Yayında |
+| Pilot | [bilgicoderteam/Mozaik-20M-Pilot-Base](https://huggingface.co/bilgicoderteam/Mozaik-20M-Pilot-Base) | `mozaik-20m-base.pt` | Yayında *(eski v1 mimari: `v0.8.29` / `37e8e7c` gerekir; pilot v2 eğitilince güncellenecek)* |
 | Base | `bilgicoderteam/Mozaik-300M-Base` | `mozaik-300m-base.pt` | Planlanan ad |
 | Chat | `bilgicoderteam/Mozaik-300M-Chat` | `mozaik-300m-chat.pt` | Planlanan ad |
 

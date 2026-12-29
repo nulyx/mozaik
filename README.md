@@ -60,7 +60,7 @@ iki aşamada **16 kat** sıkıştırılır, böylece büyük model kısa bir blo
 |:--|:--|--:|
 | **Encoder** | Baytları iki aşamada bloklara sıkıştırır | ~13M |
 | **Global transformer** | 1.024 blok üzerinde asıl düşünmeyi yapar | ~271M |
-| **Yerel decoder** | Blokları önce birimlere, sonra baytlara açar | ~14M |
+| **Yerel decoder + MTP** | Blokları birimlere ve baytlara açar (+1 adımlık eğitim MTP başlığı) | ~15,5M |
 
 Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md) · Eğitim: [docs/egitim.md](docs/egitim/egitim.md) · Değerlendirme: [docs/degerlendirme.md](docs/kullanim/degerlendirme.md) · Çıkarım: [docs/cikarim.md](docs/kullanim/cikarim.md)
 
@@ -115,11 +115,14 @@ python scripts/pilot/evaluate.py                 # report → reports/pilot.md
 python scripts/pilot/generate.py                 # type your own prompts
 ```
 
-Eğitmeden denemek için hazır model: [Hugging Face](https://huggingface.co/bilgicoderteam/Mozaik-20M-Pilot-Base) ya da
-[GitHub Releases](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v1).
-`mozaik-20m-base.pt` dosyasını `checkpoints/pilot/` klasörüne koyup `generate.py`'yi çalıştırın:
+> **Uyumluluk notu (v1 pilot):** [Hugging Face](https://huggingface.co/bilgicoderteam/Mozaik-20M-Pilot-Base) ve
+> [GitHub Releases](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v1) üzerindeki mevcut
+> **v1 pilot** ağırlıkları eski mimariyle (`v0.8.16`) eğitildiği için `v0.8.30+` güncel kodla
+> çalıştırılamaz. Eski v1'i denemek için `git checkout 37e8e7c` (`v0.8.29`) kullanabilirsiniz; yeni
+> mimariyle pilot v2 eğitilince Hugging Face ve release güncellenecektir.
 
 ```bash
+git checkout 37e8e7c             # only needed for legacy v1 pilot weights
 pip install -e ".[hf]"
 hf download bilgicoderteam/Mozaik-20M-Pilot-Base mozaik-20m-base.pt --local-dir checkpoints/pilot
 ```

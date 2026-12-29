@@ -56,7 +56,7 @@ Most language models split text with a tokenizer. Mozaik has none: bytes are com
 |:--|:--|--:|
 | **Encoder** | Compresses bytes into blocks in two stages | ~13M |
 | **Global transformer** | Does the main reasoning over 1,024 blocks | ~271M |
-| **Local decoder** | Expands blocks into units, then into bytes | ~14M |
+| **Local decoder + MTP** | Expands blocks into units and bytes (+1-step training MTP head) | ~15.5M |
 
 - **No tokenizer:** 256 bytes + a few special tokens (vocabulary 272)
 - **Lossless:** `decode(encode(text)) == text`
@@ -77,11 +77,14 @@ pip install -e ".[demo]"         # + gradio, for the browser demo
 pip install -e ".[dev]"          # + development tools
 ```
 
-A ready-made pilot model is available on [Hugging Face](https://huggingface.co/bilgicoderteam/Mozaik-20M-Pilot-Base) and in
-[GitHub Releases](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v1).
-Put `mozaik-20m-base.pt` into `checkpoints/pilot/` and run:
+> **Compatibility note (v1 pilot):** The existing **v1 pilot** weights on
+> [Hugging Face](https://huggingface.co/bilgicoderteam/Mozaik-20M-Pilot-Base) and
+> [GitHub Releases](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v1) were trained on the
+> legacy architecture (`v0.8.16`) and cannot be loaded with `v0.8.30+`. Check out `37e8e7c`
+> (`v0.8.29`) to run legacy v1; the weights will be updated once the new pilot is trained.
 
 ```bash
+git checkout 37e8e7c             # only needed for legacy v1 pilot weights
 pip install -e ".[hf]"
 hf download bilgicoderteam/Mozaik-20M-Pilot-Base mozaik-20m-base.pt --local-dir checkpoints/pilot
 python scripts/pilot/generate.py --prompt "Once upon a time,"

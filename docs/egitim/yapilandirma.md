@@ -23,10 +23,10 @@ Betik, dosyanın aşamasını denetler: `sft/train.py` bir base dosyasıyla çal
 
 | Dosya | Model | Aşama | Donanım | Not |
 |---|---|---|---|---|
-| `pilot.toml` | Mozaik-20M (22,7M) | ön eğitim | 1 × L4 | batch ve adım `"auto"` |
-| `mozaik-300m-base.toml` | Mozaik-300M (294,9M) | ön eğitim | henüz belli değil | gradient checkpointing açık |
-| `mozaik-300m-sft.toml` | Mozaik-300M | sohbet | henüz belli değil | `mozaik-300m-base.toml`'dan türer |
-| `tiny.toml` | test modeli (0,15M) | ön eğitim | CPU | testler ve hızlı deneme |
+| `pilot.toml` | Mozaik-20M (23,84M) | ön eğitim | 1 × L4 | batch ve adım `"auto"`, Muon + AdamW |
+| `mozaik-300m-base.toml` | Mozaik-300M (299,19M) | ön eğitim | henüz belli değil | gradient checkpointing açık, Muon + AdamW |
+| `mozaik-300m-sft.toml` | Mozaik-300M | sohbet | henüz belli değil | `mozaik-300m-base.toml`'dan türer, AdamW |
+| `tiny.toml` | test modeli (0,19M) | ön eğitim | CPU | testler ve hızlı deneme |
 
 ## Biçim
 
@@ -87,8 +87,9 @@ out = "checkpoints/pilot-lr3e-3"
 |---|---|
 | `mozaik.train.run_config` | `load_run_config(path, **overrides)`: dosyayı okur, `extends`'i çözer, anahtarları denetler |
 | `mozaik.train.trainer` | `TrainConfig`, `build_model_config` (dosyadaki mimari ya da hazır ayar) |
+| `mozaik.train.optim` | Hibrit `MuonAdamW` optimizatörü (`optimizer = "muon"`) |
 | `mozaik.train.autoconf` | `"auto"` değerlerin çözümü |
 | `mozaik.train.curves` | `log.jsonl` okuma, `curves.png` çizimi |
 
 `tests/train/test_run_config.py` her dosyanın yüklendiğini, pilot ve 300M dosyalarındaki mimarinin
-belgelenen parametre sayılarını (22,7M ve 294,9M) verdiğini ve hatalı dosyaların reddedildiğini denetler.
+belgelenen parametre sayılarını (23,84M ve 299,19M) verdiğini ve hatalı dosyaların reddedildiğini denetler.

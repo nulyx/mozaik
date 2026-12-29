@@ -25,7 +25,7 @@ Ana modelle aynı yapı, daha küçük boyutlar ([mimari.md](../tasarim/mimari.m
 | Sıkıştırma | 4 × 4 = 16× | aynı |
 | Bayt / birim / global boyut | 192 / 320 / 512 | 384 / 640 / 1.024 |
 | Global katman | 6 | 24 |
-| Parametre | **22,73M** | 294,90M |
+| Parametre | **23,84M** | 299,19M |
 | Bayt başına işlem | ~3,4M | ~27,2M |
 
 ## Veri
@@ -49,9 +49,10 @@ tam verinin bir alt kümesidir; tam veri hazırlanırken yeniden kullanılır.
 | Gradyan biriktirme | Global batch ~256K bayt olacak şekilde (2 adım) |
 | Global batch | ~256K bayt |
 | Adım sayısı | ~8 bin |
-| Optimizer | AdamW (β₁ 0,9, β₂ 0,95), ağırlık azaltma 0,1 |
+| Optimizer | Hibrit **Muon + AdamW** (`optimizer = "muon"`, ağırlık azaltma 0,1; `--optimizer adamw` ile değiştirilebilir) |
 | Öğrenme oranı | Tepe 1,5e-3 (küçük model daha yüksek oran kaldırır) |
 | Program | WSD: 300 adım ısınma → sabit → son %20'de azalma |
+| Yardımcı kayıplar | `z_loss_weight = 1e-4`, 1 adımlık MTP (`mtp_weight = 0.1`), belge-içi dikkat maskesi |
 | Hassasiyet | bf16 (otomatik) |
 | Checkpoint | Her 1.000 adımda ve 15 dakikada bir; yarıda kalırsa otomatik devam |
 | Süre | ~2 saat (~1,06 adım/s) |

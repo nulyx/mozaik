@@ -71,7 +71,9 @@ Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır
 - Nedensel konvolüsyonlar yalnızca son `k−1` girdiyi görür. Her katman için bu kısa geçmiş
   tutulur (çekirdek 7 → son 6 bayt, çekirdek 5 → son 4 birim).
 - Yeni bayt geldiğinde katman başına yalnızca **tek bir pozisyon** hesaplanır; tüm dizi baştan
-  işlenmez. Toplam durum birkaç yüz KB.
+  işlenmez. Ayrıca yerel decoder'da `summary_slots` (16 baytta bir) ve `unit_slots` (4 baytta bir)
+  önceden projekte edilip önbelleklenir; tekil bayt adımlarında gereksiz projeksiyon matris çarpımı
+  yapılmaz. Toplam durum birkaç yüz KB.
 
 ### 3. Ön doldurma ve üretim ayrımı
 
@@ -97,7 +99,8 @@ Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır
 | int4 (ağırlık) | ~160 MB | Gerçek paketli int4 (`Int4Linear` / `quantize_int4`, bayt başına 2 ağırlık, CPU ve GPU); `fake_quantize` yalnızca BPB ölçümü için durur |
 
 - RMSNorm ve logit hesapları her zaman fp32.
-- Bayt gömmesi ve çıkış katmanı çok küçük (272 satır); nicelemeye gerek yok.
+- Bayt gömmesi (`embed`, 272 satır) nicelemeye girmez; bağımsız `lm_head` (`nn.Linear`) tüm doğrusal katmanlarla birlikte niceleme destekler.
+- Uzun bağlam uzatması için `RotaryEmbedding`, `rope_scale > 1.0` verildiğinde YaRN (NTK-by-parts + `mscale`) destekler.
 
 ### 6. Derleme ve CUDA graphs
 
@@ -123,8 +126,9 @@ Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır
 
 ### Gelecek optimizasyonlar (ertelendi)
 
-- **Çoklu bayt tahmini / spekülatif çözme:** Decoder 1'in bir birimin 4 baytını birden önerip
-  tek adımda doğrulaması ([PLAN.md](../../PLAN.md#ertelenen-fikirler)'deki MTP fikri).
+- **Spekülatif çoklu bayt çözme:** Eğitim tarafındaki 1 adımlık `MTPModule` başlığı (`v0.8.31`)
+  hazır; çıkarımda birden çok baytı tek adımda önerip doğrulayan spekülatif döngü ileriki bir
+  güncellemeye bırakıldı.
 - **Bağlam kaydırma:** 16K baytı aşan sohbetlerde en eski blokları KV önbelleğinden atmak.
 
 ## Beklenen performans (tahmin)

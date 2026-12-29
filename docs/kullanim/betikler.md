@@ -146,6 +146,7 @@ torchrun ... scripts/sft/train.py --base checkpoints/base/mozaik-300m-base.pt
 | `--steps`, `--epochs`, `--lr`, `--warmup` | Dosyadaki değerleri ezer (`--epochs` yalnızca SFT) |
 | `--seq-len`, `--micro-batch`, `--grad-accum` | Dizi uzunluğu ve batch |
 | `--sample-every`, `--eval-every`, `--ckpt-minutes` | Örnek, doğrulama ve checkpoint aralıkları |
+| `--optimizer` | `muon` (hibrit Muon + AdamW, ön eğitim varsayılanı) ya da `adamw` (SFT varsayılanı) |
 | `--precision`, `--compile` | `auto` (L4/A100: bf16, T4: fp16), `torch.compile` |
 | `--no-plot` | Sonda `curves.png` çizme |
 
@@ -175,10 +176,12 @@ betiğe ulaşmadığı için orada `q` yerine ■ kullanılır.
 
 **Yanlış checkpoint'ten devam etmeye karşı:**
 
-- Her checkpoint, eğitildiği verinin özetini (`report.json`'dan) taşır. Klasördeki checkpoint başka
-  bir veriyle eğitildiyse eğitim devam etmez, açık bir hata verir. Yeni bir `--checkpoint-dir`
-  ya da `--no-resume` gerekir. Verisini kaydetmeyen eski (v0.8.8 öncesi) checkpoint'lerden de devam
-  edilmez; bilerek devam etmek için `--trust-checkpoint` eklenir.
+- Her checkpoint hem mimari yapılandırmasını (`model_config`) ve ağırlık yapısını hem de
+  eğitildiği verinin özetini (`report.json`'dan) taşır. Klasördeki checkpoint farklı bir mimariyle
+  (veya eski `v0.8.29` öncesi sürümlerle) ya da başka bir veriyle eğitildiyse eğitim devam etmez,
+  açık bir hata (`ResumeError`) verir. Yeni bir `--checkpoint-dir` ya da `--no-resume` gerekir.
+  Verisini kaydetmeyen eski (v0.8.8 öncesi) checkpoint'lerden de devam edilmez; bilerek devam
+  etmek için `--trust-checkpoint` eklenir.
 - `--no-resume` ile sıfırdan başlarken klasördeki eski eğitimin dosyaları silinmez,
   `previous-<tarih>/` alt klasörüne taşınır. Böylece kayıtlar karışmaz.
 - Devam ederken `log.jsonl` ve `samples.jsonl`'daki, checkpoint adımından sonraki satırlar silinir;
@@ -249,7 +252,9 @@ boş satır ya da `/quit` çıkar.
 | `--prompt` / `--prompt-file` | — | Tek istem ya da satır başına bir istem (tqdm ile) |
 | `--max-bytes` | 300 | Üretilecek en fazla bayt |
 | `--temperature`, `--top-p`, `--top-k`, `--repetition-penalty` | 0,7 / 0,9 / 0 / 1,1 | Örnekleme ([cikarim.md](cikarim.md#8-örnekleme)) |
-| `--precision` | `auto` | `fp32`, `fp16`, `bf16`, `int8` (yalnızca CPU) |
+| `--precision` | `auto` | `fp32`, `fp16`, `bf16`, `int8` (yalnızca CPU), `int4` (paketli 4-bit, CPU/GPU) |
+| `--compile` | kapalı | `torch.compile` ile üretim adımlarını derle |
+| `--batch-size` | 1 | `--prompt-file` ile toplu üretim boyutu |
 | `--out` | — | `--prompt-file` sonuçlarının JSONL dosyası |
 
 ## Sohbet: `sft/chat.py`

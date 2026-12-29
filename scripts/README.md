@@ -9,6 +9,7 @@ birkaç satırdır; pilot, base ve SFT aynı eğitim, değerlendirme ve üretim 
 | `pilot/` | `train.py`, `evaluate.py`, `generate.py` | `configs/pilot.toml` |
 | `base/` | `train.py`, `evaluate.py`, `generate.py` | `configs/mozaik-300m-base.toml` |
 | `sft/` | `train.py` (base modelden), `evaluate.py`, `chat.py` | `configs/mozaik-300m-sft.toml` |
+| `demo/` | `app.py`: tarayıcıda Gradio demo sayfası (`--checkpoint-dir` veya dosya seçici) | — |
 | `bash/` | `pilot.sh`, `base.sh`, `sft.sh`: indirme → işleme → eğitim → değerlendirme, tek komutla | — |
 
 ```bash

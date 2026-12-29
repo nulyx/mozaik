@@ -10,8 +10,9 @@ Mozaik-300M'nin donanımı, ön eğitim (base) ve sohbet eğitimi (instruct / SF
 | Base ve SFT (Mozaik-300M) | Henüz belli değil |
 
 - **Paralellik: veri paralelliği (DDP).** Birden fazla GPU'da `torchrun` ile çalışır. Mozaik-300M
-  16 GB'lık bir GPU'ya sığar (~295M × 16 bayt ≈ 4,7 GB + aktivasyon). Her GPU modelin tam kopyasını taşır, yalnızca
-  gradyanlar paylaşılır. Model bölme (FSDP) gerekmez.
+  16 GB'lık bir GPU'ya sığar (~299M ağırlık + Muon/AdamW optimizer durumu + aktivasyon; Muon tek
+  momentum tuttuğu için optimizer belleği saf AdamW'ye göre ~%35–40 daha düşüktür). Her GPU modelin
+  tam kopyasını taşır, yalnızca gradyanlar paylaşılır. Model bölme (FSDP) gerekmez.
 - **GPU'lar aynı kümede olmalı.** DDP, her adımda ~600 MB'lık gradyan alışverişi yapar. GPU'lar
   ayrı Colab/Kaggle hesaplarındaysa birlikte eğitim yapılamaz; ancak ayrı ayrı deneyler koşturulabilir.
 - **Bellek notu:** Dizi başına aktivasyon ~3 GB (tahmin). Gerekirse yalnızca bayt düzeyindeki
@@ -41,9 +42,10 @@ Modele dili öğreten ana eğitim. Girdi, [veri.md](../tasarim/veri.md)'deki kar
 | Global batch | ~60 dizi × 16.384 ≈ **~1M bayt** (biriktirme GPU sayısına göre) |
 | Toplam | ~26,7 milyar bayt (parametre başına ~90; %50 TR, %50 EN) |
 | Adım sayısı | ~27 bin |
-| Optimizer | AdamW (β₁ 0,9, β₂ 0,95, ε 1e-8), ağırlık azaltma 0,1 |
+| Optimizer | Hibrit **Muon + AdamW** (`optimizer = "muon"`: 2B gizli matrislerde 5 adımlık Newton-Schulz Muon, diğer parametrelerde AdamW β₁ 0,9, β₂ 0,95), ağırlık azaltma 0,1 |
 | Öğrenme oranı | Tepe 4e-4 |
 | Program | WSD: 1.000 adım ısınma → sabit → son %10'da doğrusal azalma |
+| Yardımcı kayıp ve maske | `z_loss_weight = 1e-4`, 1 adımlık MTP (`mtp_weight = 0.1`), `<bos>` sınırlarında belge-içi dikkat maskesi |
 | Gradyan kırpma | 1,0 |
 | Checkpoint | 30 dakikada bir + her aşama sonunda |
 
@@ -82,11 +84,12 @@ Base modeli soru-cevap ve sohbet formatına alıştırır. Girdi, [veri.md](../t
 |---|---|
 | Başlangıç | `mozaik-300m-base.pt` |
 | Veri | ~50 bin konuşma, sohbet şablonunda ([tokenizer.md](../tasarim/tokenizer.md#sohbet-şablonu)) |
-| Kayıp | Yalnızca asistan mesajlarının baytları ve `<\|end\|>` |
+| Kayıp | Yalnızca asistan mesajlarının baytları ve `<\|end\|>` (`z_loss_weight = 1e-4`, `mtp_weight = 0.0`, MTP ağırlıkları dondurulur) |
+| Optimizer | AdamW (`optimizer = "adamw"`, ağırlık azaltma 0,0) |
 | Tur | 2–3 |
 | Öğrenme oranı | Tepe 2e-5, 100 adım ısınma, kosinüs azalma |
 | Global batch | ~64 konuşma |
-| Dizi | 16.384 baytı aşan konuşmalar elenir. Uzunluğa göre gruplama (bucketing) varsayılan açıktır; `pack_sft = true` kısa konuşmaları 16 bayt blok sınırlarında arka arkaya paketler. |
+| Dizi | 16.384 baytı aşan konuşmalar elenir. Uzunluğa göre gruplama (bucketing) varsayılan açıktır; `pack_sft = true` kısa konuşmaları 16 bayt blok sınırlarında arka arkaya paketler ve `<\|system\|>` sınırında belge-içi dikkat maskesi uygular. |
 
 ### Çalıştırma
 
@@ -164,8 +167,9 @@ eğitim:  44%|████▍     | 12000/27161 [2:41:10<3:24:02, 1.24adım/s, k
 ```
 src/mozaik/train/
 ├── trainer.py      # TrainConfig, Trainer: DDP, karma hassasiyet, tqdm, doğrulama, örnekler, checkpoint
+├── optim.py        # Hibrit Muon + AdamW optimizatörü (saf PyTorch, Newton-Schulz)
 ├── schedule.py     # WSD (base) ve kosinüs (SFT) öğrenme oranı
-├── checkpoint.py   # kaydet/yükle (atomik), dışa aktar, en son checkpoint, eski checkpoint'leri sil
+├── checkpoint.py   # kaydet/yükle (atomik), dışa aktar (.pt / .safetensors), en son checkpoint
 ├── samples.py      # sabit TR/EN istemler ve örnek üretimi
 ├── run_config.py   # configs/*.toml okuma
 ├── autoconf.py     # "auto" batch ve adım sayısı
@@ -177,7 +181,7 @@ src/mozaik/cli/     # scripts/{data,pilot,base,sft} betiklerinin ortak kodu
 
 - Ayarlar `configs/*.toml` dosyalarından `load_run_config` ile okunur; komut satırından gelenler üstüne yazılır ([yapilandirma.md](yapilandirma.md)).
 - Hassasiyet `auto`: CUDA'da Ampere ve sonrası (L4, A100) bf16, T4 fp16 + GradScaler, CPU fp32.
-- Ağırlık azaltma yalnızca 2B matrislere uygulanır (normlar, gömmeler ve başlangıç vektörleri hariç).
+- Ağırlık azaltma 2B gizli matrislere ve 3B `CausalDWConv` ağırlıklarına uygulanır (normlar, bias'lar, gömmeler, `lm_head`, konum gömmeleri ve başlangıç vektörleri hariç).
 - `resume="auto"`, çıktı klasöründeki `last.pt`'den devam eder. Veri akışı da kaydedilen
   konumdan (`data_position`) devam eder; önceki diziler atlanır.
 - CPU testinde (`tests/train/test_trainer.py`) küçük model kaybı belirgin düşürüyor, kaldığı yerden
