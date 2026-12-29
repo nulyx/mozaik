@@ -2,18 +2,16 @@
 
 Unit ``n`` (k-th unit of block ``j``) receives::
 
-    u_enc[n - 1] + W_summary_k(summary[j]) + P_unit[k]
+    u_enc[n - 1] + (W_summary(summary[j]))[k] + P_unit[k]
 
 where ``summary[j]`` is the global output of block ``j - 1``. Byte ``t`` (i-th byte of
 unit ``m``) receives::
 
-    E[byte t - 1] + W_unit_i(y_unit[m]) + P_byte[i]
+    E[byte t - 1] + (W_unit(y_unit[m]))[i] + P_byte[i]
 
-With ``cfg.split_projections=True`` (default for current configs), each position ``k``/``i``
-receives its own dedicated slice from ``W_summary`` / ``W_unit`` (MegaByte-style). With
-``split_projections=False`` (kept for loading older checkpoints), one shared projection is
-broadcast to all 4 positions. Learned start vectors replace the missing "previous" item at
-the start of a sequence.
+Each unit ``k`` and each byte ``i`` gets its own dedicated projection slice (MegaByte-style).
+During incremental generation, ``project_summary`` runs once per 16-byte block and
+``project_unit`` runs once per 4-byte unit; individual steps just index the cached slice.
 """
 
 from __future__ import annotations
@@ -34,39 +32,32 @@ class LocalDecoder(nn.Module):
         self.unit_start = nn.Parameter(torch.randn(cfg.d_unit) * std)
         self.byte_start = nn.Parameter(torch.randn(cfg.d_byte) * std)
 
-        summary_out = cfg.d_unit * cfg.units_per_block if cfg.split_projections else cfg.d_unit
-        self.summary_proj = nn.Linear(cfg.d_global, summary_out, bias=False)
+        self.summary_proj = nn.Linear(cfg.d_global, cfg.d_unit * cfg.units_per_block, bias=False)
         self.unit_pos = nn.Embedding(cfg.units_per_block, cfg.d_unit)
         self.unit_stack = ConvStack(
             cfg.dec_unit_layers, cfg.d_unit, cfg.unit_mlp, cfg.unit_kernel, cfg.norm_eps
         )
 
-        unit_out = cfg.d_byte * cfg.unit_size if cfg.split_projections else cfg.d_byte
-        self.unit_proj = nn.Linear(cfg.d_unit, unit_out, bias=False)
+        self.unit_proj = nn.Linear(cfg.d_unit, cfg.d_byte * cfg.unit_size, bias=False)
         self.byte_pos = nn.Embedding(cfg.unit_size, cfg.d_byte)
         self.byte_stack = ConvStack(
             cfg.dec_byte_layers, cfg.d_byte, cfg.byte_mlp, cfg.byte_kernel, cfg.norm_eps
         )
         self.norm = RMSNorm(cfg.d_byte, cfg.norm_eps)
 
-    @staticmethod
-    def _select_slice(proj: Tensor, slot: Tensor, slots: int, dim: int) -> Tensor:
-        """Select per-position slice ``slot`` (0..slots-1) from ``proj`` of shape (B, T, slots*dim)."""
-        b, t, _ = proj.shape
-        slot_bt = slot.expand(b, t) if slot.ndim == 1 else slot
-        idx = slot_bt[:, :, None, None].expand(b, t, 1, dim)
-        return proj.view(b, t, slots, dim).gather(2, idx).squeeze(2)
-
     # ---- unit level ----------------------------------------------------------------------
 
-    def unit_inputs(self, prev_units: Tensor, summaries: Tensor, unit_index: Tensor) -> Tensor:
-        """``prev_units`` and ``summaries`` are aligned per unit; ``unit_index`` is the absolute unit position."""
-        slot = unit_index % self.cfg.units_per_block
-        pos = self.unit_pos(slot)
-        proj = self.summary_proj(summaries)
-        if self.cfg.split_projections:
-            proj = self._select_slice(proj, slot, self.cfg.units_per_block, self.cfg.d_unit)
-        return prev_units + proj + pos
+    def project_summary(self, summary: Tensor) -> Tensor:
+        """Project block summary ``(B, n, d_global)`` -> ``(B, n * units_per_block, d_unit)``."""
+        b, n, _ = summary.shape
+        return self.summary_proj(summary).reshape(b, n * self.cfg.units_per_block, self.cfg.d_unit)
+
+    def unit_inputs_from_proj(
+        self, prev_units: Tensor, summary_proj: Tensor, unit_index: Tensor
+    ) -> Tensor:
+        """Combine previous unit, pre-projected summary slice and position embedding."""
+        pos = self.unit_pos(unit_index % self.cfg.units_per_block)
+        return prev_units + summary_proj + pos
 
     def decode_units(
         self, g: Tensor, states: list[Tensor] | None = None
@@ -75,13 +66,17 @@ class LocalDecoder(nn.Module):
 
     # ---- byte level ----------------------------------------------------------------------
 
-    def byte_inputs(self, prev_bytes: Tensor, unit_context: Tensor, byte_index: Tensor) -> Tensor:
-        slot = byte_index % self.cfg.unit_size
-        pos = self.byte_pos(slot)
-        proj = self.unit_proj(unit_context)
-        if self.cfg.split_projections:
-            proj = self._select_slice(proj, slot, self.cfg.unit_size, self.cfg.d_byte)
-        return prev_bytes + proj + pos
+    def project_unit(self, unit_ctx: Tensor) -> Tensor:
+        """Project unit context ``(B, m, d_unit)`` -> ``(B, m * unit_size, d_byte)``."""
+        b, m, _ = unit_ctx.shape
+        return self.unit_proj(unit_ctx).reshape(b, m * self.cfg.unit_size, self.cfg.d_byte)
+
+    def byte_inputs_from_proj(
+        self, prev_bytes: Tensor, unit_proj: Tensor, byte_index: Tensor
+    ) -> Tensor:
+        """Combine previous byte, pre-projected unit slice and position embedding."""
+        pos = self.byte_pos(byte_index % self.cfg.unit_size)
+        return prev_bytes + unit_proj + pos
 
     def decode_bytes(
         self, g: Tensor, states: list[Tensor] | None = None
@@ -100,35 +95,24 @@ class LocalDecoder(nn.Module):
         Returns:
             Normalized byte features (B, T, d_byte); position t predicts byte t.
         """
-        cfg = self.cfg
         b, nu, _ = u_enc.shape
         t = byte_emb.shape[1]
         device = u_enc.device
 
         summaries = torch.cat([self.block_start.expand(b, 1, -1).to(h.dtype), h[:, :-1]], dim=1)
-        summary_proj = self.summary_proj(summaries)
-        if cfg.split_projections:
-            summary_proj = summary_proj.reshape(b, nu, cfg.d_unit)
-        else:
-            summary_proj = summary_proj.repeat_interleave(cfg.units_per_block, dim=1)
         prev_units = torch.cat(
             [self.unit_start.expand(b, 1, -1).to(u_enc.dtype), u_enc[:, :-1]], dim=1
         )
-        g2 = (
-            prev_units
-            + summary_proj
-            + self.unit_pos(torch.arange(nu, device=device) % cfg.units_per_block)
+        g2 = self.unit_inputs_from_proj(
+            prev_units, self.project_summary(summaries), torch.arange(nu, device=device)
         )
         y2, _ = self.decode_units(g2)
 
-        unit_proj = self.unit_proj(y2)
-        if cfg.split_projections:
-            unit_proj = unit_proj.reshape(b, t, cfg.d_byte)
-        else:
-            unit_proj = unit_proj.repeat_interleave(cfg.unit_size, dim=1)
         prev_bytes = torch.cat(
             [self.byte_start.expand(b, 1, -1).to(byte_emb.dtype), byte_emb[:, :-1]], dim=1
         )
-        g1 = prev_bytes + unit_proj + self.byte_pos(torch.arange(t, device=device) % cfg.unit_size)
+        g1 = self.byte_inputs_from_proj(
+            prev_bytes, self.project_unit(y2), torch.arange(t, device=device)
+        )
         y1, _ = self.decode_bytes(g1)
         return y1

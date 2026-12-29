@@ -17,7 +17,6 @@ global_mlp = 128
 global_layers = 2
 global_heads = 4
 global_kv_heads = 2
-split_projections = true
 
 [train]
 stage = "base"

@@ -97,13 +97,13 @@ olan konvolüsyonla aynı şey). Kademeli sıkıştırma, tek adımda 16× küç
 
 Llama tarzı standart decoder (hece tasarımıyla aynı):
 
-- Ön normalizasyon (RMSNorm), bias yok
-- RoPE (θ = 10.000), 1.024 blok pozisyonu
-- GQA: 16 sorgu head'i, 4 KV head'i, head boyutu 64
+- Ön normalizasyon (`F.rms_norm`, fp32), bias yok
+- Önbellekli RoPE (θ = 10.000), 1.024 blok pozisyonu
+- Birleştirilmiş QKV projeksiyonu (`wqkv`) ve GQA: 16 sorgu head'i, 4 KV head'i, head boyutu 64
 - QK-norm
-- SwiGLU MLP
-- `F.scaled_dot_product_attention(is_causal=True)`: Ampere ve sonrasında FlashAttention; T4'te
-  (Turing) otomatik olarak bellek dostu attention çekirdeği
+- Birleştirilmiş kapılı SwiGLU MLP (`w_gate_up` + `w_down`)
+- Doğal SDPA GQA (`F.scaled_dot_product_attention(..., enable_gqa=True)`): Ampere ve sonrasında
+  FlashAttention; T4'te (Turing) otomatik olarak bellek dostu attention çekirdeği, ek KV kopyası yok
 
 ```
 h = global_transformer(b)                     # (B, 1024, 1024)
@@ -130,9 +130,9 @@ y2 = decoder2(g2)                             # 2 layers, kernel 5 -> (B, 4096, 
 ```
 
 "Önceki birim", encoder'ın gerçek baytlardan ürettiği bir önceki birim vektörüdür (Encoder 2
-çıktısı). Böylece decoder, blok içinde önceki birimlerin ne olduğunu bilir. `split_projections`
-açıkken (güncel tüm yapılandırmalar) `W_summary` 4 ayrı birim dilimi (`d_global → 4 × d_unit`)
-üretir; kapalıyken (eski checkpoint'ler) tek vektör 4 birime paylaşılır.
+çıktısı). Böylece decoder, blok içinde önceki birimlerin ne olduğunu bilir. `W_summary` tek seferde
+4 ayrı birim dilimi (`d_global → 4 × d_unit`) üretir; üretimde bu 4 dilim blok başında bir kez
+hesaplanıp önbelleklenir.
 
 ### 5. Decoder 1 (bayt düzeyi)
 
@@ -149,21 +149,24 @@ logits = rms_norm(y1) @ E.T                   # (B, 16384, 272)
 Konvolüsyonlar birim ve blok sınırlarında durmaz, tüm dizi üzerinde kayar. Decoder 1'in 3
 katmanı × çekirdek 7, her bayta **son 19 baytı** görme imkânı verir; sınırlardaki kopukluğu kapatır.
 
-Encoder 4 konumu birleştirip sıkıştırırken, decoder `split_projections = true` ile tek vektörü 4
-konum için 4 ayrı alt-vektöre açar (MegaByte tarzı). Eski checkpoint'ler (`split_projections = false`)
-geriye dönük uyumlu olarak yüklenmeye devam eder.
+Encoder 4 konumu birleştirip sıkıştırırken, decoder tek vektörü 4 konum için 4 ayrı alt-vektöre
+açar (MegaByte tarzı). Üretimde `W_summary` 16 baytta bir, `W_unit` 4 baytta bir çalışır; tekil
+bayt adımlarında yalnızca önceden projekte edilmiş dilim okunur.
 
 ## Uygulama notları
 
 - `forward(ids)` çıktısı girdiyle hizalıdır: `logits[:, t]`, `ids[:, t]`'yi `ids[:, :t]`'den tahmin eder.
   Kaydırma modelin içinde yapıldığı için kaybın hedefleri girdinin kendisidir.
-- Her konvolüsyon bloğu bir **durum** (son `k−1` girdi) alır ve döndürür. Eğitimde durum yoktur (sıfır
-  dolgu); üretimde aynı kod tek bir yeni pozisyonu işler. Attention katmanı KV önbelleğini destekler.
+- Her konvolüsyon bloğu bir **durum** (son `k−1` girdi) alır ve döndürür. Eğitimde durum yoktur
+  (`F.pad` ile sıfır sol dolgu); üretimde aynı kod tek bir yeni pozisyonu işler. Attention katmanı
+  KV önbelleğini destekler.
 - Gradient checkpointing yalnızca bayt düzeyindeki konvolüsyon yığınlarında açılır
   (`set_gradient_checkpointing`).
-- Gerçek parametre sayıları (`split_projections = true`): Mozaik-300M **297,608M**, Mozaik-20M
-  **23,412M** (eski `split_projections = false`: 294,905M ve 22,737M; `count_parameters`, bellek
-  ayırmadan hesaplar).
+- Gerçek parametre sayıları: Mozaik-300M **297,608M**, Mozaik-20M **23,412M** (`count_parameters`,
+  bellek ayırmadan hesaplar).
+- **Geriye uyumluluk notu:** `v0.8.30` ile birleştirilmiş QKV (`wqkv`), birleştirilmiş SwiGLU
+  (`w_gate_up`) ve standart konuma özel decoder projeksiyonlarına geçildiği için `v0.8.29` ve öncesi
+  eski pilot checkpoint'leri (`mozaik-20m-v1`) güncel kodla doğrudan yüklenemez.
 
 ## Nedensellik
 

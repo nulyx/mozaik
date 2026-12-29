@@ -107,19 +107,3 @@ def test_compiled_generator_matches_eager(model):
     a = eager.complete("Bugün hava", max_bytes=20, seed=3, temperature=0.0)
     b = compiled.complete("Bugün hava", max_bytes=20, seed=3, temperature=0.0)
     assert a == b
-
-
-@torch.no_grad()
-def test_legacy_shared_projection_cache_matches_full_forward():
-    """split_projections=False (legacy checkpoints) keeps exact cache equivalence."""
-    torch.manual_seed(7)
-    m = MozaikModel(get_config("mozaik-tiny", split_projections=False)).eval()
-    ids = torch.randint(0, 256, (1, 40))
-    padded = torch.cat([ids, torch.zeros(1, 48 - 40, dtype=torch.long)], dim=1)
-    full = m(padded)[0]
-    gen = Generator(m)
-    state = gen.new_state()
-    gen.prefill(state, ids[0, :17].tolist())
-    for t in range(17, 40):
-        assert torch.allclose(gen.next_logits(state), full[t], atol=1e-4)
-        gen.feed(state, int(ids[0, t]))

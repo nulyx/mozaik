@@ -19,7 +19,6 @@ global_heads = 8
 global_kv_heads = 2
 byte_kernel = 7
 unit_kernel = 5
-split_projections = true
 
 [train]
 stage = "base"

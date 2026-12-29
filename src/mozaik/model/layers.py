@@ -15,30 +15,50 @@ import torch.nn.functional as F
 from torch import Tensor, nn
 from torch.utils.checkpoint import checkpoint
 
+_HAS_RMS_NORM = hasattr(F, "rms_norm")
+
+
+def _supports_sdpa_gqa() -> bool:
+    try:
+        q = torch.empty(1, 2, 1, 2)
+        k = torch.empty(1, 1, 1, 2)
+        F.scaled_dot_product_attention(q, k, k, enable_gqa=True)
+        return True
+    except TypeError:
+        return False
+
+
+_HAS_SDPA_GQA = _supports_sdpa_gqa()
+
 
 class RMSNorm(nn.Module):
     """Root-mean-square normalization, always computed in float32."""
 
     def __init__(self, dim: int, eps: float = 1e-5) -> None:
         super().__init__()
+        self.dim = dim
         self.eps = eps
         self.weight = nn.Parameter(torch.ones(dim))
 
     def forward(self, x: Tensor) -> Tensor:
         xf = x.float()
+        if _HAS_RMS_NORM:
+            return F.rms_norm(xf, (self.dim,), self.weight.float(), self.eps).type_as(x)
         xf = xf * torch.rsqrt(xf.pow(2).mean(-1, keepdim=True) + self.eps)
         return (xf * self.weight.float()).type_as(x)
 
 
 class SwiGLU(nn.Module):
+    """SwiGLU MLP with fused gate+up projection."""
+
     def __init__(self, dim: int, hidden: int) -> None:
         super().__init__()
-        self.w_gate = nn.Linear(dim, hidden, bias=False)
-        self.w_up = nn.Linear(dim, hidden, bias=False)
+        self.w_gate_up = nn.Linear(dim, 2 * hidden, bias=False)
         self.w_down = nn.Linear(hidden, dim, bias=False)
 
     def forward(self, x: Tensor) -> Tensor:
-        return self.w_down(F.silu(self.w_gate(x)) * self.w_up(x))
+        gate, up = self.w_gate_up(x).chunk(2, dim=-1)
+        return self.w_down(F.silu(gate) * up)
 
 
 class CausalDWConv(nn.Module):
@@ -51,10 +71,13 @@ class CausalDWConv(nn.Module):
         self.bias = nn.Parameter(torch.zeros(dim))
 
     def forward(self, x: Tensor, state: Tensor | None = None) -> tuple[Tensor, Tensor]:
-        b, _, d = x.shape
+        d = x.shape[2]
         k = self.kernel
         if state is None:
-            state = x.new_zeros(b, k - 1, d)
+            xs = F.pad(x.transpose(1, 2), (k - 1, 0))  # (B, D, k-1+T)
+            y = F.conv1d(xs, self.weight, self.bias, groups=d).transpose(1, 2)
+            tail = xs[:, :, xs.shape[2] - (k - 1) :].transpose(1, 2).contiguous()
+            return y, tail
         xs = torch.cat([state, x], dim=1)  # (B, k-1+T, D)
         y = F.conv1d(xs.transpose(1, 2), self.weight, self.bias, groups=d).transpose(1, 2)
         return y, xs[:, xs.shape[1] - (k - 1) :]
@@ -96,24 +119,49 @@ class ConvStack(nn.Module):
 
 
 class RotaryEmbedding(nn.Module):
-    def __init__(self, head_dim: int, theta: float) -> None:
+    """Precomputed rotary position tables with automatic growth on demand."""
+
+    def __init__(self, head_dim: int, theta: float, max_len: int = 1024) -> None:
         super().__init__()
         inv_freq = 1.0 / (theta ** (torch.arange(0, head_dim, 2, dtype=torch.float32) / head_dim))
         self.register_buffer("inv_freq", inv_freq, persistent=False)
+        cos, sin = self._compute(max(max_len, 1), inv_freq)
+        self.register_buffer("cos_cached", cos, persistent=False)
+        self.register_buffer("sin_cached", sin, persistent=False)
+
+    @staticmethod
+    def _compute(length: int, inv_freq: Tensor) -> tuple[Tensor, Tensor]:
+        pos = torch.arange(length, device=inv_freq.device, dtype=torch.float32)
+        freqs = torch.outer(pos, inv_freq)
+        return freqs.cos(), freqs.sin()
+
+    def _ensure_cache(self, end: int, device: torch.device) -> None:
+        if self.inv_freq.device != device:
+            self.inv_freq = self.inv_freq.to(device)
+        if end > self.cos_cached.shape[0] or self.cos_cached.device != device:
+            new_len = max(end, self.cos_cached.shape[0])
+            cos, sin = self._compute(new_len, self.inv_freq)
+            self.cos_cached = cos
+            self.sin_cached = sin
 
     def forward(
         self, start: int | Tensor, length: int, device: torch.device
     ) -> tuple[Tensor, Tensor]:
         if isinstance(start, Tensor):
+            if start.numel() == 0:
+                empty = torch.empty(
+                    (0, 1, length, self.inv_freq.shape[0]), device=device, dtype=torch.float32
+                )
+                return empty, empty
+            end = int(start.max().item()) + length
+            self._ensure_cache(end, device)
             pos = (
-                start.to(device=device, dtype=torch.float32)[:, None]
-                + torch.arange(length, device=device, dtype=torch.float32)[None, :]
+                start.to(device=device, dtype=torch.long)[:, None]
+                + torch.arange(length, device=device, dtype=torch.long)[None, :]
             )
-            freqs = pos[:, :, None] * self.inv_freq.to(device)[None, None, :]
-            return freqs.cos()[:, None], freqs.sin()[:, None]
-        pos = torch.arange(start, start + length, device=device, dtype=torch.float32)
-        freqs = torch.outer(pos, self.inv_freq.to(device))
-        return freqs.cos(), freqs.sin()
+            return self.cos_cached[pos][:, None], self.sin_cached[pos][:, None]
+        self._ensure_cache(start + length, device)
+        return self.cos_cached[start : start + length], self.sin_cached[start : start + length]
 
 
 def apply_rotary(x: Tensor, cos: Tensor, sin: Tensor) -> Tensor:
@@ -170,17 +218,17 @@ class KVCache:
 
 
 class Attention(nn.Module):
-    """Grouped-query attention with QK-norm and RoPE."""
+    """Grouped-query attention with fused QKV projection, QK-norm, RoPE and native SDPA GQA."""
 
     def __init__(self, dim: int, heads: int, kv_heads: int, eps: float) -> None:
         super().__init__()
         self.heads = heads
         self.kv_heads = kv_heads
         self.head_dim = dim // heads
-        self.wq = nn.Linear(dim, heads * self.head_dim, bias=False)
-        self.wk = nn.Linear(dim, kv_heads * self.head_dim, bias=False)
-        self.wv = nn.Linear(dim, kv_heads * self.head_dim, bias=False)
-        self.wo = nn.Linear(heads * self.head_dim, dim, bias=False)
+        self.q_dim = heads * self.head_dim
+        self.kv_dim = kv_heads * self.head_dim
+        self.wqkv = nn.Linear(dim, self.q_dim + 2 * self.kv_dim, bias=False)
+        self.wo = nn.Linear(self.q_dim, dim, bias=False)
         self.q_norm = RMSNorm(self.head_dim, eps)
         self.k_norm = RMSNorm(self.head_dim, eps)
 
@@ -192,9 +240,10 @@ class Attention(nn.Module):
         cache_indices: Tensor | None = None,
     ) -> Tensor:
         b, t, _ = x.shape
-        q = self.wq(x).view(b, t, self.heads, self.head_dim).transpose(1, 2)
-        k = self.wk(x).view(b, t, self.kv_heads, self.head_dim).transpose(1, 2)
-        v = self.wv(x).view(b, t, self.kv_heads, self.head_dim).transpose(1, 2)
+        q, k, v = self.wqkv(x).split((self.q_dim, self.kv_dim, self.kv_dim), dim=-1)
+        q = q.view(b, t, self.heads, self.head_dim).transpose(1, 2)
+        k = k.view(b, t, self.kv_heads, self.head_dim).transpose(1, 2)
+        v = v.view(b, t, self.kv_heads, self.head_dim).transpose(1, 2)
         q, k = self.q_norm(q), self.k_norm(k)
         cos, sin = rope
         q, k = apply_rotary(q, cos, sin), apply_rotary(k, cos, sin)
@@ -207,19 +256,23 @@ class Attention(nn.Module):
                 past = cache.length
                 k, v = cache.update(k, v)
         rep = self.heads // self.kv_heads
+        gqa_kw: dict[str, bool] = {}
         if rep > 1:
-            k = k.repeat_interleave(rep, dim=1)
-            v = v.repeat_interleave(rep, dim=1)
+            if _HAS_SDPA_GQA:
+                gqa_kw["enable_gqa"] = True
+            else:
+                k = k.repeat_interleave(rep, dim=1)
+                v = v.repeat_interleave(rep, dim=1)
         if attn_mask is not None:
-            out = F.scaled_dot_product_attention(q, k, v, attn_mask=attn_mask)
+            out = F.scaled_dot_product_attention(q, k, v, attn_mask=attn_mask, **gqa_kw)
         elif past == 0:
-            out = F.scaled_dot_product_attention(q, k, v, is_causal=t > 1)
+            out = F.scaled_dot_product_attention(q, k, v, is_causal=t > 1, **gqa_kw)
         else:
             # Queries at positions past..past+t-1 may attend to keys 0..past+i.
             total = k.shape[2]
             qpos = torch.arange(past, past + t, device=x.device)[:, None]
             mask = torch.arange(total, device=x.device)[None, :] <= qpos
-            out = F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
+            out = F.scaled_dot_product_attention(q, k, v, attn_mask=mask, **gqa_kw)
         return self.wo(out.transpose(1, 2).reshape(b, t, -1))
 
 

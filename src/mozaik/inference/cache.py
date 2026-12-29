@@ -18,7 +18,7 @@ class GenerationState:
     """
 
     kv: list[KVCache]
-    summary: Tensor  # (1, 1, d_global) summary of the current block
+    summary_slots: Tensor  # (1, units_per_block, d_unit) pre-projected current block summary
     prev_unit: Tensor  # (1, 1, d_unit) encoder vector of the last completed unit
     prev_byte: Tensor  # (1, 1, d_byte) embedding of the last token
     t: int = 0
@@ -29,7 +29,7 @@ class GenerationState:
     dec_byte_states: list[Tensor] | None = None
     enc_byte_buf: list[Tensor] = field(default_factory=list)
     enc_unit_buf: list[Tensor] = field(default_factory=list)
-    unit_ctx: Tensor | None = None
+    unit_slots: Tensor | None = None  # (1, unit_size, d_byte) pre-projected current unit context
     pending: bool = False  # True after next_logits, until feed
     tokens: list[int] = field(default_factory=list)
 
@@ -51,10 +51,10 @@ class BatchedGenerationState:
     """Batched state for ``B`` independent sequences with arbitrary prompt lengths."""
 
     kv: list[KVCache]
-    summary: Tensor  # (B, 1, d_global)
+    summary_slots: Tensor  # (B, units_per_block, d_unit)
     prev_unit: Tensor  # (B, 1, d_unit)
     prev_byte: Tensor  # (B, 1, d_byte)
-    unit_ctx: Tensor  # (B, 1, d_unit)
+    unit_slots: Tensor  # (B, unit_size, d_byte)
     t: Tensor  # (B,) int64 current position per sequence
     n_blocks: Tensor  # (B,) int64 completed blocks per sequence
     enc_byte_states: list[Tensor]

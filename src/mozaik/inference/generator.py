@@ -106,23 +106,24 @@ class Generator:
     def _decode_unit_step(
         self,
         prev_unit: Tensor,
-        summary: Tensor,
+        summary_slice: Tensor,
         unit_pos: Tensor,
         states: list[Tensor] | None,
     ) -> tuple[Tensor, list[Tensor]]:
         dec = self.model.decoder
-        g2 = dec.unit_inputs(prev_unit, summary, unit_pos)
-        return dec.decode_units(g2, states)
+        g2 = dec.unit_inputs_from_proj(prev_unit, summary_slice, unit_pos)
+        y2, new_states = dec.decode_units(g2, states)
+        return dec.project_unit(y2), new_states
 
     def _decode_byte_step(
         self,
         prev_byte: Tensor,
-        unit_ctx: Tensor,
+        unit_slice: Tensor,
         byte_pos: Tensor,
         states: list[Tensor] | None,
     ) -> tuple[Tensor, list[Tensor]]:
         dec = self.model.decoder
-        g1 = dec.byte_inputs(prev_byte, unit_ctx, byte_pos)
+        g1 = dec.byte_inputs_from_proj(prev_byte, unit_slice, byte_pos)
         y1, new_states = dec.decode_bytes(g1, states)
         return self.model.logits_from_features(y1), new_states
 
@@ -147,11 +148,12 @@ class Generator:
 
     # ---- state ----------------------------------------------------------------------------
 
+    @torch.no_grad()
     def new_state(self) -> GenerationState:
         dec = self.model.decoder
         return GenerationState(
             kv=self.model.global_model.new_caches(1, self.device, self.dtype),
-            summary=dec.block_start.view(1, 1, -1).to(self.dtype),
+            summary_slots=dec.project_summary(dec.block_start.view(1, 1, -1).to(self.dtype)),
             prev_unit=dec.unit_start.view(1, 1, -1).to(self.dtype),
             prev_byte=dec.byte_start.view(1, 1, -1).to(self.dtype),
         )
@@ -185,7 +187,7 @@ class Generator:
             state.enc_unit_buf = [u[:, i : i + 1] for i in range(nb * ub, nu)]
             if nb:
                 h = m.global_model(enc.units_to_blocks(u[:, : nb * ub]), start=0, caches=state.kv)
-                state.summary = h[:, -1:]
+                state.summary_slots = dec.project_summary(h[:, -1:])
                 state.n_blocks = nb
         else:
             u = x.new_zeros(1, 0, cfg.d_unit)
@@ -199,15 +201,19 @@ class Generator:
         nb_needed = (started - 1) // ub + 1
         h_blocks = h[:, : nb_needed - 1] if nu and nu // ub else x.new_zeros(1, 0, cfg.d_global)
         summaries = torch.cat([dec.block_start.view(1, 1, -1).to(x.dtype), h_blocks], dim=1)
-        summaries = summaries.repeat_interleave(ub, dim=1)[:, :started]
-        g2 = dec.unit_inputs(prev_units, summaries, torch.arange(started, device=self.device))
+        summary_proj = dec.project_summary(summaries)[:, :started]
+        g2 = dec.unit_inputs_from_proj(
+            prev_units, summary_proj, torch.arange(started, device=self.device)
+        )
         y2, state.dec_unit_states = dec.decode_units(g2)
-        state.unit_ctx = y2[:, -1:]
+        unit_proj = dec.project_unit(y2)
+        state.unit_slots = unit_proj[:, (started - 1) * us : started * us]
 
         # Decoder, byte level: positions 0..n-1 (outputs unused, states kept).
         prev_bytes = torch.cat([dec.byte_start.view(1, 1, -1).to(x.dtype), x[:, :-1]], dim=1)
-        context = y2.repeat_interleave(us, dim=1)[:, :n]
-        g1 = dec.byte_inputs(prev_bytes, context, torch.arange(n, device=self.device))
+        g1 = dec.byte_inputs_from_proj(
+            prev_bytes, unit_proj[:, :n], torch.arange(n, device=self.device)
+        )
         _, state.dec_byte_states = dec.decode_bytes(g1)
 
         state.prev_byte = x[:, -1:]
@@ -224,11 +230,20 @@ class Generator:
         cfg = self.cfg
         t = state.t
         if t % cfg.unit_size == 0:
-            state.unit_ctx, state.dec_unit_states = self._dec_unit_fn(
-                state.prev_unit, state.summary, self._pos(t // cfg.unit_size), state.dec_unit_states
+            unit_idx = t // cfg.unit_size
+            u_slot = unit_idx % cfg.units_per_block
+            state.unit_slots, state.dec_unit_states = self._dec_unit_fn(
+                state.prev_unit,
+                state.summary_slots[:, u_slot : u_slot + 1],
+                self._pos(unit_idx),
+                state.dec_unit_states,
             )
+        b_slot = t % cfg.unit_size
         logits, state.dec_byte_states = self._dec_byte_fn(
-            state.prev_byte, state.unit_ctx, self._pos(t), state.dec_byte_states
+            state.prev_byte,
+            state.unit_slots[:, b_slot : b_slot + 1],
+            self._pos(t),
+            state.dec_byte_states,
         )
         state.pending = True
         return logits[0, -1]
@@ -251,7 +266,8 @@ class Generator:
             state.enc_unit_buf.append(u)
             if len(state.enc_unit_buf) == cfg.units_per_block:
                 blk = enc.units_to_blocks(torch.cat(state.enc_unit_buf, dim=1))
-                state.summary = m.global_model(blk, start=state.n_blocks, caches=state.kv)
+                h = m.global_model(blk, start=state.n_blocks, caches=state.kv)
+                state.summary_slots = m.decoder.project_summary(h)
                 state.n_blocks += 1
                 state.enc_unit_buf = []
         state.t += 1
@@ -295,21 +311,21 @@ class Generator:
                 enc_unit_buf[i, j] = vec[0, 0]
             enc_unit_len[i] = len(s.enc_unit_buf)
 
-        unit_ctx = torch.cat(
+        unit_slots = torch.cat(
             [
-                torch.zeros(1, 1, cfg.d_unit, device=dev, dtype=dt)
-                if s.unit_ctx is None
-                else s.unit_ctx
+                torch.zeros(1, cfg.unit_size, cfg.d_byte, device=dev, dtype=dt)
+                if s.unit_slots is None
+                else s.unit_slots
                 for s in singles
             ],
             dim=0,
         )
         return BatchedGenerationState(
             kv=kv,
-            summary=torch.cat([s.summary for s in singles], dim=0),
+            summary_slots=torch.cat([s.summary_slots for s in singles], dim=0),
             prev_unit=torch.cat([s.prev_unit for s in singles], dim=0),
             prev_byte=torch.cat([s.prev_byte for s in singles], dim=0),
-            unit_ctx=unit_ctx,
+            unit_slots=unit_slots,
             t=torch.tensor([s.t for s in singles], device=dev, dtype=torch.long),
             n_blocks=torch.tensor([s.n_blocks for s in singles], device=dev, dtype=torch.long),
             enc_byte_states=_stack_conv_states(
@@ -348,22 +364,27 @@ class Generator:
         need_unit = active & ((state.t % cfg.unit_size) == 0)
         if need_unit.any():
             u_idx = need_unit.nonzero(as_tuple=False).squeeze(-1)
-            u_ctx, new_u = self._dec_unit_fn(
+            unit_pos = state.t[u_idx] // cfg.unit_size
+            u_slot = unit_pos % cfg.units_per_block
+            summary_slice = state.summary_slots[u_idx, u_slot].unsqueeze(1)
+            u_slots, new_u = self._dec_unit_fn(
                 state.prev_unit[u_idx],
-                state.summary[u_idx],
-                (state.t[u_idx] // cfg.unit_size).unsqueeze(1),
+                summary_slice,
+                unit_pos.unsqueeze(1),
                 [s[u_idx] for s in state.dec_unit_states],
             )
-            state.unit_ctx[u_idx] = u_ctx
+            state.unit_slots[u_idx] = u_slots
             for layer_idx, ns in enumerate(new_u):
                 state.dec_unit_states[layer_idx][u_idx] = ns
 
         out = torch.zeros(b, cfg.vocab_size, device=self.device, dtype=self.dtype)
         a_idx = active.nonzero(as_tuple=False).squeeze(-1)
         if a_idx.numel():
+            b_slot = state.t[a_idx] % cfg.unit_size
+            unit_slice = state.unit_slots[a_idx, b_slot].unsqueeze(1)
             logits, new_b = self._dec_byte_fn(
                 state.prev_byte[a_idx],
-                state.unit_ctx[a_idx],
+                unit_slice,
                 state.t[a_idx].unsqueeze(1),
                 [s[a_idx] for s in state.dec_byte_states],
             )
@@ -419,9 +440,10 @@ class Generator:
                 if full_block.any():
                     b_idx = full_block.nonzero(as_tuple=False).squeeze(-1)
                     blk = enc.units_to_blocks(state.enc_unit_buf[b_idx])
-                    state.summary[b_idx] = m.global_model(
+                    h = m.global_model(
                         blk, start=state.n_blocks[b_idx], caches=state.kv, cache_indices=b_idx
                     )
+                    state.summary_slots[b_idx] = m.decoder.project_summary(h)
                     state.n_blocks[b_idx] += 1
                     state.enc_unit_len[b_idx] = 0
 

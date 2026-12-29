@@ -54,6 +54,16 @@ def test_backward_and_gradient_checkpointing_match():
     la.backward()
     lb.backward()
     assert torch.allclose(la, lb)
-    ga = a.encoder.byte_stack.blocks[0].mlp.w_up.weight.grad
-    gb = b.encoder.byte_stack.blocks[0].mlp.w_up.weight.grad
+    ga = a.encoder.byte_stack.blocks[0].mlp.w_gate_up.weight.grad
+    gb = b.encoder.byte_stack.blocks[0].mlp.w_gate_up.weight.grad
     assert torch.allclose(ga, gb, atol=1e-6)
+
+
+def test_fused_projections_present(model):
+    attn = model.global_model.layers[0].attn
+    mlp = model.global_model.layers[0].mlp
+    assert hasattr(attn, "wqkv") and not hasattr(attn, "wq")
+    assert hasattr(mlp, "w_gate_up") and not hasattr(mlp, "w_gate")
+    expected_qkv = (CFG.global_heads + 2 * CFG.global_kv_heads) * CFG.head_dim
+    assert attn.wqkv.weight.shape == (expected_qkv, CFG.d_global)
+    assert mlp.w_gate_up.weight.shape == (2 * CFG.global_mlp, CFG.d_global)

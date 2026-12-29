@@ -80,22 +80,20 @@ def test_export_and_load_safetensors_fp32_and_bf16(tmp_path):
     assert torch.allclose(loaded_hf(ids), ref)
 
 
-def test_legacy_checkpoint_without_split_projections_still_loads(tmp_path):
-    """Checkpoints saved before split_projections (e.g. Mozaik-20M Pilot) load with False."""
-    from mozaik.inference import Generator
+def test_load_model_rejects_incompatible_legacy_weights(tmp_path):
+    """Legacy checkpoints with unfused layer keys fail with a clear architecture error."""
+    import pytest
 
-    legacy_cfg = get_config("mozaik-tiny", split_projections=False)
-    model = MozaikModel(legacy_cfg).eval()
-    cfg_dict = legacy_cfg.to_dict()
-    cfg_dict.pop("split_projections")  # absent in checkpoints saved before v0.8.29
+    cfg = get_config("mozaik-tiny")
+    model = MozaikModel(cfg).eval()
+    legacy_weights = {
+        k.replace("wqkv.weight", "wq.weight"): v for k, v in model.state_dict().items()
+    }
     path = tmp_path / "legacy-pilot.pt"
-    torch.save({"model": model.state_dict(), "model_config": cfg_dict, "meta": {}}, path)
+    torch.save({"model": legacy_weights, "model_config": cfg.to_dict(), "meta": {}}, path)
 
-    loaded = load_model(path, device="cpu")
-    assert loaded.cfg.split_projections is False
-    ids = torch.randint(0, 256, (1, 32))
-    assert torch.allclose(loaded(ids), model(ids))
-    assert Generator(loaded).complete("Merhaba", max_bytes=8, seed=0) is not None
+    with pytest.raises(RuntimeError, match="güncel Mozaik mimarisiyle uyumlu değil"):
+        load_model(path, device="cpu")
 
 
 def test_prune_and_latest(tmp_path):

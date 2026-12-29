@@ -40,9 +40,6 @@ class MozaikConfig:
     norm_eps: float = 1e-5
     init_std: float = 0.02
     gradient_checkpointing: bool = False
-    # True: per-position decoder projections (d_global -> 4*d_unit, d_unit -> 4*d_byte).
-    # Defaults to False so older checkpoints (without this key) remain loadable.
-    split_projections: bool = False
 
     def __post_init__(self) -> None:
         if self.d_global % self.global_heads:
@@ -76,7 +73,7 @@ class MozaikConfig:
 
 
 PRESETS: dict[str, MozaikConfig] = {
-    "mozaik-300m": MozaikConfig(split_projections=True),
+    "mozaik-300m": MozaikConfig(),
     "mozaik-20m": MozaikConfig(
         d_byte=192,
         d_unit=320,
@@ -88,7 +85,6 @@ PRESETS: dict[str, MozaikConfig] = {
         global_layers=6,
         global_heads=8,
         global_kv_heads=2,
-        split_projections=True,
     ),
     # Very small model for tests and CPU smoke runs.
     "mozaik-tiny": MozaikConfig(
@@ -106,7 +102,6 @@ PRESETS: dict[str, MozaikConfig] = {
         global_layers=2,
         global_heads=4,
         global_kv_heads=2,
-        split_projections=True,
     ),
 }
 

@@ -496,5 +496,24 @@
   farklarını denetler (`_architecture_diff`); mimari uyuşmuyorsa açık bir Türkçe `ResumeError`
   verir (checkpoint tek seferde okunur).
 
+### Mimari optimizasyonu (v0.8.30, 30 Aralık 2026)
+- **Birleştirilmiş projeksiyonlar:** `Attention` katmanındaki üç ayrı `wq`/`wk`/`wv` matrisi tek
+  bir `wqkv` projeksiyonunda birleştirildi; `SwiGLU` katmanındaki `w_gate` ve `w_up` matrisleri
+  tek bir `w_gate_up` projeksiyonunda birleştirildi (parametre sayısı sabit, GEMM çekirdek sayısı
+  ve bellek trafiği azaltıldı).
+- **Doğal SDPA GQA ve hızlı çekirdekler:** `Attention`, PyTorch'un doğal `enable_gqa=True`
+  desteğini kullanarak `repeat_interleave` kaynaklı ekstra KV kopyalarını kaldırdı (eski PyTorch
+  sürümlerinde otomatik geri dönüş korunur). `RMSNorm` fp32'de `F.rms_norm` çekirdeğini kullanır;
+  `RotaryEmbedding` blok düzeyinde `cos`/`sin` tablolarını önceden hesaplayıp önbellekler;
+  `CausalDWConv` eğitim yolunda `F.pad` ile gereksiz tensör birleştirmesinden kaçınır.
+- **Standart konuma özel decoder ve çıkarım dilim önbelleği:** Eski `split_projections=False`
+  dallasması kaldırılarak MegaByte tarzı konuma özel projeksiyonlar standart hale getirildi.
+  `Generator`, `summary_slots` (16 baytta bir) ve `unit_slots` (4 baytta bir) projeksiyonlarını
+  önceden hesaplayıp önbellekler; tekil bayt adımlarında gereksiz projeksiyon GEMM'i yapılmaz.
+- **Uyumluluk koruması:** `Trainer` (resume) ve `load_model` artık yalnızca yapılandırma farkını
+  değil, `state_dict` anahtar/şekil uyuşmazlıklarını da yakalayarak eski v1 pilot checkpoint'lerine
+  karşı açık Türkçe hata üretir. GitHub Release `mozaik-20m-v1` ve Hugging Face
+  `bilgicoderteam/Mozaik-20M-Pilot-Base` sayfalarına uyumluluk notu eklendi.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

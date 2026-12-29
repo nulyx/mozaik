@@ -19,7 +19,7 @@ class GlobalTransformer(nn.Module):
             for _ in range(cfg.global_layers)
         )
         self.norm = RMSNorm(cfg.d_global, cfg.norm_eps)
-        self.rope = RotaryEmbedding(cfg.head_dim, cfg.rope_theta)
+        self.rope = RotaryEmbedding(cfg.head_dim, cfg.rope_theta, cfg.max_blocks)
 
     def new_caches(self, batch: int, device, dtype) -> list[KVCache]:
         cfg = self.cfg

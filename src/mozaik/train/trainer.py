@@ -250,7 +250,6 @@ _ARCH_FIELDS = (
     "unit_kernel",
     "rope_theta",
     "norm_eps",
-    "split_projections",
 )
 
 
@@ -391,6 +390,16 @@ class Trainer:
                         "--checkpoint-dir verin ya da --no-resume kullanın (eski eğitim "
                         "previous-… klasörüne taşınır)."
                     )
+            saved_weights = state.get("model") or {}
+            expected_weights = self.model.state_dict()
+            if set(saved_weights) != set(expected_weights) or any(
+                saved_weights[k].shape != expected_weights[k].shape for k in expected_weights
+            ):
+                raise ResumeError(
+                    f"{resume} eski/uyumsuz bir model mimarisiyle kaydedilmiş; güncel kodla "
+                    "devam edilemez. Sıfırdan başlamak için yeni bir --checkpoint-dir verin ya da "
+                    "--no-resume kullanın (eski eğitim previous-… klasörüne taşınır)."
+                )
             previous = (state.get("extra") or {}).get("data_fingerprint")
             if previous and self.data_fingerprint and previous != self.data_fingerprint:
                 raise ResumeError(

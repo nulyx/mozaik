@@ -253,7 +253,13 @@ def load_model(
         cfg_dict = state["model_config"]
     cfg = MozaikConfig.from_dict(cfg_dict)
     model = MozaikModel(cfg)
-    model.load_state_dict(weights)
+    try:
+        model.load_state_dict(weights)
+    except RuntimeError as exc:
+        raise RuntimeError(
+            f"{path} dosyasındaki ağırlıklar güncel Mozaik mimarisiyle uyumlu değil "
+            "(v0.8.29 ve öncesi eski pilot checkpoint'leri v0.8.30+ kodla yüklenemez)."
+        ) from exc
     # Per PLAN.md: bf16/fp16 exported weights run as fp32 on CPU when no dtype is forced.
     target_dtype = dtype
     if target_dtype is None and dev.type == "cpu":
