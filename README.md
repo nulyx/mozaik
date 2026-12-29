@@ -13,7 +13,7 @@
 <br>
 
 ![Durum](https://img.shields.io/badge/durum-geliştirme-orange?style=for-the-badge)
-![Sürüm](https://img.shields.io/badge/sürüm-0.8.22-blue?style=for-the-badge)
+![Sürüm](https://img.shields.io/badge/sürüm-0.8.23-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=testler&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -123,6 +123,15 @@ Eğitmeden denemek için hazır model: [Hugging Face](https://huggingface.co/bil
 pip install -e ".[hf]"
 hf download bilgicoderteam/Mozaik-20M-Pilot-Base mozaik-20m-base.pt --local-dir checkpoints/pilot
 ```
+
+Tarayıcıda denemek için demo sayfası (model Hugging Face'ten kendiliğinden iner):
+
+```bash
+pip install -e ".[demo]"
+python scripts/demo/app.py       # http://127.0.0.1:7860 · --share: temporary public link
+```
+
+Ayrıntılar: [docs/kullanim/demo.md](docs/kullanim/demo.md)
 
 ### Base: Mozaik-300M
 
@@ -256,10 +265,11 @@ mozaik/
 │   ├── model/       encoder, transformer, decoder
 │   ├── train/       eğitim döngüsü
 │   ├── eval/        değerlendirme
-│   └── inference/   üretim, KV önbelleği
+│   ├── inference/   üretim, KV önbelleği
+│   └── demo/        tarayıcıda deneme (Gradio)
 ├── tests/
 ├── configs/      model ve eğitim ayarları (TOML)
-├── scripts/      data · pilot · base · sft · bash (tek komut)
+├── scripts/      data · pilot · base · sft · demo · bash (tek komut)
 ├── notebooks/    Colab: pilot, base ve SFT eğitimi
 └── docs/         tasarim · egitim · kullanim · gelistirme
 ```
@@ -274,6 +284,7 @@ cd mozaik
 pip install -e .                 # model, training, inference (with PyTorch)
 pip install -e ".[data]"         # + datasets, to download the training data
 pip install -e ".[hf]"           # + huggingface_hub, to download models from Hugging Face
+pip install -e ".[demo]"         # + gradio, for the browser demo
 pip install -e ".[dev]"          # + development tools
 ```
 

@@ -5,7 +5,7 @@ from pathlib import Path
 import mozaik
 
 ROOT = Path(__file__).resolve().parents[1]
-SUBPACKAGES = ["tokenizer", "data", "model", "train", "eval", "inference"]
+SUBPACKAGES = ["tokenizer", "data", "model", "train", "eval", "inference", "demo"]
 
 
 def test_version_matches_pyproject():

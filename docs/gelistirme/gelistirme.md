@@ -100,12 +100,14 @@ mozaik/
 │   ├── model/       # iki aşamalı encoder, global transformer, iki aşamalı decoder
 │   ├── train/       # eğitim döngüsü, checkpoint'ler, ara örnek çıktılar
 │   ├── eval/        # BPB, Türkçe ve İngilizce testler
-│   └── inference/   # önbellekli üretim, örnekleme, sohbet
+│   ├── inference/   # önbellekli üretim, örnekleme, sohbet
+│   └── demo/        # tarayıcıda deneme sayfası (Gradio)
 ├── tests/           # pytest testleri (paket yapısını izler)
 ├── configs/         # model ve eğitim yapılandırmaları (TOML)
 ├── notebooks/       # Colab: pilot, base ve SFT eğitimi (betikleri çalıştırır)
 ├── scripts/         # komut satırı betikleri (çalıştırma noktası)
 │   ├── data/  pilot/  base/  sft/   (her model: train, evaluate, generate/chat)
+│   ├── demo/        # app.py: Gradio demo sayfası
 │   └── bash/        # pilot.sh, base.sh, sft.sh: her şey tek komutla
 ├── docs/            # Türkçe belgeler
 │   ├── tasarim/     # veri, bayt girdisi, mimari

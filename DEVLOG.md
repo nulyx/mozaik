@@ -397,5 +397,13 @@
   `samples.json` ve İngilizce model kartı (Mozaik'in anlamı, mimari, kullanım, sınırlar, veri atıfları).
   BPB raporu henüz yok; pilot değerlendirmesinden sonra karta eklenecek.
 
+### Demo sayfası (v0.8.23, 29 Aralık 2026)
+- **Karar:** Gradio demosu repoda: `mozaik.demo` (sayfa, akışlı tamamlama, Hub'dan indirme),
+  `scripts/demo/app.py`, isteğe bağlı `[demo]` eki (`gradio`, `huggingface_hub`). Model verilmezse
+  pilot modeli Hugging Face'ten iner. Belge: `docs/kullanim/demo.md`.
+- Hugging Face Space açılamadı: ücretsiz CPU'da Gradio Space için kişisel hesapta PRO,
+  organizasyonda Team planı gerekiyor. Space kararı 300M aşamasına bırakıldı; demo HF'ye konmadı.
+- Model kartına "Quick start" eklendi: repoyu klonlamadan `pip install "mozaik[hf] @ git+…"`.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.

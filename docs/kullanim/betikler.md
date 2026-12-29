@@ -11,6 +11,7 @@ scripts/
 ├── pilot/   train.py  evaluate.py  generate.py      Mozaik-20M · configs/pilot.toml
 ├── base/    train.py  evaluate.py  generate.py      Mozaik-300M · configs/mozaik-300m-base.toml
 ├── sft/     train.py  evaluate.py  chat.py          Mozaik-300M sohbet · configs/mozaik-300m-sft.toml
+├── demo/    app.py                                tarayıcıda deneme (Gradio) · demo.md
 └── bash/    pilot.sh  base.sh  sft.sh              hepsi tek komutla
 ```
 
