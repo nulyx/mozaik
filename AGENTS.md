@@ -12,8 +12,10 @@ Mozaik üzerinde çalışan ajanlar için kurallar.
 4. **Sürüm:** `pyproject.toml` sürümünü anlamsal sürümlemeyle güncelle (özellik → minor,
    düzeltme → patch); `src/mozaik/__init__.py` içindeki `__version__` ile aynı tut.
    Yeni bağımlılığı `pyproject.toml`'a ekle.
-5. **Belgeler:** Davranış, mimari ya da kullanım değişince `docs/` ve gerekirse `README.md`'yi
-   güncelle. Kararları `DEVLOG.md`'ye tarihiyle yaz, aşamaları `PLAN.md`'de işaretle.
+5. **Belgeler ve raporlar:** `docs/` altındaki tüm `.md` dosyaları, `reports/` raporları ve
+   `README.md` projenin güncel durumuyla (mimari, parametre sayıları, ayarlar, kullanım) her zaman
+   uyumlu olmalı; kod veya davranış değişince ilgili belgeleri de güncelle. Kararları
+   `DEVLOG.md`'ye tarihiyle yaz, aşamaları `PLAN.md`'de işaretle.
 6. **Modüler yapı:** Her sorumluluk kendi alt paketinde (`src/mozaik/<alan>/`) ve kendi
    belgesinde olsun.
 7. **Bu dosya:** AGENTS.md'yi kısa ve net tut. Ayrıntılar `docs/`'a gider.
