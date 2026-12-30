@@ -129,13 +129,13 @@ Pilot küçük olduğu için örnekler şu sırayla gelişmeli; bu, modelin öğ
 
 Pilot ancak bunların hepsi sağlanınca başarılı sayılır:
 
-- [ ] Tüm testler geçiyor (özellikle nedensellik ve önbellekli üretim = önbelleksiz forward)
+- [x] Tüm testler geçiyor (özellikle nedensellik ve önbellekli üretim = önbelleksiz forward)
 - [ ] Eğitim kaybı düzgün düşüyor; ani çöküş ya da NaN yok
 - [ ] Doğrulama BPB'si eğitim kaybıyla uyumlu düşüyor (kayıp düşüp BPB düşmüyorsa sızıntı ya da ezber şüphesi)
-- [ ] Türkçe ve İngilizce BPB ayrı ayrı raporlanıyor
+- [x] Türkçe ve İngilizce BPB ayrı ayrı raporlanıyor (v2: TR 2,158 · EN 1,866)
 - [ ] Ara örnek çıktılar yukarıdaki sırayla gelişiyor; dil istemle uyumlu
 - [ ] Checkpoint'ten devam etme aynı kayıp eğrisini sürdürüyor
-- [ ] Çıkarım çalışıyor: `scripts/pilot/generate.py` metin üretiyor, Türkçe harfler bozulmuyor
+- [x] Çıkarım çalışıyor: `scripts/pilot/generate.py` metin üretiyor, Türkçe harfler bozulmuyor
 - [ ] Ölçümler kaydedildi: L4'te bayt/saniye, bellek, GradScaler davranışı
 - [ ] Kelime sınırlı bloklarla (`block_mode = "word"`, varsayılan) eğitilen pilot, sabit bloklu
   pilotla (`configs/pilot-fixed.toml`) karşılaştırıldı; iki pilotta blok içi konum tanısı okundu
@@ -179,3 +179,24 @@ pilotunda 5e-3 (L4, bf16) kararlı çalıştı. Büyük modellerde genelde daha 
 
 Sonuçlar (BPB eğrileri, örnek çıktılar, hız, bellek, seçilen öğrenme oranı) `DEVLOG.md`'ye ve
 `reports/pilot.md` dosyasına yazılır.
+
+## Sonuçlar: pilot v2
+
+Kelime sınırlı bloklarla (`configs/pilot.toml`) 6.242 adım. Model yayında:
+[Hugging Face](https://huggingface.co/bilgicoderteam/Mozaik-20M-Pilot-Base) ·
+[GitHub Releases](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v2).
+
+| Ölçüt (son adım, 6.242) | Değer |
+|---|--:|
+| Doğrulama BPB, Türkçe | **2,158** |
+| Doğrulama BPB, İngilizce | **1,866** |
+| Doğrulama BPB, toplam | **2,077** |
+| Son eğitim kaybı | 1,0838 nat/bayt (≈ 1,564 bit/bayt) |
+
+- Doğrulama BPB'si yalnızca gerçek metin baytlarını sayar (özel tokenler ve dolgu hariç); toplam,
+  kaynakları bayt sayısıyla ağırlıklandırır ve her kaynaktan ~1 MB alındığı için kaynaklar kabaca
+  eşit sayılır.
+- Eğitim kaybı son 10 adımın ortalaması ve eğitim karışımında ölçülüyor; doğrulama toplamıyla
+  doğrudan karşılaştırılamaz. Aradaki fark (~0,51 bit/bayt) kaynak bazında BPB ile incelenecek.
+- Henüz yok: `reports/pilot.md` (kaynak bazında BPB, testler, blok içi konum tanısı), kayıp ve BPB
+  eğrileri, sabit bloklu karşılaştırma pilotu.

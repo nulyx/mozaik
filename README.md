@@ -130,6 +130,8 @@ python scripts/pilot/generate.py                 # type your own prompts
 Eğitmeden denemek için hazır model: **pilot v2** (24,12M, kelime sınırlı bloklar)
 [Hugging Face](https://huggingface.co/bilgicoderteam/Mozaik-20M-Pilot-Base)'te ve [GitHub Releases](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v2)'ta. Eski v1 pilot güncel kodla açılmaz;
 dosyaları Hugging Face reposunun geçmişinde duruyor (`v0.8.29` / `37e8e7c` ile çalışır).
+Doğrulama BPB'si: **2,077** (Türkçe 2,158 · İngilizce 1,866); ayrıntılar:
+[docs/egitim/pilot.md](docs/egitim/pilot.md#sonuçlar-pilot-v2).
 
 ```bash
 pip install -e ".[hf]"

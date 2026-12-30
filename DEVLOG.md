@@ -547,6 +547,15 @@
   üretiyor; CPU'da ~370–460 bayt/s. BPB raporu henüz yok (`reports/pilot.md`).
 - README'lerdeki v1 uyumluluk notları ve `git checkout 37e8e7c` adımı kaldırıldı.
 
+### Pilot v2 sonuçları (30 Aralık 2026)
+- Son adımda (6.242) doğrulama BPB'si: TR **2,158** · EN **1,866** · toplam **2,077**. Son eğitim
+  kaybı 1,0838 nat/bayt (≈ 1,564 bit/bayt, son 10 adımın ortalaması).
+- Hugging Face model kartına, `mozaik-20m-v2` release notuna, `docs/egitim/pilot.md`'ye ("Sonuçlar:
+  pilot v2") ve README'lere eklendi. Pilot kontrol listesinde testler, TR/EN BPB ve çıkarım işaretlendi.
+- Not: eğitim kaybı ile doğrulama toplamı arasında ~0,51 bit/bayt fark var. Eğitim karışımında büyük
+  kaynaklar ağır basıyor, doğrulamada her kaynak ~1 MB; fark kaynak bazında BPB (`evaluate.py`) ile
+  incelenecek.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.
 

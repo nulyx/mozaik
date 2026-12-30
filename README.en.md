@@ -92,7 +92,7 @@ pip install -e ".[dev]"          # + development tools
 A ready-made model is available: **pilot v2** (24.12M, word-bounded blocks) on
 [Hugging Face](https://huggingface.co/bilgicoderteam/Mozaik-20M-Pilot-Base) and in [GitHub Releases](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v2). The old v1 pilot does not load with the
 current code; its files remain in the Hugging Face repository's history (they run with
-`v0.8.29` / `37e8e7c`).
+`v0.8.29` / `37e8e7c`). Validation BPB: **2.077** (Turkish 2.158 · English 1.866).
 
 ```bash
 pip install -e ".[hf]"
