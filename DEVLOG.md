@@ -553,3 +553,35 @@
 - Eski kalan maddeler: bf16 safetensors dışa aktarma hazır (v0.8.28); MTP ertelenenlerden çıktı
   (yalnızca hızlı çıkarım kullanımı erteleniyor); tam verinin indirilmesine v1 pilotundan sonra
   başlandığı yazıldı; gradient checkpointing hazır.
+
+### Belge yalıtımı ve küçük düzeltmeler (v0.8.32, 30 Aralık 2026)
+- **Sorun:** v0.8.31'deki belge maskesi yalnızca global transformer'ı ayırıyordu. Encoder/decoder
+  konvolüsyonları ve decoder'ın blok özeti belge sınırını geçiyor, paketli dizideki yeni belgenin
+  ilk 2–3 bloğu önceki belgeden etkileniyordu (minik modelde ilk blokta logit farkı ~0,45; mevcut
+  test encoder girdilerini eşitlediği için görmüyordu). Çıkarımda belge temiz başladığı için
+  eğitim ve çıkarım farklıydı.
+- **Karar:** Paketli dizideki her belge tek başına işlenmiş gibi hesaplanır: konvolüsyonlar sınırda
+  sıfır geçmişle başlar (`layers.Boundaries`; düzeltme yalnızca blok sınırlarında hesaplanır),
+  decoder'ın ilk bloğu, birimi ve baytı `block_start`/`unit_start`/`byte_start` alır, MTP aynı
+  sınırları kullanır. Fark artık float hatası düzeyinde (~4e-7; `tests/model/test_packing.py`).
+  Sınır konumunun kendi logit'i yeni bir dizinin 0. konumuyla aynıdır; hedefi (`<bos>` /
+  `<|system|>`) hiçbir kayıpta öğrenilmediği için sızıntı değildir, nedensellik testi buna göre
+  güncellendi.
+- **Maliyet:** İlk denemede (her katmanda iki tam boylu ek konvolüsyon) CPU'da +%23'tü; blok sınırı
+  başına düzeltmeyle +%2,2 (Mozaik-20M, 4.096 bayt, 8 belge, ileri + geri).
+- `MozaikConfig`: `byte_kernel − 1 ≤ 16` ve `unit_kernel − 1 ≤ 4` denetimi (konvolüsyon bir
+  bloktan geriye uzanmamalı).
+- **Muon:** Birleştirilmiş matrisler (QKV, SwiGLU gate/up, decoder'ın konuma özel `summary_proj` /
+  `unit_proj` yuvaları) v0.8.30'dan beri Muon'da tek matris olarak ortogonalleştiriliyordu; artık
+  her parça ayrı bir katman gibi (`fused_row_splits`). Test: birleştirilmiş matrisin güncellemesi,
+  parçaların ayrı ayrı güncellemesiyle aynı.
+- **Eğitim döngüsünde eşitlemeler:** Mikro adım başına `n.item()` / `ce_loss.item()`, adım başına
+  gradyan normu ve MTP kaybındaki `m_n.item()` kaldırıldı. Toplamlar GPU'da tutuluyor; kayıp ve
+  gradyan normu 10 adımda bir (`log_every`) okunuyor, çubuktaki kayıp da 10 adımda bir güncelleniyor.
+  Adım başına kalan eşitlemeler: fp16'da GradScaler'ın kendi denetimi, çok GPU'da `q` bayrağı.
+- **`ReduceOp.AVG`:** Hedef sayısı SUM ile toplanıp GPU sayısına bölünüyor (her backend'de çalışır).
+  Not: kurulu PyTorch 2.16'da gloo AVG'yi destekliyor, eski kod da 2 süreçli CPU eğitiminde çalıştı;
+  değişiklik `torch>=2.4`'ün eski sürümleri için. Yeni test: `torchrun` ile 2 CPU sürecinde base
+  eğitimi (`tests/test_scripts.py`).
+- `encoder.py` docstring'i düzeltildi: gömme artık çıkış katmanıyla paylaşılmıyor.
+- Parametre sayıları değişmedi (299,19M / 23,84M); v0.8.31 ile eğitilmiş checkpoint yok.

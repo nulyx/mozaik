@@ -694,8 +694,11 @@ class Trainer:
         last_ckpt = time.time()
         tokens_since = 0
         t0 = time.time()
-        history = []
+        history: list[float] = []
+        pending: list[torch.Tensor] = []  # per-step losses still on the device
+        grad_norm_t: torch.Tensor | None = None
         loss_value = float("nan")
+        postfix: dict[str, str] = {}
         val_bpb = None
         last_eval = -1
         results: dict = {}
@@ -710,14 +713,24 @@ class Trainer:
         ref_scale = float(max(cfg.seq_len * cfg.micro_batch * cfg.grad_accum, 1))
         weighted = cfg.grad_accum > 1 or self.d.world > 1
         use_mtp = self.model.cfg.mtp_depth > 0 and cfg.mtp_weight > 0.0
+
+        def flush() -> None:
+            """Copy pending losses to the host: one synchronization per log interval."""
+            nonlocal loss_value
+            if pending:
+                history.extend(torch.stack(pending).tolist())
+                pending.clear()
+                loss_value = history[-1]
+
         try:
             while self.step < self.total_steps:
                 self._maybe_enable_cooldown()
                 lr = self.lr_at(self.step)
                 for group in self.optimizer.param_groups:
                     group["lr"] = lr
-                total_nll = 0.0
-                total_targets = 0.0
+                # Sums stay on the device: no host synchronization inside the step.
+                step_nll = torch.zeros((), device=self.device, dtype=torch.float64)
+                step_targets = torch.zeros((), device=self.device, dtype=torch.float64)
                 for micro in range(cfg.grad_accum):
                     ids, mask = next(self.batches)
                     self.data_position += ids.shape[0] if cfg.stage != "sft" else 1
@@ -738,53 +751,48 @@ class Trainer:
                             mtp_logits=mtp_logits,
                             mtp_weight=cfg.mtp_weight if use_mtp else 0.0,
                         )
-                        n_val = float(n.item())
                         if not weighted:
                             self.scaler.scale(loss).backward()
                         else:
-                            self.scaler.scale(loss * (n_val / ref_scale)).backward()
-                    total_nll += ce_loss.item() * n_val
-                    total_targets += n_val
+                            self.scaler.scale(loss * (n / ref_scale)).backward()
+                    step_nll += ce_loss.detach().double() * n.double()
+                    step_targets += n.double()
                     tokens_since += ids.size
                 self.scaler.unscale_(self.optimizer)
                 if weighted:
-                    avg_targets = total_targets
+                    # Rescale so the step's gradient is the mean over all its targets.
+                    targets = step_targets
                     if self.d.world > 1:
-                        t_n = torch.tensor([total_targets], device=self.device, dtype=torch.float64)
-                        dist.all_reduce(t_n, op=dist.ReduceOp.AVG)
-                        avg_targets = float(t_n.item())
-                    if avg_targets > 0:
-                        corr = ref_scale / avg_targets
-                        if abs(corr - 1.0) > 1e-6:
-                            for p in self.model.parameters():
-                                if p.grad is not None:
-                                    p.grad.mul_(corr)
-                total_loss = total_nll / total_targets if total_targets > 0 else 0.0
-                grad_norm = torch.nn.utils.clip_grad_norm_(
-                    self.model.parameters(), cfg.grad_clip
-                ).item()
+                        targets = step_targets.clone()
+                        dist.all_reduce(targets)  # SUM works on every backend (AVG: NCCL only)
+                        targets = targets / self.d.world
+                    corr = (ref_scale / targets.clamp(min=1.0)).float()
+                    for p in self.model.parameters():
+                        if p.grad is not None:
+                            p.grad.mul_(corr)
+                grad_norm_t = torch.nn.utils.clip_grad_norm_(self.model.parameters(), cfg.grad_clip)
                 self.scaler.step(self.optimizer)
                 self.scaler.update()
                 self.optimizer.zero_grad(set_to_none=True)
                 self.step += 1
                 self._committed_position = self.data_position  # data of finished steps only
-                loss_value = total_loss
-                history.append(loss_value)
+                pending.append(step_nll / step_targets.clamp(min=1.0))
                 bar.update(1)
-                postfix = {"kayıp": f"{loss_value:.3f}", "bpb": f"{loss_value / LN2:.3f}"}
-                if val_bpb is not None:
-                    postfix["val_bpb"] = f"{val_bpb:.3f}"
-                postfix["lr"] = f"{lr:.1e}"
-                bar.set_postfix(postfix, refresh=False)
 
                 if self.step % cfg.log_every == 0 or self.step == self.total_steps:
+                    flush()
+                    postfix = {"kayıp": f"{loss_value:.3f}", "bpb": f"{loss_value / LN2:.3f}"}
+                    if val_bpb is not None:
+                        postfix["val_bpb"] = f"{val_bpb:.3f}"
+                    postfix["lr"] = f"{lr:.1e}"
+                    bar.set_postfix(postfix, refresh=False)
                     elapsed = max(time.time() - t0, 1e-9)
                     row = {
                         "step": self.step,
                         "loss": loss_value,
                         "bpb": loss_value / LN2,
                         "lr": lr,
-                        "grad_norm": grad_norm,
+                        "grad_norm": float(grad_norm_t),
                         "bytes_per_s": tokens_since * self.d.world / elapsed,
                         "scale": self.scaler.get_scale() if self.scaler.is_enabled() else None,
                     }
@@ -818,6 +826,7 @@ class Trainer:
         finally:
             stop.close()
             bar.close()
+        flush()
         if stopped:
             return self._stop(stopped, loss_value, history, results)
         if cfg.sample_every and self.step % cfg.sample_every:

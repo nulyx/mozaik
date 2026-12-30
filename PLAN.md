@@ -76,7 +76,7 @@ Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md)
 - [x] 0. Tasarım: veri setleri, girdi, mimari, eğitim (`docs/`)
 - [x] 1. Kod: bayt girdisi, veri hattı, model, eğitim, değerlendirme
 - [ ] 2. Pilot (Mozaik-20M): yalnızca bayt + 16×, ~2 GB veri, 1 × L4 ile, `scripts/pilot/` betikleriyle ([docs/pilot.md](docs/egitim/pilot.md)).
-  v1 eski mimariyle (`v0.8.16`) eğitilip yayınlandı; güncel mimariyle (`v0.8.31`) pilot v2, değerlendirme
+  v1 eski mimariyle (`v0.8.16`) eğitilip yayınlandı; güncel mimariyle (`v0.8.32`) pilot v2, değerlendirme
   raporu ve kontrol listesi bekleniyor.
 - [ ] 3. Ön eğitim (Mozaik-300M)
 - [ ] 4. SFT: iki dilli sohbet

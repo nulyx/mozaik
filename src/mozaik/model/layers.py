@@ -4,11 +4,15 @@ Convolution blocks take and return a *state* (the last ``kernel - 1`` inputs of 
 convolution). With ``state=None`` they behave like zero left padding, which is what
 training uses; during generation the state carries the recent history so that a single
 new position can be processed. The same code path serves both cases.
+
+Packed training sequences hold several documents. With :class:`Boundaries` a convolution
+starts every document with zero history, exactly like generation does for a fresh prompt.
 """
 
 from __future__ import annotations
 
 import math
+from typing import NamedTuple
 
 import torch
 import torch.nn.functional as F
@@ -61,6 +65,25 @@ class SwiGLU(nn.Module):
         return self.w_down(F.silu(gate) * up)
 
 
+class Boundaries(NamedTuple):
+    """Where packed documents start on one sequence level.
+
+    ``starts[b, j]`` is True when position ``j * period`` begins a new document (never for
+    ``j == 0``). Documents only start on block boundaries, so ``period`` is the block length
+    at that level: 16 bytes or 4 units.
+    """
+
+    starts: Tensor  # (B, n) bool
+    period: int
+
+    def positions(self, length: int) -> Tensor:
+        """(B, length) bool: True at the first position of every new document."""
+        b, n = self.starts.shape
+        out = torch.zeros(b, n * self.period, dtype=torch.bool, device=self.starts.device)
+        out[:, :: self.period] = self.starts
+        return out[:, :length]
+
+
 class CausalDWConv(nn.Module):
     """Depthwise causal 1D convolution over ``(batch, time, dim)`` inputs."""
 
@@ -70,17 +93,48 @@ class CausalDWConv(nn.Module):
         self.weight = nn.Parameter(torch.empty(dim, 1, kernel))
         self.bias = nn.Parameter(torch.zeros(dim))
 
-    def forward(self, x: Tensor, state: Tensor | None = None) -> tuple[Tensor, Tensor]:
+    def forward(
+        self, x: Tensor, state: Tensor | None = None, bounds: Boundaries | None = None
+    ) -> tuple[Tensor, Tensor]:
         d = x.shape[2]
         k = self.kernel
         if state is None:
             xs = F.pad(x.transpose(1, 2), (k - 1, 0))  # (B, D, k-1+T)
             y = F.conv1d(xs, self.weight, self.bias, groups=d).transpose(1, 2)
+            if bounds is not None:
+                y = y - self._leak(x, bounds).to(y.dtype)
             tail = xs[:, :, xs.shape[2] - (k - 1) :].transpose(1, 2).contiguous()
             return y, tail
+        if bounds is not None:
+            raise ValueError("document boundaries are only supported without a state")
         xs = torch.cat([state, x], dim=1)  # (B, k-1+T, D)
         y = F.conv1d(xs.transpose(1, 2), self.weight, self.bias, groups=d).transpose(1, 2)
         return y, xs[:, xs.shape[1] - (k - 1) :]
+
+    def _leak(self, x: Tensor, bounds: Boundaries) -> Tensor:
+        """What the first ``kernel - 1`` positions of each new document read from the
+        previous one; subtracting it starts every document with zero history.
+
+        Only those positions are computed: (kernel - 1)^2 / 2 multiply-adds per block
+        boundary, no full-length convolution and no host synchronization.
+        """
+        k, p = self.kernel, bounds.period
+        n = k - 1
+        if n > p:
+            raise ValueError("the kernel reaches past the previous block (kernel - 1 > period)")
+        b, t, d = x.shape
+        nb = -(-t // p)
+        xb = F.pad(x, (0, 0, 0, nb * p - t)).reshape(b, nb, p, d)
+        tail = xb[:, :-1, p - n :]  # last n positions before every block boundary
+        w = self.weight[:, 0].to(x.dtype)  # (D, k); tap i reads position t - (k - 1) + i
+        rows = []
+        for i in range(n):  # position i of the new block reads lags i+1..k-1 across the boundary
+            terms = [w[:, k - 1 - lag] * tail[:, :, n + i - lag] for lag in range(i + 1, k)]
+            rows.append(torch.stack(terms).sum(0))
+        starts = bounds.starts[:, 1:nb, None, None].to(x.dtype)
+        leak = torch.stack(rows, dim=2) * starts  # (B, nb-1, n, D)
+        leak = F.pad(leak, (0, 0, 0, p - n, 1, 0))  # (B, nb, p, D)
+        return leak.reshape(b, nb * p, d)[:, :t]
 
 
 class ConvBlock(nn.Module):
@@ -93,8 +147,10 @@ class ConvBlock(nn.Module):
         self.norm2 = RMSNorm(dim, eps)
         self.mlp = SwiGLU(dim, hidden)
 
-    def forward(self, x: Tensor, state: Tensor | None = None) -> tuple[Tensor, Tensor]:
-        h, new_state = self.conv(self.norm1(x), state)
+    def forward(
+        self, x: Tensor, state: Tensor | None = None, bounds: Boundaries | None = None
+    ) -> tuple[Tensor, Tensor]:
+        h, new_state = self.conv(self.norm1(x), state, bounds)
         x = x + h
         x = x + self.mlp(self.norm2(x))
         return x, new_state
@@ -103,17 +159,23 @@ class ConvBlock(nn.Module):
 class ConvStack(nn.Module):
     def __init__(self, layers: int, dim: int, hidden: int, kernel: int, eps: float) -> None:
         super().__init__()
+        self.kernel = kernel
         self.blocks = nn.ModuleList(ConvBlock(dim, hidden, kernel, eps) for _ in range(layers))
         self.gradient_checkpointing = False
 
-    def forward(self, x: Tensor, states: list[Tensor] | None = None) -> tuple[Tensor, list[Tensor]]:
+    def forward(
+        self, x: Tensor, states: list[Tensor] | None = None, bounds: Boundaries | None = None
+    ) -> tuple[Tensor, list[Tensor]]:
+        """``bounds``: where packed documents start (training); each starts from scratch."""
+        if bounds is not None and states is not None:
+            raise ValueError("document boundaries are only supported without states")
         new_states = []
         for i, block in enumerate(self.blocks):
             state = None if states is None else states[i]
             if self.gradient_checkpointing and self.training and state is None:
-                x, s = checkpoint(block, x, use_reentrant=False)
+                x, s = checkpoint(block, x, None, bounds, use_reentrant=False)
             else:
-                x, s = block(x, state)
+                x, s = block(x, state, bounds)
             new_states.append(s)
         return x, new_states
 

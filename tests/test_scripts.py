@@ -1,6 +1,7 @@
 """End-to-end smoke tests: every script in scripts/ on a toy corpus with the tiny config (CPU)."""
 
 import json
+import os
 import random
 import shutil
 import subprocess
@@ -153,6 +154,32 @@ def test_pilot_scripts(work):
         and "Hız ve bellek" in text
     )
     assert report.with_suffix(".json").exists()
+
+
+def test_base_training_on_two_processes(work):
+    """torchrun with 2 CPU processes (gloo): gradients weighted by targets across ranks."""
+    ckpt = work / "ddp_ckpt"
+    cmd = [
+        sys.executable,
+        "-m",
+        "torch.distributed.run",
+        "--standalone",
+        "--nproc_per_node=2",
+        str(ROOT / "scripts" / "base" / "train.py"),
+        *("--config", TINY, "--data-dir", str(work / "data"), "--checkpoint-dir", str(ckpt)),
+        *("--steps", "4", "--grad-accum", "2", "--sample-every", "0", "--eval-every", "0"),
+        "--quiet",
+        "--no-plot",
+    ]
+    env = {**os.environ, "OMP_NUM_THREADS": "1"}
+    proc = subprocess.run(
+        cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=600, env=env
+    )
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    assert (ckpt / "mozaik-tiny-base.pt").exists()
+    rows = [json.loads(line) for line in (ckpt / "log.jsonl").read_text().splitlines()]
+    last = [r for r in rows if "loss" in r][-1]
+    assert last["step"] == 4 and 0 < last["loss"] < 10 and last["grad_norm"] > 0
 
 
 def test_base_then_sft_scripts(work):

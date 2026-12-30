@@ -52,7 +52,7 @@ tam verinin bir alt kümesidir; tam veri hazırlanırken yeniden kullanılır.
 | Optimizer | Hibrit **Muon + AdamW** (`optimizer = "muon"`, ağırlık azaltma 0,1; `--optimizer adamw` ile değiştirilebilir) |
 | Öğrenme oranı | Tepe 1,5e-3 (küçük model daha yüksek oran kaldırır) |
 | Program | WSD: 300 adım ısınma → sabit → son %20'de azalma |
-| Yardımcı kayıplar | `z_loss_weight = 1e-4`, 1 adımlık MTP (`mtp_weight = 0.1`), belge-içi dikkat maskesi |
+| Yardımcı kayıplar | `z_loss_weight = 1e-4`, 1 adımlık MTP (`mtp_weight = 0.1`), belge yalıtımı |
 | Hassasiyet | bf16 (otomatik) |
 | Checkpoint | Her 1.000 adımda ve 15 dakikada bir; yarıda kalırsa otomatik devam |
 | Süre | ~2 saat (~1,06 adım/s) |

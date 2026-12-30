@@ -1,11 +1,19 @@
-"""Tests for v0.8.31 upgrades: doc masking, z-loss, untied lm_head, MTP, RoPE 100k + YaRN."""
+"""Tests for v0.8.31 upgrades: document boundaries, z-loss, untied lm_head, MTP, RoPE 100k + YaRN."""
 
 import pytest
 import torch
 
 from mozaik.inference import Generator
-from mozaik.model import MozaikModel, block_document_mask, get_config, lm_loss, training_loss
+from mozaik.model import (
+    MozaikModel,
+    block_document_mask,
+    default_loss_mask,
+    get_config,
+    lm_loss,
+    training_loss,
+)
 from mozaik.model.layers import RotaryEmbedding
+from mozaik.tokenizer.chat_template import encode_chat, with_system_prompt
 from mozaik.tokenizer.constants import BOS_ID, END_ID, EOS_ID, PAD_ID, SYSTEM_ID
 
 CFG = get_config("mozaik-tiny")
@@ -66,15 +74,25 @@ def test_document_boundary_mask_isolates_global_blocks(boundary_id):
 
 @pytest.mark.parametrize("boundary_id", [BOS_ID, SYSTEM_ID])
 @torch.no_grad()
-def test_document_boundary_mask_preserves_strict_causality(boundary_id):
-    """Changing ids[:, cut] to a boundary token must never affect logits[:, :cut+1]."""
+def test_document_boundary_preserves_causality(boundary_id):
+    """A boundary token at ids[:, cut] never affects logits[:, :cut].
+
+    The boundary position itself starts fresh (like position 0 of a new sequence); its
+    target is the boundary token, which no loss ever learns.
+    """
     m = _perturbed_model()
     torch.manual_seed(3)
     ids = torch.randint(0, 256, (1, 64))
     changed = ids.clone()
     changed[0, 32] = boundary_id
     a, b = m(ids), m(changed)
-    assert torch.allclose(a[:, :33], b[:, :33], atol=1e-5)
+    assert torch.allclose(a[:, :32], b[:, :32], atol=1e-5)
+    assert torch.allclose(b[:, 32], m(changed[:, 32:])[:, 0], atol=1e-5)
+    if boundary_id == BOS_ID:
+        assert not default_loss_mask(changed)[0, 32]
+    else:
+        chat = encode_chat(with_system_prompt([{"role": "user", "content": "x"}]))
+        assert chat.ids[0] == SYSTEM_ID and not chat.mask[0]
 
 
 @torch.no_grad()

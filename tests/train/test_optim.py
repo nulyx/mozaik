@@ -4,7 +4,12 @@ import torch
 
 from mozaik.model import MozaikModel, get_config
 from mozaik.train.checkpoint import load_checkpoint, save_checkpoint
-from mozaik.train.optim import MuonAdamW, build_muon_adamw, zeropower_via_newtonschulz5
+from mozaik.train.optim import (
+    MuonAdamW,
+    build_muon_adamw,
+    fused_row_splits,
+    zeropower_via_newtonschulz5,
+)
 from mozaik.train.trainer import Trainer, default_config
 
 from .test_trainer import _toy_corpus
@@ -106,3 +111,39 @@ def test_muon_training_and_checkpoint_resume(tmp_path):
     trainer = Trainer(cfg_no_mtp)
     assert all(not p.requires_grad for p in trainer.model.mtp.parameters())
     trainer.train()
+
+
+def test_muon_treats_fused_matrices_as_separate_layers():
+    """A fused (stacked) weight gets the same update as its parts would get on their own."""
+    torch.manual_seed(0)
+    parts = [torch.randn(rows, 8) for rows in (8, 4, 4)]
+    grads = [torch.randn_like(w) for w in parts]
+    separate = [torch.nn.Parameter(w.clone()) for w in parts]
+    fused = torch.nn.Parameter(torch.cat(parts))
+    for p, g in zip(separate, grads, strict=True):
+        p.grad = g.clone()
+    fused.grad = torch.cat(grads)
+    opt_sep = MuonAdamW([{"params": separate, "use_muon": True}], lr=0.1, weight_decay=0.0)
+    opt_fused = MuonAdamW(
+        [{"params": [fused], "use_muon": True}],
+        lr=0.1,
+        weight_decay=0.0,
+        row_splits={fused: (8, 4, 4)},
+    )
+    for _ in range(2):
+        opt_sep.step()
+        opt_fused.step()
+    assert torch.allclose(fused.detach(), torch.cat([p.detach() for p in separate]), atol=1e-6)
+
+
+def test_fused_row_splits_cover_every_fused_layer():
+    m = MozaikModel(get_config("mozaik-tiny"))
+    splits = fused_row_splits(m)
+    attn = m.global_model.layers[0].attn
+    assert splits[attn.wqkv.weight] == (attn.q_dim, attn.kv_dim, attn.kv_dim)
+    assert m.decoder.summary_proj.weight in splits and m.decoder.unit_proj.weight in splits
+    swiglu = [mod for mod in m.modules() if mod.__class__.__name__ == "SwiGLU"]
+    assert all(mod.w_gate_up.weight in splits for mod in swiglu)
+    for weight, rows in splits.items():
+        assert sum(rows) == weight.shape[0]
+    assert build_muon_adamw(m, lr=1e-3).row_splits.keys() == splits.keys()

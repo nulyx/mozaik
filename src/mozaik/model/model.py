@@ -14,6 +14,29 @@ from mozaik.model.layers import init_weights
 from mozaik.tokenizer.constants import BOS_ID, END_ID, EOS_ID, PAD_ID, SYSTEM_ID
 
 
+def document_starts(ids: Tensor, block_size: int) -> Tensor:
+    """(B, nb) bool: True where a block starts a document (``<bos>``) or a packed
+    conversation (``<|system|>``). Both always start on a block boundary."""
+    block_starts = ids[:, ::block_size]
+    return (block_starts == BOS_ID) | (block_starts == SYSTEM_ID)
+
+
+def _has_later_starts(starts: Tensor) -> bool:
+    """Whether any document starts after block 0 (always True while compiling)."""
+    if starts.shape[1] <= 1:
+        return False
+    return torch.compiler.is_compiling() or bool(starts[:, 1:].any())
+
+
+def _mask_from_starts(starts: Tensor) -> Tensor:
+    nb = starts.shape[1]
+    doc_ids = starts.cumsum(dim=1)
+    idx = torch.arange(nb, device=starts.device)
+    causal = idx[:, None] >= idx[None, :]
+    same_doc = doc_ids[:, :, None] == doc_ids[:, None, :]
+    return (same_doc & causal)[:, None, :, :]
+
+
 def block_document_mask(ids: Tensor, block_size: int) -> Tensor | None:
     """Build a causal block-level attention mask that isolates packed documents/conversations.
 
@@ -21,18 +44,8 @@ def block_document_mask(ids: Tensor, block_size: int) -> Tensor | None:
     SFT conversation starts with ``<|system|>`` on a block boundary. Returns ``None`` when
     the sequence contains a single document so SDPA takes the fast ``is_causal=True`` path.
     """
-    block_starts = ids[:, ::block_size]
-    nb = block_starts.shape[1]
-    if nb <= 1:
-        return None
-    is_new_doc = (block_starts == BOS_ID) | (block_starts == SYSTEM_ID)
-    if not torch.compiler.is_compiling() and not bool(is_new_doc[:, 1:].any()):
-        return None
-    doc_ids = is_new_doc.cumsum(dim=1)
-    idx = torch.arange(nb, device=ids.device)
-    causal = idx[:, None] >= idx[None, :]
-    same_doc = doc_ids[:, :, None] == doc_ids[:, None, :]
-    return (same_doc & causal)[:, None, :, :]
+    starts = document_starts(ids, block_size)
+    return _mask_from_starts(starts) if _has_later_starts(starts) else None
 
 
 class MozaikModel(nn.Module):
@@ -41,6 +54,10 @@ class MozaikModel(nn.Module):
     ``forward(ids)`` returns logits aligned with ``ids``: ``logits[:, t]`` predicts
     ``ids[:, t]`` from ``ids[:, :t]``. The shift happens inside the model, so the
     targets of the loss are the input ids themselves.
+
+    Packed sequences are split at ``<bos>`` / ``<|system|>`` blocks: every document is
+    computed exactly as if it stood alone (as in generation). The only exception is the
+    boundary position itself, whose target (``<bos>`` / ``<|system|>``) is never learned.
     """
 
     def __init__(self, cfg: MozaikConfig) -> None:
@@ -102,10 +119,15 @@ class MozaikModel(nn.Module):
         if t > self.cfg.max_seq_len:
             raise ValueError(f"sequence length {t} exceeds max_seq_len {self.cfg.max_seq_len}")
         x = self.embed(ids)
-        u_enc, blocks = self.encoder(x)
-        doc_mask = block_document_mask(ids, self.cfg.block_size)
+        starts = document_starts(ids, self.cfg.block_size)
+        doc_mask = doc_starts = None
+        if _has_later_starts(starts):
+            doc_mask = _mask_from_starts(starts)
+            doc_starts = starts.clone()
+            doc_starts[:, 0] = False  # position 0 already starts from scratch
+        u_enc, blocks = self.encoder(x, doc_starts)
         h = self.global_model(blocks, attn_mask=doc_mask)
-        y = self.decoder(h, u_enc, x)
+        y = self.decoder(h, u_enc, x, doc_starts)
         logits = self.logits_from_features(y)
         if not return_mtp:
             return logits
@@ -115,7 +137,7 @@ class MozaikModel(nn.Module):
             shift = d + 1
             if t <= shift:
                 break
-            h_mtp = mod(h_mtp[:, :-1], x[:, shift - 1 : -1])
+            h_mtp = mod(h_mtp[:, :-1], x[:, shift - 1 : -1], doc_starts)
             mtp_logits.append(self.logits_from_features(h_mtp))
         return logits, mtp_logits
 
@@ -170,7 +192,7 @@ def training_loss(
 
     if mtp_logits and mtp_weight > 0.0:
         mtp_sum = logits_f.new_zeros(())
-        mtp_count = 0
+        mtp_count = logits_f.new_zeros(())
         for d, m_logits in enumerate(mtp_logits):
             shift = d + 1
             m_tgt = targets[:, shift:]
@@ -179,14 +201,12 @@ def training_loss(
             for k in range(shift):
                 prev_tok = targets[:, k : targets.shape[1] - shift + k]
                 m_mask &= (prev_tok != PAD_ID) & (prev_tok != EOS_ID) & (prev_tok != END_ID)
+            # Without targets ``m_loss`` is 0 but stays in the graph (zero gradient), so DDP
+            # never sees unused MTP parameters. No host synchronization.
             m_loss, m_n = lm_loss(m_logits, m_tgt, m_mask)
-            if m_n.item() > 0:
-                mtp_sum = mtp_sum + m_loss
-                mtp_count += 1
-            else:
-                # Keep graph connected (zero gradient) so DDP never sees unused MTP params.
-                mtp_sum = mtp_sum + m_logits.float().sum() * 0.0
-        total = total + (mtp_weight * (mtp_sum / mtp_count) if mtp_count > 0 else mtp_sum)
+            mtp_sum = mtp_sum + m_loss
+            mtp_count = mtp_count + (m_n > 0).to(mtp_count.dtype)
+        total = total + mtp_weight * mtp_sum / mtp_count.clamp(min=1.0)
 
     return total, ce_loss, n
 

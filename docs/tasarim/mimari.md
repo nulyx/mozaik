@@ -100,7 +100,7 @@ Llama tarzı standart decoder (hece tasarımıyla aynı):
 
 - Ön normalizasyon (`F.rms_norm`, fp32), bias yok
 - Önbellekli RoPE (θ = 100.000) + isteğe bağlı YaRN bağlam uzatma (`rope_scale > 1.0`), 1.024 blok pozisyonu
-- Paketli eğitimde/SFT'de belge-içi dikkat maskesi (`<bos>` ve `<|system|>` sınırlarında önceki belgelere dikkat kapatılır; tek belgede hızlı `is_causal=True` yolu kullanılır)
+- Paketli eğitimde/SFT'de belge-içi dikkat maskesi (`<bos>` ve `<|system|>` sınırlarında önceki belgelere dikkat kapatılır; tek belgede hızlı `is_causal=True` yolu kullanılır). Yerel katmanlar da sınırı geçmez (aşağıda "Paketli dizilerde belge yalıtımı")
 - Birleştirilmiş QKV projeksiyonu (`wqkv`) ve GQA: 16 sorgu head'i, 4 KV head'i, head boyutu 64
 - QK-norm
 - Birleştirilmiş kapılı SwiGLU MLP (`w_gate_up` + `w_down`)
@@ -203,9 +203,29 @@ loss = cross_entropy(logits, targets, ignore_index=PAD)
 - Kayıp, `z_loss` (`1e-4`) ve RMSNorm fp32'de hesaplanır; loglanan kayıp ve BPB saf cross-entropy'dir.
 - Optimizatör: ön eğitimde hibrit **Muon + AdamW** (`optimizer = "muon"`, 2B gizli matrislerde 5
   adımlık Newton-Schulz ortogonalizasyonu, diğer parametrelerde AdamW); SFT'de **AdamW** (veya
-  `--optimizer adamw|muon`).
+  `--optimizer adamw|muon`). Hız için birleştirilmiş matrislerin (QKV, SwiGLU gate/up, decoder'ın
+  konuma özel yuvaları) her parçası Muon'da ayrı bir katman gibi ortogonalleştirilir.
 - Ağırlıklar: normal dağılım, std 0,02. Artık dallarının çıkış projeksiyonları: std 0,02 / √(2 × katman).
 - RMSNorm ağırlıkları 1; başlangıç vektörü std 0,02.
+
+### Paketli dizilerde belge yalıtımı
+
+Ön eğitimde 16.384 baytlık bir dizide birkaç belge, paketli SFT'de birkaç konuşma arka arkaya
+durur. Her belge `<bos>`, her konuşma `<|system|>` ile bir blok sınırında başlar ve eğitimde tek
+başına işlenmiş gibi hesaplanır; yani üretimdeki temiz başlangıçla aynıdır:
+
+- Global transformer: belge-içi dikkat maskesi.
+- Encoder ve decoder konvolüsyonları: yeni belgenin ilk `kernel − 1` konumu önceki belgeyi okumaz
+  (`layers.Boundaries`). Düzeltme yalnızca blok sınırlarında hesaplanır; Mozaik-20M'de CPU'da ölçülen
+  ek maliyet ~%2.
+- Decoder'da belgenin ilk bloğu, birimi ve baytı önceki belgenin çıktıları yerine `block_start`,
+  `unit_start` ve `byte_start` vektörlerini alır. MTP başlığı da aynı sınırları kullanır.
+- Tek istisna sınır konumunun kendisidir: hedefi (`<bos>` / `<|system|>`) hiçbir kayıpta öğrenilmez.
+- Koşul: konvolüsyonlar bir bloktan geriye uzanmaz (`byte_kernel − 1 ≤ 16`, `unit_kernel − 1 ≤ 4`);
+  `MozaikConfig` bunu denetler.
+
+Testler `tests/model/test_packing.py`'dedir: paketli dizideki her belge, tek başına çalıştırılan
+belgeyle aynı logit'leri verir.
 
 ## Üretim
 

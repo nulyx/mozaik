@@ -4,6 +4,10 @@
 5-step quintic Newton-Schulz iteration and matched-RMS scaling so the same learning rate
 works as AdamW). Embeddings, output heads, 1D norms/biases, and 3D depthwise convolutions
 are updated with decoupled AdamW.
+
+Some ``nn.Linear`` layers hold several matrices stacked by rows for speed (fused Q/K/V,
+fused SwiGLU gate/up, per-slot decoder projections). Muon orthogonalizes each of those
+matrices separately, as if they were separate layers (``fused_row_splits``).
 """
 
 from __future__ import annotations
@@ -36,12 +40,43 @@ def zeropower_via_newtonschulz5(g: Tensor, steps: int = 5) -> Tensor:
     return x
 
 
+def _muon_update(update: Tensor, ns_steps: int, splits: tuple[int, ...] | None) -> Tensor:
+    """Orthogonalized, RMS-matched update; row blocks in ``splits`` are handled separately."""
+    parts = update.split(list(splits), dim=0) if splits else (update,)
+    out = []
+    for part in parts:
+        # Moonlight / Kimi K2 RMS scaling so Muon shares AdamW's learning-rate scale.
+        scale = 0.2 * math.sqrt(max(part.shape[0], part.shape[1]))
+        out.append(zeropower_via_newtonschulz5(part, steps=ns_steps) * scale)
+    return out[0] if len(out) == 1 else torch.cat(out, dim=0)
+
+
+def fused_row_splits(model: nn.Module) -> dict[Tensor, tuple[int, ...]]:
+    """Row splits of fused weight matrices: parameter -> sizes of its stacked matrices."""
+    from mozaik.model.decoder import LocalDecoder
+    from mozaik.model.layers import Attention, SwiGLU
+
+    splits: dict[Tensor, tuple[int, ...]] = {}
+    for module in model.modules():
+        if isinstance(module, Attention):
+            splits[module.wqkv.weight] = (module.q_dim, module.kv_dim, module.kv_dim)
+        elif isinstance(module, SwiGLU):
+            hidden = module.w_gate_up.out_features // 2
+            splits[module.w_gate_up.weight] = (hidden, hidden)
+        elif isinstance(module, LocalDecoder):
+            cfg = module.cfg
+            splits[module.summary_proj.weight] = (cfg.d_unit,) * cfg.units_per_block
+            splits[module.unit_proj.weight] = (cfg.d_byte,) * cfg.unit_size
+    return splits
+
+
 class MuonAdamW(Optimizer):
     """Single optimizer combining Muon (for 2D hidden matrices) and AdamW (for all other params).
 
     Parameter groups with ``use_muon=True`` use Muon; groups with ``use_muon=False`` use
     decoupled AdamW. Keeping both inside one ``Optimizer`` preserves native compatibility
     with ``GradScaler``, LR schedulers, DDP, and checkpoint ``state_dict`` resume.
+    ``row_splits`` maps fused Muon parameters to the row sizes of their stacked matrices.
     """
 
     def __init__(
@@ -54,7 +89,9 @@ class MuonAdamW(Optimizer):
         ns_steps: int = 5,
         betas: tuple[float, float] = (0.9, 0.95),
         eps: float = 1e-8,
+        row_splits: dict[Tensor, tuple[int, ...]] | None = None,
     ) -> None:
+        self.row_splits = dict(row_splits or {})
         defaults = {
             "lr": lr,
             "weight_decay": weight_decay,
@@ -91,12 +128,10 @@ class MuonAdamW(Optimizer):
                     buf = state["momentum_buffer"]
                     buf.lerp_(g, 1.0 - beta)
                     update = g.lerp(buf, beta) if nesterov else buf
-                    ortho = zeropower_via_newtonschulz5(update, steps=ns_steps).to(p.dtype)
-                    # Moonlight / Kimi K2 RMS scaling so Muon shares AdamW's learning-rate scale.
-                    rms_scale = 0.2 * math.sqrt(max(p.shape[0], p.shape[1]))
+                    ortho = _muon_update(update, ns_steps, self.row_splits.get(p)).to(p.dtype)
                     if wd:
                         p.mul_(1.0 - lr * wd)
-                    p.add_(ortho, alpha=-lr * rms_scale)
+                    p.add_(ortho, alpha=-lr)
             else:
                 beta1, beta2 = group["betas"]
                 eps = group["eps"]
@@ -159,4 +194,5 @@ def build_muon_adamw(
         momentum=muon_momentum,
         ns_steps=ns_steps,
         betas=(beta1, beta2),
+        row_splits=fused_row_splits(model),
     )

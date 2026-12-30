@@ -57,6 +57,12 @@ class MozaikConfig:
             raise ValueError("rope_scale must be >= 1.0")
         if self.mtp_depth < 0:
             raise ValueError("mtp_depth must be >= 0")
+        # Packed documents start on block boundaries; keeping each document's convolutions
+        # inside the document (layers.Boundaries) needs starts >= kernel - 1 apart.
+        if not 1 <= self.byte_kernel <= self.block_size + 1:
+            raise ValueError("byte_kernel must be between 1 and block_size + 1")
+        if not 1 <= self.unit_kernel <= self.units_per_block + 1:
+            raise ValueError("unit_kernel must be between 1 and units_per_block + 1")
 
     @property
     def block_size(self) -> int:

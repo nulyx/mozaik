@@ -42,10 +42,10 @@ Modele dili öğreten ana eğitim. Girdi, [veri.md](../tasarim/veri.md)'deki kar
 | Global batch | Hedef ~60 dizi × 16.384 ≈ **~1M bayt**; ayardaki GPU başına 4 dizi buna 15 GPU'da ulaşır (`notebooks/base_train.ipynb` biriktirmeyi kendisi hesaplar) |
 | Toplam | ~26,7 milyar bayt (parametre başına ~90; %50 TR, %50 EN) |
 | Adım sayısı | ~27 bin |
-| Optimizer | Hibrit **Muon + AdamW** (`optimizer = "muon"`: 2B gizli matrislerde 5 adımlık Newton-Schulz Muon, diğer parametrelerde AdamW β₁ 0,9, β₂ 0,95), ağırlık azaltma 0,1 |
+| Optimizer | Hibrit **Muon + AdamW** (`optimizer = "muon"`: 2B gizli matrislerde 5 adımlık Newton-Schulz Muon, birleştirilmiş matrislerin her parçası ayrı; diğer parametrelerde AdamW β₁ 0,9, β₂ 0,95), ağırlık azaltma 0,1 |
 | Öğrenme oranı | Tepe 4e-4 |
 | Program | WSD: 1.000 adım ısınma → sabit → son %10'da doğrusal azalma |
-| Yardımcı kayıp ve maske | `z_loss_weight = 1e-4`, 1 adımlık MTP (`mtp_weight = 0.1`), `<bos>` sınırlarında belge-içi dikkat maskesi |
+| Yardımcı kayıp ve maske | `z_loss_weight = 1e-4`, 1 adımlık MTP (`mtp_weight = 0.1`), `<bos>` sınırlarında belge yalıtımı (dikkat maskesi ve yerel katmanlar; [mimari.md](../tasarim/mimari.md)) |
 | Gradyan kırpma | 1,0 |
 | Checkpoint | 30 dakikada bir + her aşama sonunda |
 
@@ -89,7 +89,7 @@ Base modeli soru-cevap ve sohbet formatına alıştırır. Girdi, [veri.md](../t
 | Tur | 2–3 |
 | Öğrenme oranı | Tepe 2e-5, 100 adım ısınma, kosinüs azalma |
 | Global batch | ~64 konuşma |
-| Dizi | 16.384 baytı aşan konuşmalar elenir. Uzunluğa göre gruplama (bucketing) varsayılan açıktır; `pack_sft = true` kısa konuşmaları 16 bayt blok sınırlarında arka arkaya paketler ve `<\|system\|>` sınırında belge-içi dikkat maskesi uygular. |
+| Dizi | 16.384 baytı aşan konuşmalar elenir. Uzunluğa göre gruplama (bucketing) varsayılan açıktır; `pack_sft = true` kısa konuşmaları 16 bayt blok sınırlarında arka arkaya paketler ve `<\|system\|>` sınırında konuşmaları birbirinden yalıtır (dikkat maskesi ve yerel katmanlar). |
 
 ### Çalıştırma
 
@@ -199,7 +199,8 @@ src/mozaik/cli/     # scripts/{data,pilot,base,sft} betiklerinin ortak kodu
 
 ## İzleme
 
-- Her adımda (çubukta): kayıp, BPB, son doğrulama BPB'si, öğrenme oranı, kalan süre.
+- Çubukta: kalan süre her adımda; kayıp, BPB, son doğrulama BPB'si ve öğrenme oranı 10 adımda bir.
+  Eğitim döngüsü adım içinde GPU'yu beklemez; kayıp ve gradyan normu GPU'dan 10 adımda bir okunur.
 - `log.jsonl`'da 10 adımda bir: kayıp, BPB, gradyan normu, öğrenme oranı, saniyedeki bayt, GradScaler ölçeği.
 - `eval_every` adımda bir: dil ve kaynak bazında doğrulama BPB'si; `sample_every` adımda bir örnek çıktılar.
 - Kayıp birden düşerse nedensellik sızıntısından şüphelenilir ve test çalıştırılır.
