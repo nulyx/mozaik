@@ -142,8 +142,8 @@ resumes. Colab notebooks: [`pilot_train`](notebooks/pilot_train.ipynb) ·
 |:-:|:--|:-:|
 | 0 | Design: data, input, architecture, training | Done |
 | 1 | Code: byte input, data pipeline, model, training, inference, evaluation, scripts | Done |
-| 2 | Pilot (Mozaik-20M, bytes + 16×, ~2 GB, 1 × L4) | Done |
-| 3 | Pretraining: Mozaik-300M | Next |
+| 2 | Pilot (Mozaik-20M, bytes + 16×, ~2 GB, 1 × L4) | Next: v2 (v1 done with the old architecture) |
+| 3 | Pretraining: Mozaik-300M | Pending |
 | 4 | Chat fine-tuning (SFT) | Pending |
 | 5 | Comparison and report | Pending |
 | 6 | Release on Hugging Face and demo | Pending |

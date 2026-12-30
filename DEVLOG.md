@@ -539,3 +539,17 @@
 
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.
+
+### PLAN durum düzeltmeleri (30 Aralık 2026)
+- **Karar:** Pilot aşaması yeniden açık. v1 pilotu eski mimariyle (`v0.8.16`) eğitilip yayınlandı;
+  güncel mimari (`v0.8.31`) henüz hiç eğitilmedi, `docs/egitim/pilot.md` kontrol listesi ve
+  `reports/pilot.md` yok. `PLAN.md` ve README yol haritasında pilot "Sıradaki: v2", 300M ön eğitimi
+  "Bekliyor".
+- `PLAN.md` kod aşamaları tablosu güncellendi: veri hattı Tamam (pilot verisi hazırlandı); çıkarım,
+  değerlendirme ve pilot satırları v1/v2 ayrımıyla.
+- Global batch: `mozaik-300m-base.toml`'daki GPU başına 2 × 2 = 4 dizi ~1M bayta ancak 15 GPU'da
+  ulaşıyor (15 × T4 planından kalma). `PLAN.md` ve `docs/egitim/egitim.md` buna göre düzeltildi;
+  başka GPU sayısında `--grad-accum` elle verilir, base notebook'u kendisi hesaplar.
+- Eski kalan maddeler: bf16 safetensors dışa aktarma hazır (v0.8.28); MTP ertelenenlerden çıktı
+  (yalnızca hızlı çıkarım kullanımı erteleniyor); tam verinin indirilmesine v1 pilotundan sonra
+  başlandığı yazıldı; gradient checkpointing hazır.

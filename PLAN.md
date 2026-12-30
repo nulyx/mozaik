@@ -37,7 +37,10 @@ Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md)
 - Eğitim sırasında belirli aralıklarla TR ve EN örnek çıktılar üretilir.
 - Donanım: pilot **1 × L4**; base ve SFT için henüz belli değil. Birden fazla GPU'da veri paralelliği (DDP).
 - GPU'ya göre bf16 ya da fp16 + GradScaler, torch.compile, hibrit Muon + AdamW (SFT'de AdamW), WSD öğrenme oranı programı, `z_loss`, 1 adımlık MTP.
-- Global batch ~1M bayt, ~27 bin adım. Checkpoint 30 dakikada bir.
+- Global batch hedefi ~1M bayt (~60 dizi), ~27 bin adım. `mozaik-300m-base.toml`'daki GPU başına
+  2 × 2 = 4 dizi bu hedefe ancak 15 GPU'da ulaşır; başka GPU sayısında `--grad-accum` elle verilir
+  (`notebooks/base_train.ipynb` kendisi hesaplar). Adım sayısı (`steps = "auto"`) gerçek batch'e göre
+  hesaplanır. Checkpoint 30 dakikada bir.
 - Ayrıntılar: [docs/egitim.md](docs/egitim/egitim.md) · Değerlendirme: [docs/degerlendirme.md](docs/kullanim/degerlendirme.md)
 
 ### Hassasiyet ve kayıt biçimi
@@ -49,15 +52,15 @@ Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md)
 
 | Model | Yayınlanan | Not |
 |---|---|---|
-| Pilot (20M) | fp32 `.pt` + safetensors (91 MB) | Yayında; ayrı bf16 kopya gerekmez |
+| Pilot (20M) | fp32 `.pt` + safetensors (91 MB) | v1 yayında (eski mimari, güncel kodla çalışmaz); ayrı bf16 kopya gerekmez |
 | Base (300M) | **bf16 safetensors** (~590 MB) + **fp32** (1,18 GB) | bf16 çıkarım için, fp32 ince ayar için |
 | SFT (300M) | **bf16 safetensors** (~590 MB) | fp32 kopya arşivde kalır |
 
 - SFT, base'in **fp32** dosyasından başlar (bf16'dan değil).
 - int8 dosyası kaydedilmez; `--precision int8` yüklerken oluşturur. bf16 dosya CPU'da fp32'ye
   çevrilerek çalışır.
-- Base yayınından önce: dışa aktarmaya bf16 safetensors seçeneği; fp32 ve bf16 BPB farkı ölçülüp
-  model kartına yazılır.
+- bf16 safetensors dışa aktarma hazır (`export_safetensors`, v0.8.28). Base yayınından önce fp32 ve
+  bf16 BPB farkı ölçülüp model kartına yazılır.
 
 ### Çıkarım
 - KV önbelleği (~25 MB, tam bağlam), konvolüsyon durum önbelleği, ön doldurma, akışlı UTF-8 çözme,
@@ -72,7 +75,9 @@ Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md)
 
 - [x] 0. Tasarım: veri setleri, girdi, mimari, eğitim (`docs/`)
 - [x] 1. Kod: bayt girdisi, veri hattı, model, eğitim, değerlendirme
-- [x] 2. Pilot (Mozaik-20M): yalnızca bayt + 16×, ~2 GB veri, 1 × L4 ile, `scripts/pilot/` betikleriyle ([docs/pilot.md](docs/egitim/pilot.md))
+- [ ] 2. Pilot (Mozaik-20M): yalnızca bayt + 16×, ~2 GB veri, 1 × L4 ile, `scripts/pilot/` betikleriyle ([docs/pilot.md](docs/egitim/pilot.md)).
+  v1 eski mimariyle (`v0.8.16`) eğitilip yayınlandı; güncel mimariyle (`v0.8.31`) pilot v2, değerlendirme
+  raporu ve kontrol listesi bekleniyor.
 - [ ] 3. Ön eğitim (Mozaik-300M)
 - [ ] 4. SFT: iki dilli sohbet
 - [ ] 5. Karşılaştırma ve rapor: BPB, hız, testler, sohbet kalitesi
@@ -85,28 +90,31 @@ Her aşama kendi testleriyle biter. Sürüm, aşama tamamlanınca yükseltilir.
 | # | Aşama | Konum | Sürüm | Bitti sayılması için | Durum |
 |---:|---|---|---|---|:-:|
 | 1 | Bayt girdisi: `encode`/`decode`, özel tokenler, sohbet şablonu, blok hizalaması | `src/mozaik/tokenizer/` | 0.2.0 | Kayıpsızlık ve hizalama testleri geçer | Tamam |
-| 2 | Veri hattı: akışla okuma, temizlik, tekrar ayıklama, `uint8` dosyalar + dizin, veri yükleyici | `src/mozaik/data/`, `scripts/data/download.py`, `scripts/data/process.py` | 0.3.0 | ~2 GB pilot verisi hazır | Kısmen: kod hazır, veri hazırlanacak |
+| 2 | Veri hattı: akışla okuma, temizlik, tekrar ayıklama, `uint8` dosyalar + dizin, veri yükleyici | `src/mozaik/data/`, `scripts/data/download.py`, `scripts/data/process.py` | 0.3.0 | ~2 GB pilot verisi hazır | Tamam: pilot verisi hazırlandı, v1 pilotunda kullanıldı |
 | 3 | Model: katmanlar, iki aşamalı encoder, global transformer, iki aşamalı decoder | `src/mozaik/model/` | 0.4.0 | Şekil, parametre ve nedensellik testleri geçer | Tamam |
 | 4 | Eğitim döngüsü: DDP, fp16 + GradScaler, WSD, checkpoint, tqdm, ara örnek çıktılar | `src/mozaik/train/`, `scripts/{pilot,base,sft}/train.py`, `configs/` | 0.5.0 | Tek GPU'da minik eğitimde kayıp düşer; checkpoint'ten devam çalışır | Tamam: CPU'da doğrulandı |
-| 5 | Çıkarım: KV ve konvolüsyon önbelleği, örnekleme, akışlı UTF-8, sohbet | `src/mozaik/inference/`, `scripts/{pilot,base}/generate.py`, `scripts/sft/chat.py` | 0.6.0 | Önbellekli üretim = önbelleksiz forward; pilot model metin üretir | Kısmen: eşdeğerlik doğrulandı, pilot bekleniyor |
-| 6 | Değerlendirme: dil ve kaynak bazında BPB, TR/EN testler, sohbet seti | `src/mozaik/eval/`, `scripts/{pilot,base,sft}/evaluate.py` | 0.7.0 | Pilot modeli uçtan uca değerlendirilir | Kısmen: kod hazır, pilot bekleniyor |
-| 7 | Pilot (Mozaik-20M, bayt + 16×): uçtan uca deneme, ara örnek çıktılar | `configs/pilot.toml`, `notebooks/pilot_train.ipynb`, `scripts/pilot/` (1 × L4) | 0.8.0 | [docs/pilot.md](docs/egitim/pilot.md) kontrol listesi tamam | Kısmen: betikler hazır, çalıştırılacak |
+| 5 | Çıkarım: KV ve konvolüsyon önbelleği, örnekleme, akışlı UTF-8, sohbet | `src/mozaik/inference/`, `scripts/{pilot,base}/generate.py`, `scripts/sft/chat.py` | 0.6.0 | Önbellekli üretim = önbelleksiz forward; pilot model metin üretir | Kısmen: eşdeğerlik doğrulandı; v1 pilot metin üretti (eski mimari), güncel mimaride pilot v2 bekleniyor |
+| 6 | Değerlendirme: dil ve kaynak bazında BPB, TR/EN testler, sohbet seti | `src/mozaik/eval/`, `scripts/{pilot,base,sft}/evaluate.py` | 0.7.0 | Pilot modeli uçtan uca değerlendirilir | Kısmen: kod hazır; pilot raporu (`reports/pilot.md`) henüz üretilmedi |
+| 7 | Pilot (Mozaik-20M, bayt + 16×): uçtan uca deneme, ara örnek çıktılar | `configs/pilot.toml`, `notebooks/pilot_train.ipynb`, `scripts/pilot/` (1 × L4) | 0.8.0 | [docs/pilot.md](docs/egitim/pilot.md) kontrol listesi tamam | Kısmen: v1 eğitildi ve yayınlandı (eski mimari); güncel mimariyle pilot v2 ve kontrol listesi bekleniyor |
 | 8 | Tam veri ve ön eğitim (Mozaik-300M, ~26,7B bayt) | `configs/mozaik-300m-base.toml`, `scripts/base/`, `scripts/bash/base.sh`, `notebooks/base_train.ipynb` | 0.9.0 | Eğitim biter, BPB raporlanır | Bekliyor |
 | 9 | SFT: sohbet verisi, kimlik seti, sohbet eğitimi | `configs/mozaik-300m-sft.toml`, `scripts/sft/`, `scripts/bash/sft.sh`, `notebooks/sft_train.ipynb` | 0.10.0 | İki dilde sohbet örnekleri | Bekliyor |
 | 10 | Yayın: model kartı, `ATTRIBUTION.md`, Hugging Face, demo | kök dizin | 1.0.0 | Model yayında | Bekliyor |
 
 - 3. ve 4. aşamalar 2. aşamayla paralel yürüyebilir (model sahte veriyle test edilir).
 - 2. aşamanın pilot verisi 7. aşamadan önce hazır olmalı.
-- Tüm veri (8. aşama), pilot sonuçları alınmadan hazırlanmaz.
+- Tüm verinin (8. aşama) indirilmesine v1 pilotundan sonra başlandı (bellek ve okuma düzeltmeleri
+  v0.8.17–0.8.18).
 
 ## Ertelenen fikirler
 - Hece sınırlı bayt blokları: blokları sabit 16 bayt yerine hece/kelime sınırlarında kesmek
-- MTP (çıkarım hızı)
+- MTP ile hızlı çıkarım (spekülatif çözme); 1 adımlık MTP başlığı v0.8.31'den beri yalnızca eğitimde
+  yardımcı kayıp olarak var
 - MoE (global transformer'ın MLP katmanlarında)
 - SSM / hibrit O(n) mimari
 - Difüzyon modeli
 
 ## Açık sorular
-- Bayt düzeyinde aktivasyon belleği seçilecek GPU'ya sığıyor mu (gerekirse gradient checkpointing)
+- Bayt düzeyinde aktivasyon belleği seçilecek GPU'ya sığıyor mu (gradient checkpointing hazır, base
+  ayarında açık)
 - Vikipedi, FinePDFs-Edu ve Wikisource'un gerçek Türkçe boyutları
 - Tokenize çıktı (~24,4 GB) nerede saklanacak (Drive'ın ücretsiz alanını aşıyor)

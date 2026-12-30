@@ -249,8 +249,8 @@ KV önbelleği yalnızca bloklar için tutulduğundan tam bağlamda bile ~25 MB'
 |:-:|:--|:-:|
 | 0 | Tasarım: veri, girdi, mimari, eğitim | Tamamlandı |
 | 1 | Kod: bayt girdisi, veri hattı, model, eğitim, çıkarım, değerlendirme, betikler | Tamamlandı |
-| 2 | [Pilot](docs/egitim/pilot.md) (Mozaik-20M, bayt + 16×, ~2 GB, 1 × L4) | Tamamlandı |
-| 3 | Ön eğitim: Mozaik-300M | Sıradaki |
+| 2 | [Pilot](docs/egitim/pilot.md) (Mozaik-20M, bayt + 16×, ~2 GB, 1 × L4) | Sıradaki: v2 (v1 eski mimariyle tamamlandı) |
+| 3 | Ön eğitim: Mozaik-300M | Bekliyor |
 | 4 | Sohbet eğitimi (SFT) | Bekliyor |
 | 5 | Karşılaştırma ve rapor | Bekliyor |
 | 6 | Hugging Face'te yayın ve demo | Bekliyor |

@@ -38,8 +38,8 @@ Modele dili öğreten ana eğitim. Girdi, [veri.md](../tasarim/veri.md)'deki kar
 |---|---|
 | Bağlam | 16.384 bayt = 1.024 blok (tüm eğitim boyunca) |
 | Mikro batch / GPU | 2 dizi (32.768 bayt) |
-| Gradyan biriktirme | 2 adım |
-| Global batch | ~60 dizi × 16.384 ≈ **~1M bayt** (biriktirme GPU sayısına göre) |
+| Gradyan biriktirme | 2 adım (15 GPU için; başka GPU sayısında `--grad-accum` elle verilir) |
+| Global batch | Hedef ~60 dizi × 16.384 ≈ **~1M bayt**; ayardaki GPU başına 4 dizi buna 15 GPU'da ulaşır (`notebooks/base_train.ipynb` biriktirmeyi kendisi hesaplar) |
 | Toplam | ~26,7 milyar bayt (parametre başına ~90; %50 TR, %50 EN) |
 | Adım sayısı | ~27 bin |
 | Optimizer | Hibrit **Muon + AdamW** (`optimizer = "muon"`: 2B gizli matrislerde 5 adımlık Newton-Schulz Muon, diğer parametrelerde AdamW β₁ 0,9, β₂ 0,95), ağırlık azaltma 0,1 |
