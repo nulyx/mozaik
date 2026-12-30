@@ -702,3 +702,17 @@
   hesaplanır (10'un katı pencerelerde her adımın SMA'sına eşittir).
 - **Bağımlılık:** matplotlib `dev` grubuna eklendi; önceden CI'da kurulu olmadığı için grafik
   testleri çizim yapmadan geçiyordu.
+
+### Ara örneklerde her isteme ayrı tohum (v0.8.37, 30 Aralık 2026)
+
+- **Sorun:** Eğitim sırasındaki altı örnek istemin hepsi aynı tohumla (1234) üretiliyordu; her
+  `complete` çağrısı aynı rastgele sayı dizisiyle başlıyordu. Benzer bir bağlama gelen metinler aynı
+  baytları seçip birbirine yapışıyordu. Kelime sınırlı pilotun (v0.8.35) 1250. adımında iki İngilizce
+  örnek bayt sınırında aynı 17 baytla ("the other inventi") bitti; Türkçe örneklerde "…üretim evre"
+  gibi sonlar adımlar boyunca tekrarlandı. Örnekler modelin gerçekte olduğundan az çeşitli
+  görünüyordu; eğitim, kayıp ve BPB etkilenmiyordu.
+- **Karar:** İstem `i`, `1234 + i` tohumunu kullanır. Aynı istem her adımda aynı tohumla üretildiği
+  için adımlar arası karşılaştırma korunur.
+- **Kapsam dışı:** `complete_batch` her satıra aynı tohumu vermeye devam eder; toplu üretimin tekli
+  üretimle birebir aynı olması belgelenmiş bir garanti. `generate.py --prompt-file` bu yüzden hâlâ
+  her isteme aynı tohumu verir.

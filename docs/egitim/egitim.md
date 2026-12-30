@@ -136,7 +136,10 @@ sft:   "Fotosentez nedir? Kısaca anlat."  "What is the capital of France?"
 - Örnekler yalnızca ana süreçte (rank 0) üretilir; diğer GPU'lar beklemez.
 - Çıktı terminalde tqdm çubuğunu bozmadan (`tqdm.write`) gösterilir ve
   `checkpoints/<asama>/samples.jsonl` dosyasına adım numarasıyla eklenir.
-- Aynı istemler aynı tohum (seed) ile üretilir; adımlar arası karşılaştırma kolaylaşır.
+- Her istemin kendi sabit tohumu (seed) vardır: `1234 + istemin sırası`. Aynı istem her adımda aynı
+  tohumla üretildiği için adımlar arası karşılaştırma kolaylaşır. Tohumlar istemden isteme farklıdır:
+  ortak bir tohumda bütün istemler aynı rastgele sayıları kullanır, benzer bir bağlama gelen metinler
+  aynı baytları seçip birbirine benzer ve aynı şekilde biter.
 - Her örneğin sonunda neden bittiği yazar: `(eos)` (base: model belgeyi bitirdi), `(end)` (SFT: model
   cevabı bitirdi) ya da `(sınır)` (bayt sınırına ulaşıldı). `samples.jsonl`'da aynı bilgi `stop`
   alanındadır: `eos`, `end` ya da `limit`.

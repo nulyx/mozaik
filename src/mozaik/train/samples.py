@@ -32,24 +32,29 @@ def generate_samples(
     top_p: float = 0.95,
     seed: int = 1234,
 ) -> list[dict]:
-    """Generate one completion per fixed prompt with a fixed seed (comparable across steps)."""
+    """Generate one completion per fixed prompt (comparable across steps).
+
+    Prompt ``i`` uses seed ``seed + i``: the same at every step, but different for every prompt.
+    With one shared seed every prompt draws the same random numbers, so once two completions
+    reach similar contexts they pick the same bytes and end alike.
+    """
     from mozaik.inference.generator import Generator
 
     gen = Generator(model)
     out = []
     prompts = SFT_PROMPTS if stage == "sft" else BASE_PROMPTS
-    for lang, prompt in prompts:
+    for i, (lang, prompt) in enumerate(prompts):
         if stage == "sft":
             text = gen.chat_reply(
                 [{"role": "user", "content": prompt}],
                 max_bytes=max_bytes,
                 temperature=temperature,
                 top_p=top_p,
-                seed=seed,
+                seed=seed + i,
             )
         else:
             text = gen.complete(
-                prompt, max_bytes=max_bytes, temperature=temperature, top_p=top_p, seed=seed
+                prompt, max_bytes=max_bytes, temperature=temperature, top_p=top_p, seed=seed + i
             )
         out.append({"lang": lang, "prompt": prompt, "output": text, "stop": gen.last_stop})
     return out

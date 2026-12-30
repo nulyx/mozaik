@@ -104,7 +104,7 @@ Notebook olmadan da olur: repoyu klonlayıp `pip install -e ".[data]"` ile kurun
 ## Ara örnek çıktılar
 
 Pilot eğitiminde de model **her 250 adımda** örnek metin üretir; ana eğitimle aynı sabit istemler
-ve aynı tohum kullanılır ([egitim.md](egitim.md#3-ara-örnek-çıktılar)):
+ve her istemin kendi sabit tohumu kullanılır ([egitim.md](egitim.md#3-ara-örnek-çıktılar)):
 
 ```
 "Türkiye'nin en kalabalık şehri"   "The history of mathematics"
