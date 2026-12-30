@@ -108,7 +108,7 @@ def _cfg(tmp_path, data, steps=20):
         data=str(data),
         out=str(tmp_path / "ckpt"),
         steps=steps,
-        seq_len=128,
+        seq_len=192,
         micro_batch=2,
         grad_accum=1,
         lr=3e-3,
@@ -296,7 +296,7 @@ def test_resume_continues_the_data_instead_of_repeating_it(tmp_path, data, monke
     assert resumed.step == 6 and resumed.data_position == 12
     batch, _ = next(resumed.batches)
 
-    stream = PretrainStream(load_mixture(data), 128, seed=42)
+    stream = PretrainStream(load_mixture(data), 192, seed=42)
     it = iter(stream)
     expected = [next(it) for _ in range(14)][12:]
     assert np.array_equal(batch, np.stack(expected))
@@ -335,7 +335,7 @@ def test_sft_batches_skip_matches_iterating():
         ]
         for i in range(23)
     ]
-    dataset = SftDataset(convs, 512)
+    dataset = SftDataset(convs, 768)
     cfg = trainer_mod.default_config("sft", "mozaik-tiny", micro_batch=4, seed=7)
     d = trainer_mod.Dist()
     for n in (0, 3, 6, 9, 14):  # 6 batches per epoch: crosses epoch boundaries

@@ -3,9 +3,11 @@ import pytest
 from mozaik.tokenizer import (
     ASSISTANT_ID,
     BLOCK_SIZE,
+    DEFAULT_LAYOUT,
     END_ID,
     PAD_ID,
     USER_ID,
+    BlockLayout,
     decode,
     encode,
     encode_chat,
@@ -18,12 +20,14 @@ MESSAGES = [
 ]
 
 
-def test_messages_are_block_aligned():
-    chat = encode_chat(MESSAGES)
-    assert len(chat.ids) % BLOCK_SIZE == 0
+@pytest.mark.parametrize("size", [BLOCK_SIZE, 16])
+def test_messages_are_block_aligned(size):
+    layout = DEFAULT_LAYOUT if size == BLOCK_SIZE else BlockLayout("fixed", 16)
+    chat = encode_chat(MESSAGES, layout=layout)
+    assert len(chat.ids) % size == 0
     assert len(chat.ids) == len(chat.mask)
     starts = [i for i, t in enumerate(chat.ids) if t in (USER_ID, ASSISTANT_ID)]
-    assert all(s % BLOCK_SIZE == 0 for s in starts)
+    assert len(starts) == 2 and all(s % size == 0 for s in starts)
 
 
 def test_mask_only_on_assistant_content_and_end():

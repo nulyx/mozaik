@@ -4,7 +4,10 @@ name = "mozaik-300m"
 description = "Mozaik-300M ön eğitimi"
 
 [model]
-max_seq_len = 16384
+block_mode = "word"      # word-bounded blocks (default); "fixed" = always-full 16-byte blocks
+units_per_block = 6      # 24-position slot (fixed: 4 = 16 bytes)
+word_min_fill = 16       # a block closes at the first whitespace once it holds 16 tokens
+max_seq_len = 24576      # positions; 1,024 blocks (~20,500 text bytes)
 d_byte = 384
 d_unit = 640
 d_global = 1024
@@ -29,10 +32,10 @@ data = "data/base"
 out = "checkpoints/base"
 resume = "auto"
 
-seq_len = 16384
+seq_len = 24576
 micro_batch = 2          # per GPU
-grad_accum = 2           # aim for ~60 sequences (~1M bytes) per step: micro x accum x GPUs
-steps = "auto"           # from data/base/report.json and the GPU count (~27k)
+grad_accum = 2           # aim for ~60 sequences (~1.2M text bytes) per step: micro x accum x GPUs
+steps = "auto"           # from data/base/report.json, the measured pads and the GPU count (~22k)
 gradient_checkpointing = true
 
 lr = 4e-4

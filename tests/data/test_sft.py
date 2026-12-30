@@ -119,8 +119,8 @@ def test_dataset_batches(tmp_path):
 
 
 def test_dataset_drops_long_conversations():
-    long_conv = [{"role": "user", "content": "x" * 500}, {"role": "assistant", "content": "y"}]
-    ds = SftDataset([CONV, long_conv], seq_len=256)
+    long_conv = [{"role": "user", "content": "x" * 700}, {"role": "assistant", "content": "y"}]
+    ds = SftDataset([CONV, long_conv], seq_len=528)
     assert len(ds) == 1 and ds.dropped == 1
 
 
@@ -143,3 +143,14 @@ def test_dataset_bucketing_reduces_padding_and_packing_combines_short_convs():
     for ids, mask in packed.items:
         assert len(ids) <= 2048 and len(ids) % BLOCK_SIZE == 0
         assert not mask[ids == PAD_ID].any() and mask.any()
+
+
+def test_dataset_uses_the_model_layout():
+    from mozaik.tokenizer import BlockLayout
+
+    fixed = SftDataset([CONV] * 3, seq_len=1024, layout=BlockLayout("fixed", 16))
+    word = SftDataset([CONV] * 3, seq_len=1024)
+    for ds, size in ((fixed, 16), (word, BLOCK_SIZE)):
+        ids, mask = next(ds.batches(2, shuffle=False))
+        assert ids.shape[1] % size == 0 and not mask[ids == PAD_ID].any()
+    assert len(word.items[0][0]) > len(fixed.items[0][0])  # pads after the closing spaces

@@ -1,22 +1,29 @@
 import json
 
-from mozaik.train.autoconf import auto_batch, steps_from_report
+from mozaik.train.autoconf import (
+    WORD_EXPANSION_ESTIMATE,
+    auto_batch,
+    expansion,
+    steps_from_report,
+)
 from mozaik.train.curves import mean_bpb, plot_curves, read_log
 
 
-def test_auto_batch_cpu_keeps_bytes_per_step():
-    micro, accum = auto_batch("cpu", 16_384)
-    assert micro * accum * 16_384 == 262_144
-    micro, accum = auto_batch("cpu", 128)
-    assert micro == 2 and micro * accum * 128 == 262_144
+def test_auto_batch_cpu_keeps_blocks_per_step():
+    micro, accum = auto_batch("cpu", 24_576)  # word-bounded blocks: 1,024 blocks of 24
+    assert (micro, accum) == (2, 8)
+    micro, accum = auto_batch("cpu", 16_384, block_size=16)  # fixed 16-byte blocks: 256 KB
+    assert (micro, accum) == (2, 8) and micro * accum * 16_384 == 262_144
+    micro, accum = auto_batch("cpu", 192)
+    assert micro == 2 and micro * accum * 192 // 24 == 16_384
 
 
 def test_auto_batch_auto_does_not_crash(monkeypatch):
     import torch
 
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
-    micro, accum = auto_batch("auto", 16_384)
-    assert micro == 2 and micro * accum * 16_384 == 262_144
+    micro, accum = auto_batch("auto", 24_576)
+    assert micro == 2 and micro * accum == 16
 
 
 def test_steps_from_report(tmp_path):
@@ -25,6 +32,21 @@ def test_steps_from_report(tmp_path):
     )
     assert steps_from_report(tmp_path, 1024, 4, 4) == 64
     assert steps_from_report(tmp_path, 1024, 4, 4, world_size=2) == 32
+    # Word-bounded blocks: the pads make every text byte take ~1.2 positions.
+    assert steps_from_report(tmp_path, 1024, 4, 4, expansion=1.2) == 76
+
+
+def test_expansion_measures_word_blocks(tmp_path):
+    from mozaik.data.shards import ShardWriter
+    from mozaik.tokenizer import BlockLayout
+
+    assert expansion(tmp_path, BlockLayout("fixed", 16)) == 1.0
+    assert expansion(tmp_path) == WORD_EXPANSION_ESTIMATE  # no shards to measure
+    with ShardWriter(tmp_path / "a") as w:
+        w.write_text(
+            "Kelime sınırlı bloklar boşluklarda kapanır ve yuvanın kalanı dolgu olur. " * 40
+        )
+    assert 1.05 < expansion(tmp_path) < 1.5
 
 
 def test_log_helpers(tmp_path):

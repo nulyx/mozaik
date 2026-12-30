@@ -31,17 +31,32 @@ def test_configs_match_documented_models(file, preset):
 
 
 def test_parameter_counts():
-    assert (
-        abs(count_parameters(model_config(load_run_config(CONFIGS / "pilot.toml"))) / 1e6 - 23.46)
-        < 0.05
+    def millions(name: str) -> float:
+        return count_parameters(model_config(load_run_config(CONFIGS / name))) / 1e6
+
+    assert abs(millions("pilot.toml") - 24.12) < 0.01  # word-bounded blocks (default)
+    assert abs(millions("pilot-fixed.toml") - 23.46) < 0.01  # fixed 16-byte blocks
+    assert abs(millions("mozaik-300m-base.toml") - 300.34) < 0.01
+
+
+def test_word_blocks_are_the_default_and_the_fixed_pilot_matches_it():
+    word = model_config(load_run_config(CONFIGS / "pilot.toml"))
+    fixed = model_config(load_run_config(CONFIGS / "pilot-fixed.toml"))
+    for name in ("pilot.toml", "mozaik-300m-base.toml", "mozaik-300m-sft.toml", "tiny.toml"):
+        cfg = model_config(load_run_config(CONFIGS / name))
+        assert (cfg.block_mode, cfg.block_size, cfg.word_min_fill) == ("word", 24, 16), name
+    assert (fixed.block_mode, fixed.block_size) == ("fixed", 16)
+    assert word.max_blocks == fixed.max_blocks == 1024  # the same context in blocks
+    same = {"block_mode", "units_per_block", "max_seq_len"}
+    assert {k: v for k, v in word.to_dict().items() if k not in same} == {
+        k: v for k, v in fixed.to_dict().items() if k not in same
+    }
+    pilot, pilot_fixed = (
+        load_run_config(CONFIGS / "pilot.toml"),
+        load_run_config(CONFIGS / "pilot-fixed.toml"),
     )
-    assert (
-        abs(
-            count_parameters(model_config(load_run_config(CONFIGS / "mozaik-300m-base.toml"))) / 1e6
-            - 297.71
-        )
-        < 0.5
-    )
+    assert pilot.seq_len == word.max_seq_len and pilot_fixed.seq_len == fixed.max_seq_len
+    assert pilot_fixed.out != pilot.out
 
 
 def test_extends_merges_tables():

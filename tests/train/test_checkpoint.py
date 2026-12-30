@@ -16,7 +16,7 @@ def test_save_load_roundtrip(tmp_path):
     torch.manual_seed(0)
     model = MozaikModel(get_config("mozaik-tiny"))
     opt = torch.optim.AdamW(model.parameters())
-    model(torch.randint(0, 256, (1, 32))).sum().backward()
+    model(torch.randint(0, 256, (1, 48))).sum().backward()
     opt.step()
     save_checkpoint(tmp_path / "step_000010.pt", model, opt, step=10, train_config={"lr": 1})
 
@@ -43,7 +43,7 @@ def test_export_and_load_model(tmp_path):
     model = MozaikModel(get_config("mozaik-tiny"))
     export_model(tmp_path / "m.pt", model, {"stage": "base"})
     loaded = load_model(tmp_path / "m.pt")
-    ids = torch.randint(0, 256, (1, 32))
+    ids = torch.randint(0, 256, (1, 48))
     assert torch.allclose(model.eval()(ids), loaded(ids))
 
 
@@ -52,7 +52,7 @@ def test_export_and_load_safetensors_fp32_and_bf16(tmp_path):
 
     torch.manual_seed(0)
     model = MozaikModel(get_config("mozaik-tiny")).eval()
-    ids = torch.randint(0, 256, (1, 32))
+    ids = torch.randint(0, 256, (1, 48))
     ref = model(ids)
 
     fp32_path = export_model(tmp_path / "m-fp32.safetensors", model, {"stage": "base"})

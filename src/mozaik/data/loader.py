@@ -1,9 +1,11 @@
 """Pretraining data loader: weighted source mixture, block-aligned packing.
 
-Each document becomes ``<bos> bytes <eos> <pad>...`` (a multiple of 16) and documents are
-concatenated into fixed-length sequences. Because both documents and sequences are
-multiples of 16, every cut falls on a block boundary. The loader is numpy-only; the
-trainer converts batches to tensors.
+Each document becomes ``<bos> bytes <eos>`` cut into blocks by the model's
+:class:`~mozaik.tokenizer.layout.BlockLayout` (word-bounded blocks by default: a block closes
+at the first whitespace once it holds 16 tokens, the rest of its 24-position slot is
+``<pad>``; fixed 16-byte blocks as an option). Documents are concatenated into fixed-length
+sequences; because documents and sequences are whole blocks, every cut falls on a block
+boundary. The loader is numpy-only; the trainer converts batches to tensors.
 """
 
 from __future__ import annotations
@@ -16,18 +18,13 @@ from pathlib import Path
 import numpy as np
 
 from mozaik.data.shards import ShardReader, list_shards
-from mozaik.tokenizer.constants import BLOCK_SIZE, BOS_ID, EOS_ID, PAD_ID
+from mozaik.tokenizer.constants import PAD_ID
+from mozaik.tokenizer.layout import DEFAULT_LAYOUT, BlockLayout
 
 
-def document_ids(data: np.ndarray, block_size: int = BLOCK_SIZE) -> np.ndarray:
-    """``<bos> bytes <eos> <pad>...`` as ``uint16``."""
-    n = len(data) + 2
-    total = n + (-n) % block_size
-    out = np.full(total, PAD_ID, dtype=np.uint16)
-    out[0] = BOS_ID
-    out[1 : 1 + len(data)] = data
-    out[1 + len(data)] = EOS_ID
-    return out
+def document_ids(data: np.ndarray, layout: BlockLayout = DEFAULT_LAYOUT) -> np.ndarray:
+    """``<bos> bytes <eos>`` cut into blocks, as ``uint16``."""
+    return layout.document(data)
 
 
 @dataclass
@@ -65,19 +62,53 @@ def load_mixture(
     return entries
 
 
+def measure_expansion(
+    entries: list[MixtureEntry], layout: BlockLayout, max_bytes: int = 4_000_000
+) -> float:
+    """Positions per text byte under ``layout``, from the first documents of every source.
+
+    1.0 plus document-end padding for fixed blocks; ~1.2 for word-bounded blocks (the pads at
+    the end of each slot).
+    """
+    total_w = sum(e.weight for e in entries) or 1.0
+    positions = text = 0.0
+    for e in entries:
+        used, pos = 0, 0
+        for i in range(len(e.reader)):
+            doc = e.reader[i]
+            pos += layout.document_length(doc, len(doc))
+            used += len(doc)
+            if used >= max_bytes:
+                break
+        if used:
+            share = e.weight / total_w
+            positions += share * pos / used
+            text += share
+    return positions / text if text else 1.0
+
+
 class PretrainStream:
     """Infinite stream of packed ``uint16`` sequences of length ``seq_len``.
 
     Args:
         entries: Sources with sampling weights.
-        seq_len: Sequence length in bytes (multiple of 16).
+        seq_len: Sequence length in positions (a multiple of the block size).
         seed: Base seed; combined with ``rank`` so every process sees different data.
         rank: Process rank for data parallel training.
+        layout: Block layout of the model.
     """
 
-    def __init__(self, entries: list[MixtureEntry], seq_len: int, seed: int = 0, rank: int = 0):
-        if seq_len % BLOCK_SIZE:
+    def __init__(
+        self,
+        entries: list[MixtureEntry],
+        seq_len: int,
+        seed: int = 0,
+        rank: int = 0,
+        layout: BlockLayout = DEFAULT_LAYOUT,
+    ):
+        if seq_len % layout.size:
             raise ValueError("seq_len must be a multiple of the block size")
+        self.layout = layout
         self.entries = entries
         self.seq_len = seq_len
         self.rng = np.random.default_rng([seed, rank])
@@ -114,8 +145,9 @@ class PretrainStream:
     def skip(self, n: int) -> None:
         """Advance by ``n`` sequences without building them (to resume training).
 
-        Uses only document lengths from the index, so it is fast; afterwards the stream yields
-        exactly what it would have yielded after ``n`` sequences.
+        Fixed blocks need only document lengths from the index; word-bounded blocks read each
+        document to find its block ends (~40 MB/s). Afterwards the stream yields exactly what
+        it would have yielded after ``n`` sequences.
         """
         remaining = n * self.seq_len
         while remaining > 0:
@@ -126,18 +158,21 @@ class PretrainStream:
                 continue
             k, i = self._next_index()
             reader = self.entries[k].reader
-            length = int(reader.offsets[i + 1] - reader.offsets[i]) + 2  # <bos> ... <eos>
-            length += (-length) % BLOCK_SIZE
+            num_bytes = int(reader.offsets[i + 1] - reader.offsets[i])
+            data = reader[i] if self.layout.is_word else None
+            length = self.layout.document_length(data, num_bytes)
             if length <= remaining:
                 remaining -= length
             else:
-                self._buffer = document_ids(reader[i])[remaining:]
+                doc = data if data is not None else reader[i]
+                self._buffer = document_ids(doc, self.layout)[remaining:]
                 remaining = 0
 
     def __iter__(self) -> Iterator[np.ndarray]:
         while True:
             while len(self._buffer) < self.seq_len:
-                self._buffer = np.concatenate([self._buffer, document_ids(self._next_doc())])
+                doc = document_ids(self._next_doc(), self.layout)
+                self._buffer = np.concatenate([self._buffer, doc])
             out = self._buffer[: self.seq_len]
             self._buffer = self._buffer[self.seq_len :]
             yield out
@@ -150,7 +185,10 @@ class PretrainStream:
 
 
 def validation_sequences(
-    reader: ShardReader, seq_len: int, max_bytes: int | None = None
+    reader: ShardReader,
+    seq_len: int,
+    max_bytes: int | None = None,
+    layout: BlockLayout = DEFAULT_LAYOUT,
 ) -> Iterator[np.ndarray]:
     """Deterministic packed sequences from one validation shard (last one is padded)."""
     buffer = np.zeros(0, dtype=np.uint16)
@@ -160,7 +198,7 @@ def validation_sequences(
         if max_bytes is not None and used >= max_bytes:
             break
         used += len(doc)
-        buffer = np.concatenate([buffer, document_ids(doc)])
+        buffer = np.concatenate([buffer, document_ids(doc, layout)])
         while len(buffer) >= seq_len:
             yield buffer[:seq_len]
             buffer = buffer[seq_len:]

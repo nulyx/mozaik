@@ -64,7 +64,7 @@ def root(tmp_path_factory):
     write_jsonl(root / "data" / "sft" / "train.jsonl", [{"messages": conv}] * 8)
     write_jsonl(root / "data" / "sft" / "validation.jsonl", [{"messages": conv}] * 2)
     (root / "tiny-sft.toml").write_text(
-        f'extends = "{TINY.as_posix()}"\n\n[train]\nstage = "sft"\nseq_len = 512\nsteps = "auto"\n'
+        f'extends = "{TINY.as_posix()}"\n\n[train]\nstage = "sft"\nseq_len = 768\nsteps = "auto"\n'
         "epochs = 1\nsample_every = 0\neval_every = 0\n"
     )
     return root

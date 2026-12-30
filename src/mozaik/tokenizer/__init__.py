@@ -9,6 +9,7 @@ from mozaik.tokenizer.chat_template import (
 )
 from mozaik.tokenizer.constants import (
     ASSISTANT_ID,
+    BLOCK_MODE,
     BLOCK_SIZE,
     BOS_ID,
     END_ID,
@@ -19,13 +20,24 @@ from mozaik.tokenizer.constants import (
     UNITS_PER_BLOCK,
     USER_ID,
     VOCAB_SIZE,
+    WORD_MIN_FILL,
 )
-from mozaik.tokenizer.layout import encode_document, pad_to_block, padding_needed, target_mask
+from mozaik.tokenizer.layout import (
+    DEFAULT_LAYOUT,
+    BlockLayout,
+    encode_document,
+    pad_to_block,
+    padding_needed,
+    target_mask,
+)
 
 __all__ = [
     "ASSISTANT_ID",
+    "BLOCK_MODE",
     "BLOCK_SIZE",
+    "BlockLayout",
     "BOS_ID",
+    "DEFAULT_LAYOUT",
     "DEFAULT_SYSTEM_PROMPT",
     "END_ID",
     "EOS_ID",
@@ -36,6 +48,7 @@ __all__ = [
     "UNIT_SIZE",
     "USER_ID",
     "VOCAB_SIZE",
+    "WORD_MIN_FILL",
     "decode",
     "encode",
     "encode_array",

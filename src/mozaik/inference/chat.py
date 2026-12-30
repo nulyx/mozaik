@@ -56,7 +56,9 @@ class ChatSession:
         limit = self.generator.cfg.max_seq_len - self.max_bytes
         while len(self.history) > 1:
             ids = encode_chat(
-                with_system_prompt(self.history, self.system_prompt), add_generation_prompt=True
+                with_system_prompt(self.history, self.system_prompt),
+                add_generation_prompt=True,
+                layout=self.generator.layout,
             ).ids
             if len(ids) <= limit:
                 return

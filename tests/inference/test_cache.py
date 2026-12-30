@@ -1,8 +1,10 @@
 import pytest
 import torch
 
+from block_modes import MODES, check_cached_matches_full, full_logits, perturbed, text_like, tiny
 from mozaik.inference import Generator
 from mozaik.model import MozaikModel, get_config
+from mozaik.tokenizer import PAD_ID
 
 CFG = get_config("mozaik-tiny")
 
@@ -17,24 +19,21 @@ def model():
     return m
 
 
-@pytest.mark.parametrize("prefill_len", [0, 1, 3, 4, 5, 15, 16, 17, 33, 48, 64])
-@torch.no_grad()
-def test_cached_generation_matches_full_forward(model, prefill_len):
-    torch.manual_seed(prefill_len)
-    n = 70
-    ids = torch.randint(0, 256, (1, n))
-    padded = torch.cat([ids, torch.zeros(1, 80 - n, dtype=torch.long)], dim=1)
-    full = model(padded)[0]
+@pytest.fixture(scope="module", params=MODES)
+def mode_model(request):
+    return perturbed(tiny(request.param))
 
-    gen = Generator(model)
-    state = gen.new_state()
-    gen.prefill(state, ids[0, :prefill_len].tolist())
-    for t in range(prefill_len, n):
-        logits = gen.next_logits(state)
-        assert torch.allclose(logits, full[t], atol=1e-4), f"mismatch at position {t}"
-        gen.feed(state, int(ids[0, t]))
-    assert state.t == n
-    assert state.n_blocks == n // 16
+
+@pytest.mark.parametrize("prefill_len", [0, 1, 3, 4, 5, 15, 16, 17, 23, 24, 25, 33, 48, 64])
+@torch.no_grad()
+def test_cached_generation_matches_full_forward(mode_model, prefill_len):
+    """Every position, pads included (word-bounded blocks), equals one full forward."""
+    raw = text_like(100, seed=prefill_len)
+    state, laid = check_cached_matches_full(mode_model, raw, prefill_len)
+    assert state.t == len(laid)
+    assert state.n_blocks == len(laid) // mode_model.cfg.block_size
+    if mode_model.cfg.block_mode == "word":
+        assert (laid == PAD_ID).any()  # the spaces did close blocks early
 
 
 def test_next_logits_requires_feed(model):
@@ -61,34 +60,34 @@ def test_state_memory_is_small(model):
 
 
 @torch.no_grad()
-def test_batched_generation_matches_full_forward_mixed_lengths(model):
-    """Batched state with arbitrary prompt lengths matches exact full forward at every position."""
-    torch.manual_seed(11)
+def test_batched_generation_matches_full_forward_mixed_lengths(mode_model):
+    """Batched state with arbitrary prompt lengths matches exact full forward at every position;
+    each sequence gets its own pads when a space closes its block."""
     lengths = [0, 3, 16, 21]
-    n_total = 40
-    seqs = [torch.randint(0, 256, (1, n_total)) for _ in lengths]
-    fulls = []
-    for s in seqs:
-        padded = torch.cat([s, torch.zeros(1, 48 - n_total, dtype=torch.long)], dim=1)
-        fulls.append(model(padded)[0])
+    n = 60
+    raws = [text_like(n, seed=11 + i) for i in range(len(lengths))]
+    layout = mode_model.cfg.layout
+    arranged = [layout.arrange(r, close_end=False) for r in raws]
+    fulls = [full_logits(mode_model, laid) for laid, _, _ in arranged]
 
-    gen = Generator(model)
-    prompts = [s[0, :ln].tolist() for s, ln in zip(seqs, lengths, strict=True)]
-    state = gen.prefill_batch(prompts)
+    gen = Generator(mode_model)
+    state = gen.prefill_batch([r[:ln] for r, ln in zip(raws, lengths, strict=True)])
     assert state.memory_bytes() > 0
-    for _ in range(n_total):
-        active = state.t < n_total
-        if not active.any():
-            break
+    done = list(lengths)
+    while min(done) < n:
+        active = torch.tensor([d < n for d in done])
         logits = gen.next_logits_batch(state, active)
         next_toks = torch.zeros(len(lengths), dtype=torch.long)
-        for i in range(len(lengths)):
-            if active[i]:
+        for i, d in enumerate(done):
+            if d < n:
                 t = int(state.t[i].item())
+                assert t == arranged[i][2][d], (i, d)
                 assert torch.allclose(logits[i], fulls[i][t], atol=1e-4), (i, t)
-                next_toks[i] = seqs[i][0, t]
+                next_toks[i] = raws[i][d]
         gen.feed_batch(state, next_toks, active)
-    assert (state.t == n_total).all()
+        done = [d + 1 if d < n else d for d in done]
+    for i, (laid, _, _) in enumerate(arranged):
+        assert state.tokens[i] == laid.tolist()
 
 
 def test_complete_batch_matches_single_complete(model):

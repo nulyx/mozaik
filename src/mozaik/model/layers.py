@@ -70,7 +70,7 @@ class Boundaries(NamedTuple):
 
     ``starts[b, j]`` is True when position ``j * period`` begins a new document (never for
     ``j == 0``). Documents only start on block boundaries, so ``period`` is the block length
-    at that level: 16 bytes or 4 units.
+    at that level: 24 positions or 6 units (word-bounded blocks), 16 bytes or 4 units (fixed).
     """
 
     starts: Tensor  # (B, n) bool

@@ -30,6 +30,16 @@ def test_output_is_valid_utf8(gen):
 def test_generation_respects_context_window(gen):
     out = list(gen.generate_ids(list(range(200)), max_new=1000))
     assert len(out) <= CFG.max_seq_len - 200
+    assert gen.last_stop in ("limit", "eos", "end")
+
+
+def test_generated_text_never_contains_pads(gen):
+    """Pads after a closing space are inserted by the generator, not sampled or returned."""
+    from mozaik.tokenizer import PAD_ID
+
+    prompt = list("bir iki üç dört beş altı yedi sekiz ".encode())
+    out = list(gen.generate_ids(prompt, max_new=150, sampling=None, seed=0))
+    assert PAD_ID not in out
 
 
 def test_chat_session_keeps_history(gen, tmp_path):
@@ -58,7 +68,7 @@ def test_quantization_helpers():
 
     torch.manual_seed(0)
     model = MozaikModel(CFG).eval()
-    ids = torch.randint(0, 256, (1, 32))
+    ids = torch.randint(0, 256, (1, 2 * CFG.block_size))
     ref = model(ids)
     q = dynamic_int8(model)
     assert torch.allclose(q(ids), ref, atol=0.1)

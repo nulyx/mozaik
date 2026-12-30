@@ -3,37 +3,31 @@
 import pytest
 import torch
 
-from mozaik.model import MozaikModel, get_config
+from block_modes import MODES, perturbed, tiny
 from mozaik.model.layers import Boundaries, CausalDWConv
 from mozaik.tokenizer.chat_template import encode_chat, with_system_prompt
 from mozaik.tokenizer.layout import encode_document
 
-CFG = get_config("mozaik-tiny")
-
-
-def _model(cfg=CFG) -> MozaikModel:
-    torch.manual_seed(0)
-    m = MozaikModel(cfg).eval()
-    with torch.no_grad():
-        for p in m.parameters():
-            p.add_(torch.randn_like(p) * 0.05)
-    return m
-
-
-DOCS = [
-    encode_document("Birinci belge burada bitiyor ve biraz daha uzun bir metin."),
-    encode_document("kısa"),  # a single block: the tightest case for the unit convolutions
-    encode_document("İkinci belge: merhaba dünya, bu bir denemedir. " * 2),
-    encode_document("Third one, in English."),
+TEXTS = [
+    "Birinci belge burada bitiyor ve biraz daha uzun bir metin.",
+    "kısa",  # a single block: the tightest case for the unit convolutions
+    "İkinci belge: merhaba dünya, bu bir denemedir. " * 2,
+    "Third one, in English.",
 ]
 
 
+def _docs(cfg) -> list[list[int]]:
+    return [encode_document(text, cfg.layout) for text in TEXTS]
+
+
+@pytest.mark.parametrize("mode", MODES)
 @torch.no_grad()
-def test_packed_documents_match_standalone():
-    m = _model()
-    packed, packed_mtp = m(torch.tensor([sum(DOCS, [])]), return_mtp=True)
+def test_packed_documents_match_standalone(mode):
+    m = perturbed(tiny(mode))
+    docs = _docs(m.cfg)
+    packed, packed_mtp = m(torch.tensor([sum(docs, [])]), return_mtp=True)
     offset = 0
-    for doc in DOCS:
+    for doc in docs:
         alone, alone_mtp = m(torch.tensor([doc]), return_mtp=True)
         end = offset + len(doc)
         assert torch.allclose(packed[0, offset:end], alone[0], atol=1e-5)
@@ -43,14 +37,16 @@ def test_packed_documents_match_standalone():
         offset = end
 
 
+@pytest.mark.parametrize("mode", MODES)
 @torch.no_grad()
-def test_packed_conversations_match_standalone():
-    m = _model(get_config("mozaik-tiny", max_seq_len=1024))  # the system prompt is long
+def test_packed_conversations_match_standalone(mode):
+    m = perturbed(tiny(mode, max_seq_len=1536))  # the system prompt is long
     convs = [
         encode_chat(
             with_system_prompt(
                 [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
-            )
+            ),
+            layout=m.cfg.layout,
         ).ids
         for q, a in (("Merhaba!", "Merhaba, nasılsın?"), ("What is 2+2?", "4."))
     ]
@@ -58,12 +54,13 @@ def test_packed_conversations_match_standalone():
     assert torch.allclose(packed[0, len(convs[0]) :], m(torch.tensor([convs[1]]))[0], atol=1e-5)
 
 
-def test_packed_training_with_gradient_checkpointing():
+@pytest.mark.parametrize("mode", MODES)
+def test_packed_training_with_gradient_checkpointing(mode):
     """Training mode with checkpointing gives the same logits and gradients."""
-    ids = torch.tensor([sum(DOCS, [])])
+    ids = torch.tensor([sum(_docs(tiny(mode)), [])])
     outs = []
     for enabled in (False, True):
-        m = _model().train()
+        m = perturbed(tiny(mode)).train()
         m.set_gradient_checkpointing(enabled)
         logits = m(ids)
         logits.float().pow(2).mean().backward()
@@ -72,7 +69,7 @@ def test_packed_training_with_gradient_checkpointing():
     assert torch.allclose(outs[0][1], outs[1][1], atol=1e-6)
 
 
-@pytest.mark.parametrize("kernel,period", [(7, 16), (5, 4), (3, 2)])
+@pytest.mark.parametrize("kernel,period", [(7, 24), (7, 16), (5, 6), (5, 4), (3, 2)])
 @torch.no_grad()
 def test_conv_with_boundaries_matches_separate_documents(kernel, period):
     torch.manual_seed(kernel)
@@ -94,8 +91,10 @@ def test_conv_with_boundaries_matches_separate_documents(kernel, period):
         assert torch.allclose(state[b], ref_state[0], atol=1e-6)
 
 
-def test_config_rejects_kernels_wider_than_document_spacing():
+@pytest.mark.parametrize("mode", MODES)
+def test_config_rejects_kernels_wider_than_document_spacing(mode):
+    cfg = tiny(mode)
     with pytest.raises(ValueError, match="unit_kernel"):
-        get_config("mozaik-tiny", unit_kernel=6)
+        tiny(mode, unit_kernel=cfg.units_per_block + 2)
     with pytest.raises(ValueError, match="byte_kernel"):
-        get_config("mozaik-tiny", byte_kernel=18)
+        tiny(mode, byte_kernel=cfg.block_size + 2)

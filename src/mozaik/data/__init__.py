@@ -1,4 +1,4 @@
-"""Data pipeline: streaming, cleaning, byte shards and 16-byte block alignment."""
+"""Data pipeline: streaming, cleaning, byte shards and block alignment (word-bounded or fixed)."""
 
 from mozaik.data.cleaning import clean_document, is_clean, normalize
 from mozaik.data.dedup import Deduplicator, fingerprint

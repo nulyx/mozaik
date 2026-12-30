@@ -1,16 +1,19 @@
-"""Bits per byte by position inside the block: a diagnostic for fixed 16-byte blocks.
+"""Bits per byte by position inside the block: a diagnostic for both block modes.
 
 The global transformer runs once per block. Byte ``p`` of a block gets the global summary of
 everything before the block; the ``p`` bytes since then reach it only through the small local
-decoder. Where a word starts inside a fixed block is effectively random, so word-start bytes at
-different positions form a natural experiment: their BPB difference is what the fixed block
-boundaries cost.
+decoder. The diagnostic reports BPB by position, for all text bytes and for word starts, and the
+mean number of filled positions per block.
 
-The diagnostic also estimates what word-bounded blocks (PLAN.md) would win. It replays their
-rule on the evaluated text: a block is a ``WORD_SLOT``-byte slot that closes at the first
-whitespace once it holds ``WORD_MIN_FILL`` bytes. Every word start moves to its position under
-that rule and is costed with the measured word-start BPB of that position
-(docs/kullanim/degerlendirme.md).
+- Word-bounded blocks (the default): most blocks start at a word start; the report shows how
+  many word starts sit at position 0 and what the later positions cost.
+- Fixed 16-byte blocks: where a word starts inside a block is effectively random, so word-start
+  bytes at different positions form a natural experiment: their BPB difference is what the
+  fixed boundaries cost. The diagnostic then also estimates what word-bounded blocks would win:
+  it replays their rule on the evaluated text (a ``WORD_SLOT``-position slot that closes at the
+  first whitespace once it holds ``WORD_MIN_FILL`` tokens), moves every word start to its
+  position under that rule and costs it with the measured word-start BPB of that position
+  (docs/kullanim/degerlendirme.md).
 """
 
 from __future__ import annotations
@@ -23,11 +26,16 @@ import torch.nn.functional as F
 from torch import Tensor
 
 from mozaik.model.model import document_starts
-from mozaik.tokenizer.constants import BLOCK_SIZE, NUM_BYTES, PAD_ID
+from mozaik.tokenizer.constants import (
+    BLOCK_SIZE,
+    NUM_BYTES,
+    PAD_ID,
+    WHITESPACE,
+    WORD_MIN_FILL,
+)
+from mozaik.tokenizer.layout import DEFAULT_LAYOUT, BlockLayout
 
-WHITESPACE = (0x20, 0x09, 0x0A, 0x0D)  # space, tab, \n, \r
-WORD_MIN_FILL = 16  # word-bounded blocks: close at the first whitespace after this many bytes
-WORD_SLOT = 24  # ... or when the slot is full
+WORD_SLOT = BLOCK_SIZE  # word-bounded blocks: 24-position slot
 
 
 def _is_space(ids: Tensor) -> Tensor:
@@ -37,13 +45,23 @@ def _is_space(ids: Tensor) -> Tensor:
     return out
 
 
+def _previous_tokens(ids: Tensor) -> Tensor:
+    """(B, T): the last token before every position that is not ``<pad>`` (``<pad>`` if none),
+    so a word that opens a word-bounded block still follows the space that closed the last one."""
+    b, t = ids.shape
+    pos = torch.arange(t, device=ids.device).expand(b, t)
+    last = torch.where(ids != PAD_ID, pos, torch.full_like(pos, -1)).cummax(dim=1).values
+    prev_idx = F.pad(last[:, :-1], (1, 0), value=-1)
+    prev = torch.gather(ids, 1, prev_idx.clamp(min=0))
+    return torch.where(prev_idx >= 0, prev, torch.full_like(prev, PAD_ID))
+
+
 def word_starts(ids: Tensor) -> Tensor:
     """(B, T) bool: text bytes that follow whitespace and are not whitespace themselves.
 
-    A UTF-8 letter such as ``ş`` counts once, on its lead byte.
+    Pads in between are skipped. A UTF-8 letter such as ``ş`` counts once, on its lead byte.
     """
-    prev = F.pad(ids[:, :-1], (1, 0), value=PAD_ID)
-    return _is_space(prev) & ~_is_space(ids) & (ids < NUM_BYTES)
+    return _is_space(_previous_tokens(ids)) & ~_is_space(ids) & (ids < NUM_BYTES)
 
 
 def word_block_positions(
@@ -75,24 +93,37 @@ def word_block_positions(
 class BlockPositionStats:
     """Cross-entropy per position inside the block, for all text bytes and for word starts.
 
+    ``layout``: the model's block layout (an int means fixed blocks of that size). With fixed
+    blocks the word-bounded rule (``min_fill``, ``slot``) is replayed to estimate its gain.
     Each document's first block is left out: it starts with ``<bos>``, so its first word always
     sits at position 1 and has almost no context.
     """
 
     def __init__(
-        self, block_size: int = BLOCK_SIZE, min_fill: int = WORD_MIN_FILL, slot: int = WORD_SLOT
+        self,
+        layout: BlockLayout | int = DEFAULT_LAYOUT,
+        min_fill: int = WORD_MIN_FILL,
+        slot: int = WORD_SLOT,
     ):
-        self.block_size = block_size
-        self.min_fill = min_fill
-        self.slot = slot
+        if isinstance(layout, int):
+            layout = BlockLayout("fixed", layout)
+        self.layout = layout
+        self.block_size = block_size = layout.size
+        self.min_fill = layout.min_fill if layout.is_word else min_fill
+        self.slot = block_size if layout.is_word else slot
         self.nats = np.zeros((2, block_size))  # row 0: all text bytes, row 1: word starts
         self.count = np.zeros((2, block_size), dtype=np.int64)
-        self.word_pos = np.zeros(slot, dtype=np.int64)  # word starts by position, word rule
+        self.word_pos = np.zeros(self.slot, dtype=np.int64)  # word starts by position, word rule
+        self.filled = 0  # non-pad positions ...
+        self.blocks = 0  # ... in blocks that hold at least one token
 
     def add(self, ids: Tensor, nll: Tensor, mask: Tensor) -> None:
         """``ids``, ``nll`` (nats per position) and ``mask`` (bytes to count): (B, T) each."""
         b, t = ids.shape
         bs = self.block_size
+        real = (ids != PAD_ID).view(b, t // bs, bs)
+        self.filled += int(real.sum())
+        self.blocks += int(real.any(dim=-1).sum())
         starts = document_starts(ids, bs)
         first_block = starts.repeat_interleave(bs, dim=1)[:, :t]
         keep = mask & ~first_block
@@ -103,6 +134,8 @@ class BlockPositionStats:
             weights = nll[sel].double()
             self.nats[row] += torch.bincount(p, weights=weights, minlength=bs).cpu().numpy()
             self.count[row] += torch.bincount(p, minlength=bs).cpu().numpy()
+        if self.layout.is_word:  # already word-bounded: nothing to replay
+            return
         ids_np, words_np, starts_np = ids.cpu().numpy(), words.cpu().numpy(), starts.cpu().numpy()
         for i in range(b):
             new_pos = word_block_positions(
@@ -114,6 +147,8 @@ class BlockPositionStats:
         self.nats += other.nats
         self.count += other.count
         self.word_pos += other.word_pos
+        self.filled += other.filled
+        self.blocks += other.blocks
 
     def _word_costs(self) -> np.ndarray:
         """Measured word-start nats per position; positions past the block reuse the last one
@@ -133,23 +168,31 @@ class BlockPositionStats:
 
         n_all, n_ws = int(self.count[0].sum()), int(self.count[1].sum())
         total, ws_total = self.nats[0].sum(), self.nats[1].sum()
+        out = {
+            "mode": self.layout.mode,
+            "block_size": self.block_size,
+            "all": row(0),
+            "word_start": row(1),
+            "word_start_share": n_ws / n_all if n_all else 0.0,
+            "aligned": float(self.count[1, 0] / n_ws) if n_ws else 0.0,
+            "fill": self.filled / self.blocks if self.blocks else 0.0,
+            "min_fill": self.min_fill if self.layout.is_word else None,
+            "word_blocks": None,
+        }
+        if self.layout.is_word:
+            return out
         upper = word = None
         if total > 0 and n_ws and self.count[1, 0]:
             # Every word start as cheap as at the block start: an upper bound.
             upper = float((ws_total - n_ws * self.nats[1, 0] / self.count[1, 0]) / total)
             # Word starts moved where the word-boundary rule puts them.
             word = float((ws_total - (self.word_pos * self._word_costs()).sum()) / total)
-        return {
-            "block_size": self.block_size,
-            "all": row(0),
-            "word_start": row(1),
-            "word_start_share": n_ws / n_all if n_all else 0.0,
-            "word_blocks": {
-                "min_fill": self.min_fill,
-                "slot": self.slot,
-                "aligned_fixed": float(self.count[1, 0] / n_ws) if n_ws else 0.0,
-                "aligned_word": float(self.word_pos[0] / n_ws) if n_ws else 0.0,
-                "gain": word,
-                "gain_upper_bound": upper,
-            },
+        out["word_blocks"] = {
+            "min_fill": self.min_fill,
+            "slot": self.slot,
+            "aligned_fixed": out["aligned"],
+            "aligned_word": float(self.word_pos[0] / n_ws) if n_ws else 0.0,
+            "gain": word,
+            "gain_upper_bound": upper,
         }
+        return out

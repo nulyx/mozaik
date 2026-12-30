@@ -1,0 +1,54 @@
+# Mozaik-20M pilot with fixed 16-byte blocks: the comparison run for configs/pilot.toml
+# (word-bounded blocks, the default). Same data, same batch in blocks (docs/egitim/pilot.md).
+name = "mozaik-20m-fixed"
+description = "Pilot karşılaştırması: Mozaik-20M, sabit 16 baytlık bloklar, 1 × L4"
+
+[model]
+block_mode = "fixed"     # always-full blocks (the default is "word")
+units_per_block = 4      # 16 bytes
+max_seq_len = 16384      # bytes; 1,024 blocks
+d_byte = 192
+d_unit = 320
+d_global = 512
+enc_byte_layers = 2
+enc_unit_layers = 2
+dec_unit_layers = 2
+dec_byte_layers = 2
+byte_mlp = 512
+unit_mlp = 896
+global_mlp = 1408
+global_layers = 6
+global_heads = 8
+global_kv_heads = 2
+byte_kernel = 7
+unit_kernel = 5
+rope_theta = 100000.0
+mtp_depth = 0            # MTP head off; 1 turns it on (with mtp_weight)
+
+[train]
+stage = "base"
+data = "data/pilot"
+out = "checkpoints/pilot-fixed"
+resume = "auto"
+
+seq_len = 16384
+micro_batch = "auto"     # L4 / A100: 8, T4: 4, CPU: 2
+grad_accum = "auto"      # ~16k blocks per step (16 sequences, 256 KB)
+steps = "auto"           # from data/pilot/report.json (~7,800)
+
+lr = 1.5e-3
+warmup = 300
+decay_fraction = 0.2     # WSD: decay over the last 20 %
+optimizer = "muon"
+z_loss_weight = 1e-4
+mtp_weight = 0.1         # used only when mtp_depth > 0
+weight_decay = 0.1
+beta2 = 0.95
+grad_clip = 1.0
+precision = "auto"       # T4: fp16 + GradScaler, L4: bf16
+
+sample_every = 250
+eval_every = 1000
+ckpt_every_steps = 1000
+ckpt_every_minutes = 15.0
+keep_checkpoints = 3

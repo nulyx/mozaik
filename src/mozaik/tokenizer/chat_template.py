@@ -2,10 +2,11 @@
 
 Layout of one message::
 
-    <|role|> content bytes <|end|> <pad>...   (padded to a multiple of 16)
+    <|role|> content bytes <|end|> <pad>...   (to the end of its block)
 
-Every message therefore starts on a block boundary, so the assistant reply always
-starts a fresh block.
+The message is cut into blocks like any text (:class:`~mozaik.tokenizer.layout.BlockLayout`:
+word-bounded by default, fixed as an option) and ``<|end|>`` closes its block, so every
+message, and every assistant reply, starts a fresh block.
 """
 
 from __future__ import annotations
@@ -14,8 +15,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from mozaik.tokenizer.byte_codec import encode
-from mozaik.tokenizer.constants import ASSISTANT_ID, BLOCK_SIZE, END_ID, PAD_ID, ROLE_TO_ID
-from mozaik.tokenizer.layout import padding_needed
+from mozaik.tokenizer.constants import ASSISTANT_ID, END_ID, ROLE_TO_ID
+from mozaik.tokenizer.layout import DEFAULT_LAYOUT, BlockLayout
 
 DEFAULT_SYSTEM_PROMPT = (
     "Sen Mozaik'sin: Türkçe ve İngilizce konuşan, yardımsever bir dil modelisin. "
@@ -47,33 +48,33 @@ def _check_message(message: dict) -> tuple[int, str]:
 def encode_chat(
     messages: Sequence[dict],
     add_generation_prompt: bool = False,
-    block_size: int = BLOCK_SIZE,
+    layout: BlockLayout = DEFAULT_LAYOUT,
 ) -> EncodedChat:
     """Encode a conversation.
 
     Args:
         messages: ``[{"role": "user", "content": "..."}, ...]``.
-        add_generation_prompt: Append ``<|assistant|>`` so the model writes the next reply.
-        block_size: Alignment unit (16 bytes).
+        add_generation_prompt: Append ``<|assistant|>`` so the model writes the next reply; its
+            block stays open.
+        layout: Block layout of the model (word-bounded blocks by default).
     """
-    out = EncodedChat()
+    ids: list[int] = []
+    mask: list[bool] = []
     for message in messages:
         role_id, content = _check_message(message)
         learn = role_id == ASSISTANT_ID
         body = encode(content)
-        out.ids.append(role_id)
-        out.mask.append(False)
-        out.ids.extend(body)
-        out.mask.extend([learn] * len(body))
-        out.ids.append(END_ID)
-        out.mask.append(learn)
-        pad = padding_needed(len(out.ids), block_size)
-        out.ids.extend([PAD_ID] * pad)
-        out.mask.extend([False] * pad)
+        ids.append(role_id)
+        mask.append(False)
+        ids.extend(body)
+        mask.extend([learn] * len(body))
+        ids.append(END_ID)
+        mask.append(learn)
     if add_generation_prompt:
-        out.ids.append(ASSISTANT_ID)
-        out.mask.append(False)
-    return out
+        ids.append(ASSISTANT_ID)
+        mask.append(False)
+    out_ids, out_mask, _ = layout.arrange(ids, mask, close_end=not add_generation_prompt)
+    return EncodedChat(out_ids.tolist(), out_mask.tolist())
 
 
 def with_system_prompt(messages: Sequence[dict], system_prompt: str | None = None) -> list[dict]:

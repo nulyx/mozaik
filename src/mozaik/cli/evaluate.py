@@ -30,7 +30,9 @@ def _parser(profile: Profile) -> argparse.ArgumentParser:
     parser.add_argument(
         "--report", default=profile.report, help=f"Markdown report (default: {profile.report})"
     )
-    parser.add_argument("--seq-len", type=int, default=16_384)
+    parser.add_argument(
+        "--seq-len", type=int, help="positions per sequence (default: the model's context window)"
+    )
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument(
         "--precision", default="auto", choices=["auto", "fp32", "fp16", "bf16", "int8", "int4"]
@@ -56,7 +58,7 @@ def _bpb(model, cfg, data_dir: Path, seq_len: int, args) -> dict | None:
 
         r = bpb_from_sft(
             model,
-            SftDataset.from_jsonl(path, seq_len),
+            SftDataset.from_jsonl(path, seq_len, layout=model.cfg.layout),
             args.batch_size,
             model_device(model),
             args.quiet,
@@ -91,7 +93,7 @@ def main(profile_name: str, argv: list[str] | None = None) -> None:
     print(f"{profile.title}: {checkpoint}")
     gen = load_generator(checkpoint, args.device, args.precision, compile=args.compile)
     model = gen.model
-    seq_len = min(args.seq_len, model.cfg.max_seq_len)
+    seq_len = min(args.seq_len or model.cfg.max_seq_len, model.cfg.max_seq_len)
     if seq_len <= 0 or seq_len % model.cfg.block_size:
         raise SystemExit(
             f"--seq-len pozitif ve {model.cfg.block_size}'nın katı olmalı (verilen: {args.seq_len})"
@@ -106,12 +108,9 @@ def main(profile_name: str, argv: list[str] | None = None) -> None:
         )
         print(f"BPB: {langs + ' · ' if langs else ''}toplam {bpb['total']['bpb']:.3f}")
         if bpb.get("blocks"):
-            from mozaik.eval.report import block_gain_summary
+            from mozaik.eval.report import block_summary_line
 
-            print(
-                "blok tanısı (kelime sınırlı blokların tahmini kazancı, parantezde üst sınır): "
-                + block_gain_summary(bpb["blocks"])
-            )
+            print(block_summary_line(bpb["blocks"]))
 
     tasks = None
     names = [t for t in args.tasks.split(",") if t]

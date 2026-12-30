@@ -11,7 +11,7 @@ import numpy as np
 
 from mozaik.tokenizer.chat_template import encode_chat, with_system_prompt
 from mozaik.tokenizer.constants import PAD_ID
-from mozaik.tokenizer.layout import padding_needed
+from mozaik.tokenizer.layout import DEFAULT_LAYOUT, BlockLayout, padding_needed
 
 Message = dict[str, str]
 Conversation = list[Message]
@@ -232,9 +232,9 @@ class SftDataset:
     """Encoded conversations ready for batching.
 
     Each conversation gets the default system prompt and is encoded with block-aligned
-    messages. Conversations longer than ``seq_len`` are dropped, not truncated. With
-    ``pack=True``, short conversations are packed back-to-back up to ``seq_len`` on block
-    boundaries to minimize padding.
+    messages (``layout``: the model's block layout). Conversations longer than ``seq_len``
+    positions are dropped, not truncated. With ``pack=True``, short conversations are packed
+    back-to-back up to ``seq_len`` on block boundaries to minimize padding.
     """
 
     def __init__(
@@ -243,11 +243,13 @@ class SftDataset:
         seq_len: int,
         system_prompt: str | None = None,
         pack: bool = False,
+        layout: BlockLayout = DEFAULT_LAYOUT,
     ):
         raw_items: list[tuple[np.ndarray, np.ndarray]] = []
         self.dropped = 0
+        self.layout = layout
         for conv in conversations:
-            enc = encode_chat(with_system_prompt(conv, system_prompt))
+            enc = encode_chat(with_system_prompt(conv, system_prompt), layout=layout)
             if len(enc) > seq_len:
                 self.dropped += 1
                 continue
@@ -266,8 +268,10 @@ class SftDataset:
         seq_len: int,
         system_prompt: str | None = None,
         pack: bool = False,
+        layout: BlockLayout = DEFAULT_LAYOUT,
     ) -> SftDataset:
-        return cls([row["messages"] for row in read_jsonl(path)], seq_len, system_prompt, pack=pack)
+        rows = read_jsonl(path)
+        return cls([row["messages"] for row in rows], seq_len, system_prompt, pack, layout)
 
     def __len__(self) -> int:
         return len(self.items)
@@ -281,7 +285,7 @@ class SftDataset:
         shuffle: bool = True,
         bucket: bool = True,
     ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
-        """One epoch of ``(ids, mask)`` batches padded to the longest item (multiple of 16).
+        """One epoch of ``(ids, mask)`` batches padded to the longest item (whole blocks).
 
         With ``bucket=True`` and ``shuffle=True``, similar-length items are grouped inside
         shuffled megabatches to cut padding waste without changing the batch count.
@@ -300,10 +304,11 @@ class SftDataset:
                 for b_start in range(0, len(block), batch_size):
                     groups.append(block[b_start : b_start + batch_size])
             for idx in rng.permutation(len(groups)):
-                yield _collate_sft([self.items[i] for i in groups[idx]])
+                yield _collate_sft([self.items[i] for i in groups[idx]], self.layout.size)
             return
         for start in range(0, len(order), batch_size):
-            yield _collate_sft([self.items[i] for i in order[start : start + batch_size]])
+            chunk = [self.items[i] for i in order[start : start + batch_size]]
+            yield _collate_sft(chunk, self.layout.size)
 
 
 def _pack_sft_items(
@@ -336,9 +341,11 @@ def _pack_sft_items(
     ]
 
 
-def _collate_sft(chunk: list[tuple[np.ndarray, np.ndarray]]) -> tuple[np.ndarray, np.ndarray]:
+def _collate_sft(
+    chunk: list[tuple[np.ndarray, np.ndarray]], block_size: int
+) -> tuple[np.ndarray, np.ndarray]:
     length = max(len(ids) for ids, _ in chunk)
-    length += padding_needed(length)
+    length += padding_needed(length, block_size)
     ids = np.full((len(chunk), length), PAD_ID, dtype=np.uint16)
     mask = np.zeros((len(chunk), length), dtype=bool)
     for row, (i, m) in enumerate(chunk):

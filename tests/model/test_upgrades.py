@@ -3,7 +3,7 @@
 import pytest
 import torch
 
-from mozaik.inference import Generator
+from block_modes import MODES, check_cached_matches_full, perturbed, text_like, tiny
 from mozaik.model import (
     MozaikModel,
     block_document_mask,
@@ -19,43 +19,29 @@ from mozaik.tokenizer.constants import BOS_ID, END_ID, EOS_ID, PAD_ID, SYSTEM_ID
 CFG = get_config("mozaik-tiny")
 
 
-def _perturbed_model(cfg=CFG) -> MozaikModel:
-    torch.manual_seed(0)
-    m = MozaikModel(cfg).eval()
-    with torch.no_grad():
-        for p in m.parameters():
-            p.add_(torch.randn_like(p) * 0.05)
-    return m
-
-
+@pytest.mark.parametrize("mode", MODES)
 @torch.no_grad()
-def test_untied_lm_head_and_cache_equivalence():
-    m = _perturbed_model()
+def test_untied_lm_head_and_cache_equivalence(mode):
+    m = perturbed(tiny(mode))
     assert m.lm_head.weight is not m.embed.weight
     assert m.lm_head.weight.shape == (CFG.vocab_size, CFG.d_byte)
-
-    ids = torch.randint(0, 256, (1, 48))
-    full = m(ids)[0]
-    gen = Generator(m)
-    state = gen.new_state()
-    gen.prefill(state, ids[0, :19].tolist())
-    for t in range(19, 48):
-        assert torch.allclose(gen.next_logits(state), full[t], atol=1e-4)
-        gen.feed(state, int(ids[0, t]))
+    check_cached_matches_full(m, text_like(60, seed=1), prefill_len=19)
 
 
+@pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("boundary_id", [BOS_ID, SYSTEM_ID])
 @torch.no_grad()
-def test_document_boundary_mask_isolates_global_blocks(boundary_id):
-    m = _perturbed_model()
+def test_document_boundary_mask_isolates_global_blocks(boundary_id, mode):
+    m = perturbed(tiny(mode))
+    b = m.cfg.block_size
     # Two documents: blocks 0..1 (doc A), blocks 2..3 (doc B).
-    ids_a = torch.randint(0, 256, (1, 64))
+    ids_a = torch.randint(0, 256, (1, 4 * b))
     ids_a[0, 0] = boundary_id
-    ids_a[0, 32] = boundary_id
+    ids_a[0, 2 * b] = boundary_id
     ids_b = ids_a.clone()
-    ids_b[0, 1:32] = torch.randint(0, 256, (31,))
+    ids_b[0, 1 : 2 * b] = torch.randint(0, 256, (2 * b - 1,))
 
-    mask = block_document_mask(ids_a, CFG.block_size)
+    mask = block_document_mask(ids_a, b)
     assert mask is not None and mask.shape == (1, 1, 4, 4)
     # Block 2 & 3 (doc B) must not attend to block 0 or 1 (doc A).
     assert not mask[0, 0, 2, :2].any()
@@ -72,24 +58,26 @@ def test_document_boundary_mask_isolates_global_blocks(boundary_id):
     assert torch.allclose(h_a[:, 2:], h_b[:, 2:], atol=1e-5)
 
 
+@pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("boundary_id", [BOS_ID, SYSTEM_ID])
 @torch.no_grad()
-def test_document_boundary_preserves_causality(boundary_id):
+def test_document_boundary_preserves_causality(boundary_id, mode):
     """A boundary token at ids[:, cut] never affects logits[:, :cut].
 
     The boundary position itself starts fresh (like position 0 of a new sequence); its
     target is the boundary token, which no loss ever learns.
     """
-    m = _perturbed_model()
+    m = perturbed(tiny(mode))
+    cut = 2 * m.cfg.block_size
     torch.manual_seed(3)
-    ids = torch.randint(0, 256, (1, 64))
+    ids = torch.randint(0, 256, (1, 2 * cut))
     changed = ids.clone()
-    changed[0, 32] = boundary_id
+    changed[0, cut] = boundary_id
     a, b = m(ids), m(changed)
-    assert torch.allclose(a[:, :32], b[:, :32], atol=1e-5)
-    assert torch.allclose(b[:, 32], m(changed[:, 32:])[:, 0], atol=1e-5)
+    assert torch.allclose(a[:, :cut], b[:, :cut], atol=1e-5)
+    assert torch.allclose(b[:, cut], m(changed[:, cut:])[:, 0], atol=1e-5)
     if boundary_id == BOS_ID:
-        assert not default_loss_mask(changed)[0, 32]
+        assert not default_loss_mask(changed)[0, cut]
     else:
         chat = encode_chat(with_system_prompt([{"role": "user", "content": "x"}]))
         assert chat.ids[0] == SYSTEM_ID and not chat.mask[0]
@@ -97,24 +85,28 @@ def test_document_boundary_preserves_causality(boundary_id):
 
 @torch.no_grad()
 def test_single_document_returns_none_mask():
-    ids = torch.randint(0, 256, (2, 64))
+    ids = torch.randint(0, 256, (2, 4 * CFG.block_size))
     ids[:, 0] = BOS_ID
     assert block_document_mask(ids, CFG.block_size) is None
 
 
-@pytest.mark.parametrize("cut", [2, 15, 16, 17, 32, 47])
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("which", range(6))
 @torch.no_grad()
-def test_mtp_strict_causality_and_shapes(cut):
-    m = _perturbed_model()
+def test_mtp_strict_causality_and_shapes(which, mode):
+    m = perturbed(tiny(mode))
+    b = m.cfg.block_size
+    n = 4 * b
+    cut = [2, b - 1, b, b + 1, 2 * b, 3 * b - 1][which]
     torch.manual_seed(cut)
-    ids = torch.randint(0, 256, (1, 64))
+    ids = torch.randint(0, 256, (1, n))
     changed = ids.clone()
     changed[:, cut:] = (changed[:, cut:] + 1) % 256
 
     logits_a, mtp_a = m(ids, return_mtp=True)
     logits_b, mtp_b = m(changed, return_mtp=True)
     assert len(mtp_a) == 1
-    assert mtp_a[0].shape == (1, 63, CFG.vocab_size)
+    assert mtp_a[0].shape == (1, n - 1, CFG.vocab_size)
     assert torch.allclose(logits_a[:, : cut + 1], logits_b[:, : cut + 1], atol=1e-5)
     # mtp_a[0][:, t] predicts ids[:, t+1] from ids[:, :t+1]; so t < cut cannot see ids[:, cut].
     assert torch.allclose(mtp_a[0][:, :cut], mtp_b[0][:, :cut], atol=1e-5)
@@ -125,11 +117,12 @@ def test_mtp_strict_causality_and_shapes(cut):
 def test_training_loss_z_loss_and_mtp_boundary_masking():
     torch.manual_seed(0)
     m = MozaikModel(CFG).train()
-    ids = torch.randint(0, 256, (2, 32))
-    ids[0, 14] = EOS_ID
-    ids[0, 15] = PAD_ID
-    ids[0, 16] = BOS_ID
-    ids[1, 15] = END_ID
+    b = CFG.block_size
+    ids = torch.randint(0, 256, (2, 2 * b))
+    ids[0, b - 2] = EOS_ID
+    ids[0, b - 1] = PAD_ID
+    ids[0, b] = BOS_ID
+    ids[1, b - 1] = END_ID
 
     logits, mtp_logits = m(ids, return_mtp=True)
     ref_ce, ref_n = lm_loss(logits, ids)
@@ -157,8 +150,9 @@ def test_training_loss_z_loss_and_mtp_boundary_masking():
     assert empty_mtp == []
 
 
+@pytest.mark.parametrize("mode", MODES)
 @torch.no_grad()
-def test_yarn_rope_scaling_and_extended_context():
+def test_yarn_rope_scaling_and_extended_context(mode):
     assert CFG.rope_theta == 100_000.0
     std = RotaryEmbedding(head_dim=64, theta=100_000.0, max_len=1024, scale=1.0)
     yarn = RotaryEmbedding(head_dim=64, theta=100_000.0, max_len=2048, scale=2.0, orig_max_len=1024)
@@ -168,13 +162,9 @@ def test_yarn_rope_scaling_and_extended_context():
     assert torch.isclose(yarn.inv_freq[0], std.inv_freq[0])
     assert torch.isclose(yarn.inv_freq[-1], std.inv_freq[-1] / 2.0)
 
-    ext_cfg = get_config("mozaik-tiny", max_seq_len=512, rope_scale=2.0, rope_orig_max_blocks=16)
-    m = _perturbed_model(ext_cfg)
-    ids = torch.randint(0, 256, (1, 320))
-    full = m(ids)[0]
-    gen = Generator(m)
-    state = gen.new_state()
-    gen.prefill(state, ids[0, :280].tolist())
-    for t in range(280, 320):
-        assert torch.allclose(gen.next_logits(state), full[t], atol=1e-4)
-        gen.feed(state, int(ids[0, t]))
+    b = tiny(mode).block_size
+    ext_cfg = tiny(mode, max_seq_len=32 * b, rope_scale=2.0, rope_orig_max_blocks=16)
+    m = perturbed(ext_cfg)
+    # Past the original 16 blocks, with the cache.
+    state, _ = check_cached_matches_full(m, text_like(20 * b, seed=4), prefill_len=17 * b)
+    assert state.n_blocks > 16

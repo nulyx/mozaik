@@ -172,14 +172,15 @@ def prepare_sft(
     conversation_streams: ConversationStreams | None = None,
     identity_count: int = 1500,
     validation_fraction: float = 0.02,
-    max_bytes: int = 16_384,
+    max_bytes: int = 24_576,
     seed: int = 42,
     quiet: bool = False,
 ) -> dict:
     """Write ``train.jsonl`` and ``validation.jsonl`` with ``{"source", "lang", "messages"}`` rows.
 
     Per source: normalize, drop exact duplicates and conversations longer than ``max_bytes``
-    (with the chat template), keep at most ``source.take``.
+    positions (with the chat template and the default word-bounded blocks; the SFT context is
+    24,576 positions), keep at most ``source.take``.
     """
     import hashlib
     import random

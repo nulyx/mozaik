@@ -50,9 +50,9 @@ class TrainConfig:
     resume: str | None = None  # checkpoint path, or "auto" for the latest one in ``out``
     trust_checkpoint: bool = False  # resume from a checkpoint without data fingerprint
 
-    seq_len: int = 16_384
+    seq_len: int = 24_576  # positions: 1,024 word-bounded blocks of 24
     micro_batch: int | str = 4  # or "auto": by GPU type (autoconf.py)
-    grad_accum: int | str = 4  # or "auto": ~256 KB per GPU and step
+    grad_accum: int | str = 4  # or "auto": ~16k blocks per GPU and step
     steps: int | str | None = None  # base: required or "auto" (from report.json); sft: from epochs
     epochs: int = 3  # sft only
     lr: float = 1.5e-3
@@ -188,7 +188,10 @@ def build_optimizer(
 def _make_pretrain_stream(cfg: TrainConfig, d: Dist, skip_sequences: int = 0):
     from mozaik.data.loader import PretrainStream, load_mixture
 
-    stream = PretrainStream(load_mixture(cfg.data), cfg.seq_len, seed=cfg.seed, rank=d.rank)
+    layout = build_model_config(cfg).layout
+    stream = PretrainStream(
+        load_mixture(cfg.data), cfg.seq_len, seed=cfg.seed, rank=d.rank, layout=layout
+    )
     stream.skip(skip_sequences)  # resume: continue the data where the checkpoint left it
     return stream
 
@@ -248,6 +251,8 @@ _ARCH_FIELDS = (
     "vocab_size",
     "unit_size",
     "units_per_block",
+    "block_mode",
+    "word_min_fill",
     "d_byte",
     "d_unit",
     "d_global",
@@ -344,11 +349,14 @@ def validation_languages(cfg: TrainConfig) -> dict[str, str]:
 def _validation_sets(cfg: TrainConfig):
     """Per-source validation sequences (base) or the SFT validation set."""
     data = Path(cfg.data)
+    layout = build_model_config(cfg).layout
     if cfg.stage == "sft":
         from mozaik.data.sft import SftDataset
 
         path = data / "validation.jsonl"
-        return {"sft": SftDataset.from_jsonl(path, cfg.seq_len)} if path.exists() else {}
+        if not path.exists():
+            return {}
+        return {"sft": SftDataset.from_jsonl(path, cfg.seq_len, layout=layout)}
     from mozaik.data.loader import validation_sequences
     from mozaik.data.shards import ShardReader, list_shards
 
@@ -356,7 +364,7 @@ def _validation_sets(cfg: TrainConfig):
     for name, prefix in list_shards(data / "validation").items():
         reader = ShardReader(prefix)
         if len(reader):
-            seq_list = list(validation_sequences(reader, cfg.seq_len, cfg.eval_bytes))
+            seq_list = list(validation_sequences(reader, cfg.seq_len, cfg.eval_bytes, layout))
             if seq_list:
                 sets[name] = np.stack(seq_list)
     return sets
@@ -376,11 +384,11 @@ class Trainer:
             self.out.mkdir(parents=True, exist_ok=True)
         torch.manual_seed(cfg.seed + self.d.rank)
 
-        resolve_auto(cfg, self.device, self.d.world)
         base_model_cfg = build_model_config(cfg)
+        resolve_auto(cfg, self.device, self.d.world, base_model_cfg.layout)
         model_cfg = build_model_config(
             cfg,
-            max_seq_len=max(base_model_cfg.max_seq_len, cfg.seq_len, 16),
+            max_seq_len=max(base_model_cfg.max_seq_len, cfg.seq_len, base_model_cfg.block_size),
             gradient_checkpointing=cfg.gradient_checkpointing,
         )
         self.model = MozaikModel(model_cfg).to(self.device)
@@ -463,7 +471,10 @@ class Trainer:
             from mozaik.data.sft import SftDataset
 
             self.sft = SftDataset.from_jsonl(
-                Path(cfg.data) / "train.jsonl", cfg.seq_len, pack=cfg.pack_sft
+                Path(cfg.data) / "train.jsonl",
+                cfg.seq_len,
+                pack=cfg.pack_sft,
+                layout=self.model.cfg.layout,
             )
             per_step = cfg.micro_batch * cfg.grad_accum * self.d.world
             self.total_steps = cfg.steps or max(1, math.ceil(len(self.sft) * cfg.epochs / per_step))

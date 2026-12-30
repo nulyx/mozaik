@@ -3,7 +3,10 @@ name = "mozaik-tiny"
 description = "Testler için küçük model (CPU)"
 
 [model]
-max_seq_len = 256
+block_mode = "word"      # word-bounded blocks (default); "fixed" = always-full 16-byte blocks
+units_per_block = 6      # 24-position slot (fixed: 4 = 16 bytes)
+word_min_fill = 16       # a block closes at the first whitespace once it holds 16 tokens
+max_seq_len = 384        # 16 blocks
 d_byte = 32
 d_unit = 48
 d_global = 64
@@ -24,7 +27,7 @@ mtp_depth = 1            # tests cover the MTP head
 stage = "base"
 data = "data/pilot"
 out = "checkpoints/tiny"
-seq_len = 128
+seq_len = 192
 micro_batch = 2
 grad_accum = 1
 steps = "auto"           # from report.json; pass --steps for a quick run

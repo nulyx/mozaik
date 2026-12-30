@@ -1,4 +1,4 @@
-"""Two-stage byte encoder: bytes -> units (4x) -> blocks (4x)."""
+"""Two-stage byte encoder: bytes -> units (4x) -> blocks (6 units for word-bounded, 4 for fixed)."""
 
 from __future__ import annotations
 
@@ -47,15 +47,15 @@ class ByteEncoder(nn.Module):
         return self.unit_stack(u, states, bounds)
 
     def units_to_blocks(self, u: Tensor) -> Tensor:
-        """(B, 4m, d_unit) -> (B, m, d_global)."""
+        """(B, k*m, d_unit) -> (B, m, d_global), k = units_per_block."""
         b, n, d = u.shape
         k = self.cfg.units_per_block
         return self.norm2(self.down2(u.reshape(b, n // k, k * d)))
 
     def forward(self, x: Tensor, doc_starts: Tensor | None = None) -> tuple[Tensor, Tensor]:
-        """Byte embeddings (B, T, d_byte) -> unit vectors (B, T/4, d_unit), blocks (B, T/16, d_global).
+        """Byte embeddings (B, T, d_byte) -> units (B, T/4, d_unit), blocks (B, T/block, d_global).
 
-        ``doc_starts`` (B, T/16): blocks that start a packed document; the convolutions then
+        ``doc_starts`` (B, T/block): blocks that start a packed document; the convolutions then
         never read across a document boundary.
         """
         byte_b = unit_b = None

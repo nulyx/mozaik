@@ -12,8 +12,10 @@ unit ``m``) receives::
 Each unit ``k`` and each byte ``i`` gets its own dedicated projection slice (MegaByte-style).
 In packed training sequences every document starts like a fresh generation: its first block,
 unit and byte use the learned ``*_start`` vectors instead of the previous document's outputs.
-During incremental generation, ``project_summary`` runs once per 16-byte block and
-``project_unit`` runs once per 4-byte unit; individual steps just index the cached slice.
+During incremental generation, ``project_summary`` runs once per block (a 24-position
+word-bounded slot, or 16 bytes with fixed blocks) and ``project_unit`` runs once per 4-byte
+unit; individual steps just index the cached slice. Pads that end a word-bounded block are
+ordinary inputs here: their targets are never learned.
 """
 
 from __future__ import annotations
@@ -98,7 +100,7 @@ class LocalDecoder(nn.Module):
         """
         Args:
             h: Global outputs (B, nb, d_global).
-            u_enc: Encoder unit vectors (B, nu, d_unit), nu = 4 * nb.
+            u_enc: Encoder unit vectors (B, nu, d_unit), nu = units_per_block * nb.
             byte_emb: Byte embeddings of the input (B, T, d_byte), T = 4 * nu.
             doc_starts: (B, nb) blocks that start a packed document (training only).
         Returns:

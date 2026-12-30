@@ -20,7 +20,7 @@ import torch.nn.functional as F
 from mozaik.tokenizer.byte_codec import encode
 from mozaik.tokenizer.chat_template import encode_chat, with_system_prompt
 from mozaik.tokenizer.constants import BOS_ID, PAD_ID
-from mozaik.tokenizer.layout import padding_needed
+from mozaik.tokenizer.layout import DEFAULT_LAYOUT, BlockLayout, padding_needed
 
 
 @dataclass
@@ -126,10 +126,12 @@ def load_items(task: Task, limit: int | None = None) -> list[MCItem]:  # pragma:
 # ---- scoring ------------------------------------------------------------------------------
 
 
-def _prefix_ids(context: str, chat: bool) -> list[int]:
+def _prefix_ids(context: str, chat: bool, layout: BlockLayout = DEFAULT_LAYOUT) -> list[int]:
     if chat:
         return encode_chat(
-            with_system_prompt([{"role": "user", "content": context}]), add_generation_prompt=True
+            with_system_prompt([{"role": "user", "content": context}]),
+            add_generation_prompt=True,
+            layout=layout,
         ).ids
     return [BOS_ID, *encode(context)]
 
@@ -138,27 +140,36 @@ def _prefix_ids(context: str, chat: bool) -> list[int]:
 def score_choices(
     model, context: str, choices: list[str], device="cpu", chat: bool = False
 ) -> list[float]:
-    """Mean log-probability per byte of each choice given the context."""
-    prefix = _prefix_ids(context, chat)
-    rows = [prefix + encode(c) for c in choices]
+    """Mean log-probability per byte of each choice given the context.
+
+    Context and choice are cut into the model's blocks together (with word-bounded blocks the
+    choice bytes may move past pads); a row longer than the context window loses whole blocks
+    from the front.
+    """
+    layout: BlockLayout = model.cfg.layout
+    size, max_len = layout.size, model.cfg.max_seq_len
+    prefix = _prefix_ids(context, chat, layout)
+    rows, targets = [], []
+    for c in choices:
+        body = encode(c)
+        laid, _, index = layout.arrange(prefix + body, close_end=False)
+        drop = max(0, -(-(len(laid) - max_len) // size) * size)  # whole blocks from the front
+        rows.append(laid[drop:].astype(np.int64))
+        pos = index[len(index) - len(body) :] - drop
+        targets.append(pos[pos >= 0])
     length = max(len(r) for r in rows)
-    length += padding_needed(length)
-    length = min(length, model.cfg.max_seq_len)
+    length += padding_needed(length, size)
     ids = np.full((len(rows), length), PAD_ID, dtype=np.int64)
     for i, r in enumerate(rows):
-        r = r[-length:]
         ids[i, : len(r)] = r
     ids_t = torch.from_numpy(ids).to(device)
     logp = F.log_softmax(model(ids_t).float(), dim=-1)
     scores = []
-    for i, (r, c) in enumerate(zip(rows, choices, strict=True)):
-        n = min(len(encode(c)), length)
-        if n == 0:
+    for i, pos in enumerate(targets):
+        if len(pos) == 0:
             scores.append(float("-inf"))
             continue
-        end = min(len(r), length)
-        start = max(0, end - n)
-        positions = torch.arange(start, end, device=device)
+        positions = torch.from_numpy(pos).to(device)
         scores.append(float(logp[i, positions, ids_t[i, positions]].mean()))
     return scores
 

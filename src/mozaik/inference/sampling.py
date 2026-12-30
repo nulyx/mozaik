@@ -93,6 +93,20 @@ def apply_repetition_penalty(logits: Tensor, recent: Sequence[int], penalty: flo
     return logits
 
 
+def _recent_window(recent: Sequence[int], size: int) -> list[int]:
+    """The last ``size`` tokens of ``recent`` without ``<pad>`` (block padding is not text)."""
+    if size <= 0:
+        return []
+    out: list[int] = []
+    for i in range(len(recent) - 1, -1, -1):
+        tok = recent[i]
+        if tok != PAD_ID:
+            out.append(tok)
+            if len(out) == size:
+                break
+    return out[::-1]
+
+
 def sample_token(
     logits: Tensor,
     cfg: SamplingConfig,
@@ -103,7 +117,7 @@ def sample_token(
 ) -> int:
     """Pick the next token from ``logits`` of shape (vocab,)."""
     logits = logits.float().cpu()
-    window = list(recent)[-cfg.repetition_window :] if cfg.repetition_window > 0 else ()
+    window = _recent_window(recent, cfg.repetition_window)
     logits = apply_repetition_penalty(logits, window, cfg.repetition_penalty)
     allowed = _ALLOWED.clone()
     if constraint is not None:

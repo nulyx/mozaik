@@ -60,7 +60,7 @@ def test_muon_training_and_checkpoint_resume(tmp_path):
     torch.manual_seed(0)
     m = MozaikModel(get_config("mozaik-tiny"))
     opt = build_muon_adamw(m, lr=1e-3)
-    m(torch.randint(0, 256, (1, 32))).sum().backward()
+    m(torch.randint(0, 256, (1, 48))).sum().backward()
     opt.step()
     save_checkpoint(tmp_path / "opt.pt", m, opt, step=1)
     m2 = MozaikModel(get_config("mozaik-tiny"))
@@ -75,7 +75,7 @@ def test_muon_training_and_checkpoint_resume(tmp_path):
         data=str(tmp_path / "data"),
         out=str(tmp_path / "ckpt_muon"),
         steps=10,
-        seq_len=128,
+        seq_len=192,
         micro_batch=2,
         grad_accum=1,
         lr=3e-3,
@@ -96,7 +96,7 @@ def test_muon_training_and_checkpoint_resume(tmp_path):
         data=str(tmp_path / "data"),
         out=str(tmp_path / "ckpt_nomtp"),
         steps=2,
-        seq_len=128,
+        seq_len=192,
         micro_batch=2,
         grad_accum=1,
         lr=3e-3,

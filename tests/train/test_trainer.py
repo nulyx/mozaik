@@ -49,7 +49,7 @@ def _cfg(tmp_path, **kw):
         model="mozaik-tiny",
         data=str(tmp_path / "data"),
         out=str(tmp_path / "ckpt"),
-        seq_len=128,
+        seq_len=192,
         micro_batch=4,
         grad_accum=1,
         steps=80,
@@ -121,7 +121,7 @@ def test_sft_from_base(corpus):
         stage="sft",
         data=str(sft_dir),
         out=str(corpus / "sft_ckpt"),
-        seq_len=512,
+        seq_len=768,
         init=str(corpus / "ckpt" / "mozaik-tiny-base.pt"),
         steps=None,
         epochs=3,
@@ -157,7 +157,7 @@ def test_sft_resume_works_without_base_model(corpus):
         stage="sft",
         data=str(sft_dir),
         out=str(corpus / "sft_ckpt"),
-        seq_len=256,
+        seq_len=384,
         init=str(base),
         resume="auto",
         steps=2,
@@ -175,16 +175,16 @@ def test_sft_resume_works_without_base_model(corpus):
 def test_trainer_preserves_model_max_seq_len(corpus):
     from mozaik.train.trainer import Trainer
 
-    # mozaik-tiny preset has max_seq_len=256; training with seq_len=128 must keep 256.
-    t = Trainer(_cfg(corpus, seq_len=128, steps=2, sample_every=0, eval_every=0))
-    assert t.model.cfg.max_seq_len == 256
+    # mozaik-tiny preset has max_seq_len=384; training with seq_len=192 must keep 256.
+    t = Trainer(_cfg(corpus, seq_len=192, steps=2, sample_every=0, eval_every=0))
+    assert t.model.cfg.max_seq_len == 384
 
 
 def test_empty_sft_dataset_raises():
     from mozaik.data.sft import SftDataset
     from mozaik.train.trainer import Dist, _sft_batches
 
-    ds = SftDataset([], seq_len=256)
+    ds = SftDataset([], seq_len=384)
     with pytest.raises(ValueError, match="empty"):
         next(_sft_batches(TrainConfig(stage="sft"), Dist(), ds))
 
@@ -214,20 +214,20 @@ def test_grad_accum_weights_by_target_count(corpus):
     from mozaik.train.trainer import Trainer
 
     # Two micro-batches with very different target counts (2 targets vs 18 targets).
-    short_ids = np.full((1, 32), 256, dtype=np.uint16)
+    short_ids = np.full((1, 48), 256, dtype=np.uint16)
     short_ids[0, :4] = [257, 65, 66, 258]
-    short_mask = np.zeros((1, 32), dtype=bool)
+    short_mask = np.zeros((1, 48), dtype=bool)
     short_mask[0, 1:3] = True
 
-    long_ids = np.full((1, 32), 256, dtype=np.uint16)
+    long_ids = np.full((1, 48), 256, dtype=np.uint16)
     long_ids[0, :20] = [257, *range(65, 83), 258]
-    long_mask = np.zeros((1, 32), dtype=bool)
+    long_mask = np.zeros((1, 48), dtype=bool)
     long_mask[0, 1:19] = True
 
     cfg1 = _cfg(
         corpus,
         out=str(corpus / "g1"),
-        seq_len=32,
+        seq_len=48,
         micro_batch=2,
         grad_accum=1,
         steps=1,
@@ -239,7 +239,7 @@ def test_grad_accum_weights_by_target_count(corpus):
     cfg2 = _cfg(
         corpus,
         out=str(corpus / "g2"),
-        seq_len=32,
+        seq_len=48,
         micro_batch=1,
         grad_accum=2,
         steps=1,
@@ -325,7 +325,7 @@ def test_trainer_cooldown_boost_safetensors_and_sft_pack(corpus):
         stage="sft",
         data=str(sft_dir),
         out=str(corpus / "sft_pack_ckpt"),
-        seq_len=1024,
+        seq_len=1536,
         init=str(corpus / "ckpt" / "mozaik-tiny-base.pt"),
         steps=None,
         epochs=1,

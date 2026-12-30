@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, fields, replace
 
-from mozaik.tokenizer.constants import UNIT_SIZE, UNITS_PER_BLOCK, VOCAB_SIZE
+from mozaik.tokenizer.constants import (
+    BLOCK_MODE,
+    UNIT_SIZE,
+    UNITS_PER_BLOCK,
+    VOCAB_SIZE,
+    WORD_MIN_FILL,
+)
+from mozaik.tokenizer.layout import BlockLayout
 
 
 @dataclass(frozen=True)
@@ -12,9 +19,13 @@ class MozaikConfig:
     """Hyperparameters of the hierarchical byte model."""
 
     vocab_size: int = VOCAB_SIZE
-    max_seq_len: int = 16_384  # bytes; 1,024 blocks
+    max_seq_len: int = 24_576  # positions; 1,024 blocks (~20,500 text bytes with word blocks)
     unit_size: int = UNIT_SIZE  # bytes per unit
-    units_per_block: int = UNITS_PER_BLOCK  # units per block
+    units_per_block: int = UNITS_PER_BLOCK  # units per block: 6 (24-position slot), fixed: 4
+    # "word": a block closes at the first whitespace once it holds word_min_fill tokens (or when
+    # its slot is full) and the rest is <pad>; "fixed": blocks are always full (docs/mimari.md).
+    block_mode: str = BLOCK_MODE
+    word_min_fill: int = WORD_MIN_FILL
 
     d_byte: int = 384
     d_unit: int = 640
@@ -40,7 +51,7 @@ class MozaikConfig:
     rope_scale: float = 1.0  # >1.0 activates YaRN context extension
     rope_orig_max_blocks: int | None = None  # original block length for YaRN when scaled
     # Sequential multi-byte prediction heads (training only). Off by default: the global model
-    # already predicts 16 bytes ahead and the head cost ~6 % of training compute (DEVLOG).
+    # already predicts a whole block ahead and the head cost ~6 % of training compute (DEVLOG).
     mtp_depth: int = 0
     norm_eps: float = 1e-5
     init_std: float = 0.02
@@ -55,6 +66,7 @@ class MozaikConfig:
             raise ValueError("global_heads must be divisible by global_kv_heads")
         if self.max_seq_len % self.block_size:
             raise ValueError("max_seq_len must be a multiple of the block size")
+        _ = self.layout  # validates block_mode and word_min_fill
         if self.rope_scale < 1.0:
             raise ValueError("rope_scale must be >= 1.0")
         if self.mtp_depth < 0:
@@ -71,6 +83,11 @@ class MozaikConfig:
         return self.unit_size * self.units_per_block
 
     @property
+    def layout(self) -> BlockLayout:
+        """How token streams are cut into blocks for this model."""
+        return BlockLayout(self.block_mode, self.block_size, self.word_min_fill)
+
+    @property
     def max_blocks(self) -> int:
         return self.max_seq_len // self.block_size
 
@@ -84,7 +101,12 @@ class MozaikConfig:
     @classmethod
     def from_dict(cls, data: dict) -> MozaikConfig:
         known = {f.name for f in fields(cls)}
-        return cls(**{k: v for k, v in data.items() if k in known})
+        values = {k: v for k, v in data.items() if k in known}
+        if "block_mode" not in values:  # saved before v0.8.35: fixed 16-byte blocks
+            values["block_mode"] = "fixed"
+            values.setdefault("units_per_block", 4)
+            values.setdefault("max_seq_len", 16_384)
+        return cls(**values)
 
 
 PRESETS: dict[str, MozaikConfig] = {
@@ -103,7 +125,7 @@ PRESETS: dict[str, MozaikConfig] = {
     ),
     # Very small model for tests and CPU smoke runs.
     "mozaik-tiny": MozaikConfig(
-        max_seq_len=256,
+        max_seq_len=384,
         d_byte=32,
         d_unit=48,
         d_global=64,

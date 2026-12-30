@@ -83,7 +83,7 @@ def test_prepare_sft(tmp_path):
 
 def test_prepare_sft_drops_duplicates_long_and_invalid(tmp_path):
     ok = [{"role": "user", "content": "Selam"}, {"role": "assistant", "content": "Merhaba"}]
-    long = [{"role": "user", "content": "x" * 20_000}, {"role": "assistant", "content": "y"}]
+    long = [{"role": "user", "content": "x" * 30_000}, {"role": "assistant", "content": "y"}]
     bad = [{"role": "assistant", "content": "önce asistan"}]
 
     def convs(source):

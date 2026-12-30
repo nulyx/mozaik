@@ -1,9 +1,13 @@
-# Mozaik-20M pilot: byte input + 16x compression, ~2 GB data, one L4 (docs/egitim/pilot.md).
+# Mozaik-20M pilot: byte input, word-bounded blocks (~20 bytes per block), ~2 GB data, one L4
+# (docs/egitim/pilot.md). configs/pilot-fixed.toml is the same run with fixed 16-byte blocks.
 name = "mozaik-20m"
 description = "Pilot: Mozaik-20M ön eğitimi, 1 × L4"
 
 [model]
-max_seq_len = 16384      # bytes; 1,024 blocks
+block_mode = "word"      # word-bounded blocks (default); "fixed" = always-full 16-byte blocks
+units_per_block = 6      # 24-position slot (fixed: 4 = 16 bytes)
+word_min_fill = 16       # a block closes at the first whitespace once it holds 16 tokens
+max_seq_len = 24576      # positions; 1,024 blocks (~20,500 text bytes)
 d_byte = 192
 d_unit = 320
 d_global = 512
@@ -28,10 +32,10 @@ data = "data/pilot"
 out = "checkpoints/pilot"
 resume = "auto"
 
-seq_len = 16384
+seq_len = 24576
 micro_batch = "auto"     # L4 / A100: 8, T4: 4, CPU: 2
-grad_accum = "auto"      # ~256 KB per step
-steps = "auto"           # from data/pilot/report.json (~7,800)
+grad_accum = "auto"      # ~16k blocks per step (16 sequences, ~330 KB text)
+steps = "auto"           # from data/pilot/report.json and the measured pads (~6,200)
 
 lr = 1.5e-3
 warmup = 300

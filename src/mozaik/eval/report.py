@@ -22,50 +22,92 @@ def _fmt(value: float | None, spec: str) -> str:
 
 
 def block_gain_summary(blocks: dict) -> str:
-    """One line per language: estimated gain of word-bounded blocks (upper bound in brackets)."""
+    """One entry per language.
+
+    Word-bounded blocks: the share of word starts at the block start and the filled positions
+    per block. Fixed blocks: the estimated gain of word-bounded blocks (upper bound in brackets).
+    """
     keys = [k for k in sorted(blocks) if k != "total"] + ["total"]
     parts = []
     for k in keys:
-        wb = blocks[k]["word_blocks"]
+        b = blocks[k]
         name = "toplam" if k == "total" else k.upper()
-        parts.append(f"{name} {_fmt(wb['gain'], '.1%')} ({_fmt(wb['gain_upper_bound'], '.1%')})")
+        wb = b.get("word_blocks")
+        if wb is None:
+            parts.append(f"{name} {b['aligned']:.0%} blok başında, {b['fill']:.1f} dolu konum")
+        else:
+            parts.append(
+                f"{name} {_fmt(wb['gain'], '.1%')} ({_fmt(wb['gain_upper_bound'], '.1%')})"
+            )
     return " · ".join(parts)
+
+
+def block_summary_line(blocks: dict) -> str:
+    """The console line of the block diagnostic (``mozaik-*-evaluate``)."""
+    if blocks["total"].get("word_blocks") is None:
+        head = "blok tanısı (kelime sınırlı bloklar: kelime başlarının blok başındaki payı, "
+        head += "blok başına dolu konum): "
+    else:
+        head = "blok tanısı (kelime sınırlı blokların tahmini kazancı, parantezde üst sınır): "
+    return head + block_gain_summary(blocks)
 
 
 def _blocks_section(blocks: dict) -> list[str]:
     langs = [k for k in sorted(blocks) if k != "total"] or ["total"]
     names = ["Toplam" if k == "total" else k.upper() for k in langs]
     header = "| Konum | " + " | ".join(f"{n} tümü | {n} kelime başı" for n in names) + " |"
+    total = blocks["total"]
+    size = total["block_size"]
+    word = total.get("word_blocks") is None
+    if word:
+        intro = [
+            f"Bloklar kelime sınırlı: blok, en az {total['min_fill']} konum dolduktan sonraki ilk",
+            f"boşlukta kapanır ve {size} konumluk yuvanın kalanı `<pad>` olur. Global model blok",
+            "başına bir kez çalışır: bloğun p. baytı, bloğun başından beri gelen p baytı yalnızca",
+            "küçük yerel decoder'dan görür. Her belgenin ilk bloğu sayılmaz. Değerler BPB'dir;",
+            "boş hücreye hiç bayt düşmedi.",
+        ]
+    else:
+        intro = [
+            f"Bloklar sabit {size} bayt: global model {size} baytta bir çalışır ve bloğun p. baytı,",
+            "bloğun başından beri gelen p baytı yalnızca küçük yerel decoder'dan görür. Kelime",
+            "başlarının bloğun neresine düştüğü rastgele olduğu için kelime başı sütunundaki fark,",
+            "sabit blokların maliyetini gösterir. Her belgenin ilk bloğu sayılmaz. Değerler BPB'dir.",
+        ]
     lines = [
         "## Blok içi konum (tanı)",
         "",
-        "Global model 16 baytta bir çalışır: bloğun p. baytı, bloğun başından beri gelen p baytı",
-        "yalnızca küçük yerel decoder'dan görür. Kelime başlarının bloğun neresine düştüğü rastgele",
-        "olduğu için kelime başı sütunundaki fark, sabit blokların maliyetini gösterir. Her belgenin",
-        "ilk bloğu sayılmaz. Değerler BPB'dir.",
+        *intro,
         "",
         header,
         "|---:|" + "---:|" * (2 * len(langs)),
     ]
-    size = blocks[langs[0]]["block_size"]
     for p in range(size):
         cells = []
         for k in langs:
             cells.append(_fmt(blocks[k]["all"]["bpb"][p], ".3f"))
             cells.append(_fmt(blocks[k]["word_start"]["bpb"][p], ".3f"))
         lines.append(f"| {p} | " + " | ".join(cells) + " |")
-    total = blocks["total"]
-    wb = total["word_blocks"]
     lines += [
         "",
         f"- Kelime başı baytları, sayılan baytların {total['word_start_share']:.1%}'i.",
-        f"- Kelime başlarının {wb['aligned_fixed']:.1%}'i blok başında; kelime sınırlı bloklarda (en az",
-        f"  {wb['min_fill']} bayt, {wb['slot']} baytlık yuva) {wb['aligned_word']:.1%}'i olurdu.",
-        "- Kelime sınırlı blokların tahmini kazancı (toplam bitte azalma; parantezde bütün kelime",
-        f"  başları blok başında olsaydı ulaşılacak üst sınır): {block_gain_summary(blocks)}.",
-        '- Karar kuralı: `docs/kullanim/degerlendirme.md`, "Blok içi konum tanısı".',
-        "",
+        f"- Blok başına ortalama {total['fill']:.1f} dolu konum ({size} konumluk blokta).",
     ]
+    if word:
+        lines += [
+            f"- Kelime başlarının {total['aligned']:.1%}'i blok başında.",
+            f"- Özet: {block_gain_summary(blocks)}.",
+        ]
+    else:
+        wb = total["word_blocks"]
+        lines += [
+            f"- Kelime başlarının {wb['aligned_fixed']:.1%}'i blok başında; kelime sınırlı",
+            f"  bloklarda (en az {wb['min_fill']} konum, {wb['slot']} konumluk yuva)",
+            f"  {wb['aligned_word']:.1%}'i olurdu.",
+            "- Kelime sınırlı blokların tahmini kazancı (toplam bitte azalma; parantezde bütün kelime",
+            f"  başları blok başında olsaydı ulaşılacak üst sınır): {block_gain_summary(blocks)}.",
+        ]
+    lines += ['- Karar kuralı: `docs/kullanim/degerlendirme.md`, "Blok içi konum tanısı".', ""]
     return lines
 
 

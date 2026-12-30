@@ -31,7 +31,7 @@ def model():
 
 
 def test_bpb_ignores_padding(model):
-    seq = np.full((1, 64), PAD_ID, dtype=np.uint16)
+    seq = np.full((1, 96), PAD_ID, dtype=np.uint16)
     seq[0, 0] = BOS_ID
     seq[0, 1:11] = np.frombuffer(b"merhabalar", dtype=np.uint8)
     r = bpb_from_sequences(model, seq, 1, "cpu")
@@ -45,14 +45,14 @@ def test_evaluate_bpb_per_language(model, tmp_path):
             w.write_text("örnek metin " * 10)
     report = {"sources": {"a_tr": {"lang": "tr"}, "b_en": {"lang": "en"}}}
     (tmp_path / "report.json").write_text(json.dumps(report))
-    r = evaluate_bpb(model, tmp_path, seq_len=128, batch_size=2)
+    r = evaluate_bpb(model, tmp_path, seq_len=192, batch_size=2)
     assert set(r["sources"]) == {"a_tr", "b_en"}
     assert set(r["languages"]) == {"tr", "en"}
     assert r["total"]["bytes"] == r["sources"]["a_tr"]["bytes"] + r["sources"]["b_en"]["bytes"]
 
     # Empty report.json and max_bytes=0 must not crash.
     (tmp_path / "report.json").write_text("{}")
-    empty = evaluate_bpb(model, tmp_path, seq_len=128, max_bytes=0, batch_size=2, quiet=True)
+    empty = evaluate_bpb(model, tmp_path, seq_len=192, max_bytes=0, batch_size=2, quiet=True)
     assert empty["sources"] == {} and empty["total"]["bytes"] == 0
 
 
@@ -106,7 +106,7 @@ def test_chat_questions_balanced():
 
 def test_chat_eval_speed_and_report(tmp_path):
     torch.manual_seed(0)
-    gen = Generator(MozaikModel(get_config("mozaik-tiny", max_seq_len=1024)).eval())
+    gen = Generator(MozaikModel(get_config("mozaik-tiny", max_seq_len=1536)).eval())
     rows = run_chat_eval(gen, tmp_path / "chat.jsonl", max_bytes=8, quiet=True)
     assert len(rows) == 50
     assert len((tmp_path / "chat.jsonl").read_text(encoding="utf-8").splitlines()) == 50

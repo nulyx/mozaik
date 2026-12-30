@@ -46,7 +46,7 @@ def work(tmp_path_factory):
     write_jsonl(root / "sft" / "train.jsonl", [{"messages": conv}] * 16)
     write_jsonl(root / "sft" / "validation.jsonl", [{"messages": conv}] * 2)
     (root / "tiny-sft.toml").write_text(
-        f'extends = "{Path(TINY).as_posix()}"\n\n[train]\nstage = "sft"\nseq_len = 512\nsteps = "auto"\n'
+        f'extends = "{Path(TINY).as_posix()}"\n\n[train]\nstage = "sft"\nseq_len = 768\nsteps = "auto"\n'
         "epochs = 1\nsample_every = 0\neval_every = 4\n"
     )
     return root
@@ -139,7 +139,7 @@ def test_pilot_scripts(work):
         "--tasks",
         "",
         "--seq-len",
-        "128",
+        "192",
         "--report",
         str(report),
         "--device",
@@ -199,7 +199,11 @@ def test_base_then_sft_scripts(work):
         "--eval-every",
         "0",
     )
-    assert "· 64 adım ·" in out  # steps = "auto": 16,384 bytes / (128 x 2 x 1)
+    # steps = "auto": 16,384 bytes x the measured positions per byte / (192 x 2 x 1)
+    from mozaik.train.autoconf import expansion, steps_from_report
+
+    steps = steps_from_report(data, 192, 2, 1, expansion=expansion(data))
+    assert 50 < steps < 80 and f"· {steps} adım ·" in out
     base = base_dir / "mozaik-tiny-base.pt"
     out = run(
         "base/generate.py",
@@ -226,7 +230,7 @@ def test_base_then_sft_scripts(work):
         "--tasks",
         "",
         "--seq-len",
-        "128",
+        "192",
         "--report",
         str(work / "reports" / "base.md"),
         "--device",
@@ -287,7 +291,7 @@ def test_base_then_sft_scripts(work):
         "",
         "--skip-chat",
         "--seq-len",
-        "512",
+        "768",
         "--report",
         str(report),
         "--device",
