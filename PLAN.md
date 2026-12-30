@@ -81,9 +81,11 @@ karşılaştırma için seçenek olarak kalır (`configs/pilot-fixed.toml`).
     testler iki modda (nedensellik, paketli belge eşdeğerliği, önbellekli üretim = önbelleksiz
     forward), belgeler ve diyagramlar. Pilot ve 300M yapılandırmaları `"word"` kullanır; sabit bloklu
     karşılaştırma pilotu `configs/pilot-fixed.toml`.
-  - [ ] Pilot v2 kelime sınırlı bloklarla eğitilir. Karşılaştırma için aynı veri ve adım başına aynı
-    blok sayısıyla `"fixed"` bir pilot da eğitilir (`configs/pilot-fixed.toml`); iki pilotta blok içi
-    konum tanısı okunur ([degerlendirme.md](docs/kullanim/degerlendirme.md#blok-içi-konum-tanısı)).
+  - [x] Pilot v2 kelime sınırlı bloklarla eğitildi (6.242 adım; doğrulama BPB'si TR 2,158 · EN 1,866
+    · toplam 2,077).
+  - [ ] Karşılaştırma için aynı veri ve adım başına aynı blok sayısıyla `"fixed"` bir pilot eğitilir
+    (`configs/pilot-fixed.toml`); iki pilotta blok içi konum tanısı okunur
+    ([degerlendirme.md](docs/kullanim/degerlendirme.md#blok-içi-konum-tanısı)).
   - [ ] Sabit bloklar açıkça daha iyi çıkarsa varsayılan `"fixed"`e döner; değilse Mozaik-300M `"word"`
     ile eğitilir (eşitlikte de `"word"`: ~%5 daha az hesap).
 
@@ -137,11 +139,11 @@ karşılaştırma için seçenek olarak kalır (`configs/pilot-fixed.toml`).
 
 - [x] 0. Tasarım: veri setleri, girdi, mimari, eğitim (`docs/`)
 - [x] 1. Kod: bayt girdisi, veri hattı, model, eğitim, değerlendirme
-- [ ] 2. Pilot (Mozaik-20M): bayt + kelime sınırlı bloklar (karşılaştırma: sabit 16 baytlık bloklar),
-  ~2 GB veri, 1 × L4 ile, `scripts/pilot/` betikleriyle ([docs/pilot.md](docs/egitim/pilot.md)).
-  v1 eski mimariyle (`v0.8.16`) eğitilip yayınlandı; güncel mimariyle (`v0.8.35`, kelime sınırlı
-  bloklar) pilot v2, sabit bloklu karşılaştırma pilotu, değerlendirme raporu ve kontrol listesi
-  bekleniyor ("Kelime sınırlı bloklar").
+- [x] 2. Pilot (Mozaik-20M): kelime sınırlı bloklarla eğitim, ~2 GB veri, tek GPU'da,
+  `scripts/pilot/` betikleriyle ([docs/pilot.md](docs/egitim/pilot.md)). v1 eski mimariyle
+  (`v0.8.16`) eğitilip yayınlandı. Pilot v2 güncel mimariyle (`v0.8.35`, kelime sınırlı bloklar)
+  6.242 adım eğitildi ve yayınlandı (`mozaik-20m-v2`): doğrulama BPB'si TR 2,158 · EN 1,866 ·
+  toplam 2,077.
 - [ ] 3. Ön eğitim (Mozaik-300M)
 - [ ] 4. SFT: iki dilli sohbet
 - [ ] 5. Karşılaştırma ve rapor: BPB, hız, testler, sohbet kalitesi
@@ -159,7 +161,7 @@ Her aşama kendi testleriyle biter. Sürüm, aşama tamamlanınca yükseltilir.
 | 4 | Eğitim döngüsü: DDP, fp16 + GradScaler, WSD, checkpoint, tqdm, ara örnek çıktılar | `src/mozaik/train/`, `scripts/{pilot,base,sft}/train.py`, `configs/` | 0.5.0 | Tek GPU'da minik eğitimde kayıp düşer; checkpoint'ten devam çalışır | Tamam: CPU'da doğrulandı |
 | 5 | Çıkarım: KV ve konvolüsyon önbelleği, örnekleme, akışlı UTF-8, sohbet | `src/mozaik/inference/`, `scripts/{pilot,base}/generate.py`, `scripts/sft/chat.py` | 0.6.0 | Önbellekli üretim = önbelleksiz forward; pilot model metin üretir | Kısmen: eşdeğerlik doğrulandı; pilot v2 güncel mimaride metin üretiyor; pilot raporu bekleniyor |
 | 6 | Değerlendirme: dil ve kaynak bazında BPB, TR/EN testler, sohbet seti | `src/mozaik/eval/`, `scripts/{pilot,base,sft}/evaluate.py` | 0.7.0 | Pilot modeli uçtan uca değerlendirilir | Kısmen: kod hazır; pilot raporu (`reports/pilot.md`) henüz üretilmedi |
-| 7 | Pilot (Mozaik-20M, bayt + kelime sınırlı bloklar; sabit bloklu karşılaştırma): uçtan uca deneme, ara örnek çıktılar | `configs/pilot.toml`, `configs/pilot-fixed.toml`, `notebooks/pilot_train.ipynb`, `scripts/pilot/` (1 × L4) | 0.8.0 | [docs/pilot.md](docs/egitim/pilot.md) kontrol listesi tamam | Kısmen: v1 (eski mimari) ve v2 (kelime sınırlı bloklar, 6.242 adım) eğitildi, v2 yayında; v2 değerlendirmesi, sabit bloklu karşılaştırma pilotu ve kontrol listesi bekleniyor |
+| 7 | Pilot (Mozaik-20M, bayt + kelime sınırlı bloklar): uçtan uca deneme, ara örnek çıktılar | `configs/pilot.toml`, `configs/pilot-fixed.toml`, `notebooks/pilot_train.ipynb`, `scripts/pilot/` (1 × L4) | 0.8.0 | [docs/pilot.md](docs/egitim/pilot.md) kontrol listesi tamam | Kısmen: v1 (eski mimari) ve v2 (kelime sınırlı bloklar, 6.242 adım) eğitildi, v2 yayında; v2 değerlendirme raporu ve kontrol listesi bekleniyor |
 | 8 | Tam veri ve ön eğitim (Mozaik-300M, ~26,7B bayt) | `configs/mozaik-300m-base.toml`, `scripts/base/`, `scripts/bash/base.sh`, `notebooks/base_train.ipynb` | 0.9.0 | Eğitim biter, BPB raporlanır | Bekliyor |
 | 9 | SFT: sohbet verisi, kimlik seti, sohbet eğitimi | `configs/mozaik-300m-sft.toml`, `scripts/sft/`, `scripts/bash/sft.sh`, `notebooks/sft_train.ipynb` | 0.10.0 | İki dilde sohbet örnekleri | Bekliyor |
 | 10 | Yayın: model kartı, `ATTRIBUTION.md`, Hugging Face, demo | kök dizin | 1.0.0 | Model yayında | Bekliyor |

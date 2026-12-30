@@ -735,3 +735,11 @@
 - **Kapsam dışı:** `complete_batch` her satıra aynı tohumu vermeye devam eder; toplu üretimin tekli
   üretimle birebir aynı olması belgelenmiş bir garanti. `generate.py --prompt-file` bu yüzden hâlâ
   her isteme aynı tohumu verir.
+
+### PLAN: 2. aşama yalnızca kelime sınırlı pilot (30 Aralık 2026)
+
+- 2. aşama artık kelime sınırlı bloklarla pilot eğitimini kapsıyor ve tamamlandı olarak işaretlendi:
+  pilot v2 6.242 adım eğitildi ve yayınlandı (`mozaik-20m-v2`), doğrulama BPB'si TR 2,158 · EN 1,866 ·
+  toplam 2,077.
+- Sabit bloklu karşılaştırma pilotu 2. aşamanın parçası değil; "Kelime sınırlı bloklar" bölümünde
+  açık iş olarak kalıyor ve sonraya bırakıldı.
