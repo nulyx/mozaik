@@ -6,16 +6,22 @@ kullanır:
 
 ```bash
 python scripts/pilot/train.py      # configs/pilot.toml
+python scripts/pilot/train.py --config configs/pilot-fixed.toml   # comparison: fixed 16-byte blocks
 python scripts/base/train.py       # configs/mozaik-300m-base.toml
 python scripts/sft/train.py        # configs/mozaik-300m-sft.toml
 python scripts/pilot/train.py --config configs/tiny.toml --steps 20   # quick CPU run
 ```
 
-| Dosya | Model | Aşama | Donanım |
-|---|---|---|---|
-| `pilot.toml` | Mozaik-20M | ön eğitim | 1 × L4 |
-| `mozaik-300m-base.toml` | Mozaik-300M | ön eğitim | henüz belli değil |
-| `mozaik-300m-sft.toml` | Mozaik-300M | sohbet | henüz belli değil |
-| `tiny.toml` | test modeli | ön eğitim | CPU |
+| Dosya | Model | Blok modu | Aşama | Donanım |
+|---|---|---|---|---|
+| `pilot.toml` | Mozaik-20M | kelime sınırlı (`"word"`) | ön eğitim | 1 × L4 |
+| `pilot-fixed.toml` | Mozaik-20M | sabit 16 bayt (`"fixed"`) | ön eğitim (karşılaştırma) | 1 × L4 |
+| `mozaik-300m-base.toml` | Mozaik-300M | kelime sınırlı (`"word"`) | ön eğitim | henüz belli değil |
+| `mozaik-300m-sft.toml` | Mozaik-300M | base'den (`"word"`) | sohbet | henüz belli değil |
+| `tiny.toml` | test modeli | kelime sınırlı (`"word"`) | ön eğitim | CPU |
+
+Varsayılan blok modu kelime sınırlı bloklardır (`block_mode = "word"`, `units_per_block = 6`,
+`word_min_fill = 16`); sabit bloklar için `block_mode = "fixed"`, `units_per_block = 4` ve
+`max_seq_len` / `seq_len` 16'nın katı (`pilot-fixed.toml`).
 
 Ayrıntılar: [docs/egitim/yapilandirma.md](../docs/egitim/yapilandirma.md)

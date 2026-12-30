@@ -13,16 +13,16 @@
 <br>
 
 ![Durum](https://img.shields.io/badge/durum-geliştirme-orange?style=for-the-badge)
-![Sürüm](https://img.shields.io/badge/sürüm-0.8.34-blue?style=for-the-badge)
+![Sürüm](https://img.shields.io/badge/sürüm-0.8.35-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=testler&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
 ![Lisans](https://img.shields.io/badge/lisans-Apache_2.0-green?style=for-the-badge)
 
-![Parametre](https://img.shields.io/badge/parametre-~298M-8A2BE2?style=flat-square)
+![Parametre](https://img.shields.io/badge/parametre-~300M-8A2BE2?style=flat-square)
 ![Girdi](https://img.shields.io/badge/girdi-UTF--8_bayt-455a64?style=flat-square)
-![Bağlam](https://img.shields.io/badge/bağlam-16K_bayt-ff69b4?style=flat-square)
-![Sıkıştırma](https://img.shields.io/badge/sıkıştırma-4×4%3D16×-00bcd4?style=flat-square)
+![Bağlam](https://img.shields.io/badge/bağlam-1.024_blok_·_~20K_bayt-ff69b4?style=flat-square)
+![Blok](https://img.shields.io/badge/blok-kelime_sınırlı_≤24_bayt_·_sabit_16-00bcd4?style=flat-square)
 ![Dil](https://img.shields.io/badge/dil-Türkçe_%2B_English-e30a17?style=flat-square)
 ![Veri](https://img.shields.io/badge/veri-~26,7B_bayt-ffa000?style=flat-square)
 ![Pilot](https://img.shields.io/badge/pilot-1×L4-76B900?style=flat-square&logo=nvidia&logoColor=white)
@@ -38,29 +38,38 @@ parçalarından, **UTF-8 baytlarından** okur ve onları adım adım birleştire
 **Sıfırdan eğitilir** ve **Türkçe ile İngilizceyi eşit ağırlıkta (%50 / %50)** konuşur.
 
 Çoğu dil modeli metni bir tokenizer'la parçalara böler. Mozaik'in tokenizer'ı yoktur: baytlar
-iki aşamada **16 kat** sıkıştırılır, böylece büyük model kısa bir blok dizisi üzerinde çalışır.
+iki aşamada **kelime sınırlı bloklara** sıkıştırılır, böylece büyük model kısa bir blok dizisi
+üzerinde çalışır. Varsayılan blok en çok 24 baytlık bir yuvadır ve en az 16 bayt dolduktan sonra
+gelen ilk boşlukta kapanır (ortalama ~20 bayt, kelimeler blok başında açılır). İstenirse
+**sabit mod** (`block_mode = "fixed"`) her bloğu tam 16 bayt (16 kat sıkıştırma) yapar.
 
-> **Sonuç:** ~298M parametrelik kapasite, bayt başına yalnızca ~27M işlemle eğitilir.
+> **Sonuç:** ~300M parametrelik kapasite, metin baytı başına yalnızca ~26M işlemle eğitilir
+> (sabit 16 baytlık bloklarla ~298M parametre, ~27M işlem).
 
 ---
 
 ## <img src="docs/assets/ikonlar/mimari.svg" width="26" height="26" alt=""> Mimari
 
 <p align="center">
-<img src="docs/assets/mimari.svg" alt="Mozaik mimarisi: 16 bayt iki aşamada bir bloğa sıkıştırılır, global transformer bloklar üzerinde çalışır, çözücü baytları geri açar" width="100%">
+<img src="docs/assets/mimari.svg" alt="Mozaik mimarisi: kelime sınırlı blokta en çok 24 baytlık bir yuva (boşlukta kapanır, kalanı dolgu) iki aşamada bir bloğa sıkıştırılır; sabit modda blok 16 bayttır. Global transformer bloklar üzerinde çalışır, çözücü baytları geri açar" width="100%">
 </p>
+
+**Kelime sınırlı bloklar (varsayılan, `block_mode = "word"`):**
 
 | Düzey | Birim | Kabaca | Bağlamda |
 |:--|:--|:--|--:|
-| **Bayt** | 1 bayt | harf | 16.384 |
-| **Birim** | 4 bayt | hece, kelime parçası | 4.096 |
-| **Blok** | 16 bayt | ~2,3 kelime | 1.024 |
+| **Bayt** | 1 bayt | harf | 24.576 konum (~20.500 bayt) |
+| **Birim** | 4 bayt | hece, kelime parçası | 6.144 |
+| **Blok** | ≤ 24 baytlık yuva, boşlukta kapanır | ~3 kelime (ort. ~20 bayt) | 1.024 |
 
-| Parça | Görev | Parametre |
+**Sabit bloklar (`block_mode = "fixed"`):** blok her zaman 16 bayt (4 birim, ~2,3 kelime);
+bağlam 16.384 bayt = 4.096 birim = 1.024 blok.
+
+| Parça | Görev | Parametre (kelime / sabit) |
 |:--|:--|--:|
-| **Encoder** | Baytları iki aşamada bloklara sıkıştırır | ~13M |
+| **Encoder** | Baytları iki aşamada bloklara sıkıştırır | ~14M / ~13M |
 | **Global transformer** | 1.024 blok üzerinde asıl düşünmeyi yapar | ~271M |
-| **Yerel decoder** | Blokları birimlere ve baytlara açar | ~14M |
+| **Yerel decoder** | Blokları birimlere ve baytlara açar | ~15M / ~14M |
 
 Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md) · Eğitim: [docs/egitim.md](docs/egitim/egitim.md) · Değerlendirme: [docs/degerlendirme.md](docs/kullanim/degerlendirme.md) · Çıkarım: [docs/cikarim.md](docs/kullanim/cikarim.md)
 
@@ -69,7 +78,7 @@ Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md) · Eğitim: [docs/egitim.
 ## <img src="docs/assets/ikonlar/bayt.svg" width="26" height="26" alt=""> Bayt girdisi
 
 <p align="center">
-<img src="docs/assets/bayt-girdisi.svg" alt="Çiçek kelimesi 7 bayt; belge başı ve sonu işaretleri ve dolgu ile 16 baytlık bir blok olur, blok 4 birimden oluşur" width="100%">
+<img src="docs/assets/bayt-girdisi.svg" alt="Bugün hava çok güzel: kelime sınırlı blokta boşluk bloğu kapatır, kalan yuva dolguyla tamamlanır ve sonraki kelime yeni bloğun başında açılır; sabit 16 baytlık blokta çok kelimesi iki bloğa bölünür" width="100%">
 </p>
 
 ```
@@ -81,6 +90,9 @@ Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md) · Eğitim: [docs/egitim.
 - **Kayıpsız:** `decode(encode(metin)) == metin`
 - **Evrensel:** Türkçe, İngilizce, emoji, kod; bilinmeyen token yok
 - **İki dile eşit:** Dil seçimi, heceleme ya da sözlük kararı gerekmez
+- **Kelime sınırlı bloklar:** Blok, en az 16 bayttan sonra gelen boşlukta kapanır; kalanı `<pad>`
+  olur ve sonraki kelime yeni bloğun başında açılır. Kural yalnızca görülmüş baytlara bakar, üretimde
+  dolgular kendiliğinden eklenir. Sabit modda bloklar tam 16 bayttır
 
 Ayrıntılar: [docs/tokenizer.md](docs/tasarim/tokenizer.md) · Veri setleri: [docs/veri.md](docs/tasarim/veri.md)
 
@@ -249,7 +261,7 @@ KV önbelleği yalnızca bloklar için tutulduğundan tam bağlamda bile ~25 MB'
 |:-:|:--|:-:|
 | 0 | Tasarım: veri, girdi, mimari, eğitim | Tamamlandı |
 | 1 | Kod: bayt girdisi, veri hattı, model, eğitim, çıkarım, değerlendirme, betikler | Tamamlandı |
-| 2 | [Pilot](docs/egitim/pilot.md) (Mozaik-20M, bayt + 16×, ~2 GB, 1 × L4) | Sıradaki: v2 (v1 eski mimariyle tamamlandı) |
+| 2 | [Pilot](docs/egitim/pilot.md) (Mozaik-20M, bayt + kelime sınırlı bloklar; sabit 16 baytlık bloklarla karşılaştırma, ~2 GB, 1 × L4) | Sıradaki: v2 (v1 eski mimariyle tamamlandı) |
 | 3 | Ön eğitim: Mozaik-300M | Bekliyor |
 | 4 | Sohbet eğitimi (SFT) | Bekliyor |
 | 5 | Karşılaştırma ve rapor | Bekliyor |

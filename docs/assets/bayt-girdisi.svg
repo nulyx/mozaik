@@ -1,54 +1,181 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="190" viewBox="0 0 840 190" role="img" aria-label="Çiçek kelimesi 7 bayt: belge başı ve sonu işaretleriyle birlikte 16 baytlık bir bloğa doldurulur; blok 4 birimden oluşur">
-<line x1="78" y1="52" x2="164" y2="52" stroke="#2563EB" stroke-width="3" stroke-linecap="round"/>
-<text x="121" y="42" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="18" font-weight="700" fill="#2563EB" text-anchor="middle">Ç</text>
-<line x1="178" y1="52" x2="214" y2="52" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
-<text x="196" y="42" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="18" font-weight="700" fill="#0891B2" text-anchor="middle">i</text>
-<line x1="228" y1="52" x2="314" y2="52" stroke="#2563EB" stroke-width="3" stroke-linecap="round"/>
-<text x="271" y="42" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="18" font-weight="700" fill="#2563EB" text-anchor="middle">ç</text>
-<line x1="328" y1="52" x2="364" y2="52" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
-<text x="346" y="42" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="18" font-weight="700" fill="#0891B2" text-anchor="middle">e</text>
-<line x1="378" y1="52" x2="414" y2="52" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
-<text x="396" y="42" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="18" font-weight="700" fill="#0891B2" text-anchor="middle">k</text>
-<rect x="24" y="62" width="44" height="44" rx="9" fill="#7C3AED"/>
-<text x="46" y="89" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="700" fill="#FFFFFF" text-anchor="middle">&lt;bos&gt;</text>
-<rect x="74" y="62" width="44" height="44" rx="9" fill="#2563EB"/>
-<text x="96" y="89" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">C3</text>
-<rect x="124" y="62" width="44" height="44" rx="9" fill="#2563EB"/>
-<text x="146" y="89" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">87</text>
-<rect x="174" y="62" width="44" height="44" rx="9" fill="#0891B2"/>
-<text x="196" y="89" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">69</text>
-<rect x="224" y="62" width="44" height="44" rx="9" fill="#2563EB"/>
-<text x="246" y="89" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">C3</text>
-<rect x="274" y="62" width="44" height="44" rx="9" fill="#2563EB"/>
-<text x="296" y="89" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">A7</text>
-<rect x="324" y="62" width="44" height="44" rx="9" fill="#0891B2"/>
-<text x="346" y="89" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">65</text>
-<rect x="374" y="62" width="44" height="44" rx="9" fill="#0891B2"/>
-<text x="396" y="89" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">6B</text>
-<rect x="424" y="62" width="44" height="44" rx="9" fill="#7C3AED"/>
-<text x="446" y="89" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="700" fill="#FFFFFF" text-anchor="middle">&lt;eos&gt;</text>
-<rect x="474" y="62" width="44" height="44" rx="9" fill="#8892A6" fill-opacity="0.18"/>
-<text x="496" y="89" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#64748B" text-anchor="middle">pad</text>
-<rect x="524" y="62" width="44" height="44" rx="9" fill="#8892A6" fill-opacity="0.18"/>
-<text x="546" y="89" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#64748B" text-anchor="middle">pad</text>
-<rect x="574" y="62" width="44" height="44" rx="9" fill="#8892A6" fill-opacity="0.18"/>
-<text x="596" y="89" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#64748B" text-anchor="middle">pad</text>
-<rect x="624" y="62" width="44" height="44" rx="9" fill="#8892A6" fill-opacity="0.18"/>
-<text x="646" y="89" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#64748B" text-anchor="middle">pad</text>
-<rect x="674" y="62" width="44" height="44" rx="9" fill="#8892A6" fill-opacity="0.18"/>
-<text x="696" y="89" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#64748B" text-anchor="middle">pad</text>
-<rect x="724" y="62" width="44" height="44" rx="9" fill="#8892A6" fill-opacity="0.18"/>
-<text x="746" y="89" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#64748B" text-anchor="middle">pad</text>
-<rect x="774" y="62" width="44" height="44" rx="9" fill="#8892A6" fill-opacity="0.18"/>
-<text x="796" y="89" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#64748B" text-anchor="middle">pad</text>
-<path d="M 26 116 v 8 h 190 v -8" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="121" y="142" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#EA580C" text-anchor="middle">birim 1</text>
-<path d="M 226 116 v 8 h 190 v -8" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="321" y="142" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#EA580C" text-anchor="middle">birim 2</text>
-<path d="M 426 116 v 8 h 190 v -8" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="521" y="142" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#EA580C" text-anchor="middle">birim 3</text>
-<path d="M 626 116 v 8 h 190 v -8" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="721" y="142" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#EA580C" text-anchor="middle">birim 4</text>
-<path d="M 26 154 v 8 h 790 v -8" fill="none" stroke="#EA580C" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="421" y="182" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#EA580C" text-anchor="middle">1 blok = 16 bayt</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="380" viewBox="0 0 920 380" role="img" aria-label="Bugün hava çok güzel: kelime sınırlı blokta boşluk bloğu kapatır, kalan yuva dolguyla tamamlanır ve sonraki kelime yeni bloğun başında açılır; sabit 16 baytlık blokta “çok” kelimesi iki bloğa bölünür. Her blok 4 baytlık birimlerden oluşur.">
+<text x="24" y="22" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="700" fill="#EA580C" text-anchor="start">Kelime sınırlı blok (varsayılan)</text>
+<text x="286" y="22" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="600" fill="#64748B" text-anchor="start">block_mode = "word"</text>
+<rect x="24" y="60" width="32" height="32" rx="7" fill="#7C3AED"/>
+<text x="40.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9" font-weight="700" fill="#FFFFFF" text-anchor="middle">&lt;bos&gt;</text>
+<rect x="60" y="60" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="76.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">42</text>
+<rect x="96" y="60" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="112.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">75</text>
+<rect x="132" y="60" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="148.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">67</text>
+<rect x="168" y="60" width="32" height="32" rx="7" fill="#2563EB"/>
+<text x="184.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">C3</text>
+<rect x="204" y="60" width="32" height="32" rx="7" fill="#2563EB"/>
+<text x="220.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">BC</text>
+<rect x="240" y="60" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="256.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">6E</text>
+<rect x="276" y="60" width="32" height="32" rx="7" fill="#059669"/>
+<text x="292.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">20</text>
+<rect x="312" y="60" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="328.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">68</text>
+<rect x="348" y="60" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="364.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">61</text>
+<rect x="384" y="60" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="400.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">76</text>
+<rect x="420" y="60" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="436.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">61</text>
+<rect x="456" y="60" width="32" height="32" rx="7" fill="#059669"/>
+<text x="472.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">20</text>
+<rect x="492" y="60" width="32" height="32" rx="7" fill="#2563EB"/>
+<text x="508.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">C3</text>
+<rect x="528" y="60" width="32" height="32" rx="7" fill="#2563EB"/>
+<text x="544.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">A7</text>
+<rect x="564" y="60" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="580.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">6F</text>
+<rect x="600" y="60" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="616.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">6B</text>
+<rect x="636" y="60" width="32" height="32" rx="7" fill="#059669"/>
+<text x="652.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">20</text>
+<rect x="672" y="60" width="32" height="32" rx="7" fill="#8892A6" fill-opacity="0.18"/>
+<text x="688.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="700" fill="#64748B" text-anchor="middle">pad</text>
+<rect x="708" y="60" width="32" height="32" rx="7" fill="#8892A6" fill-opacity="0.18"/>
+<text x="724.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="700" fill="#64748B" text-anchor="middle">pad</text>
+<rect x="744" y="60" width="32" height="32" rx="7" fill="#8892A6" fill-opacity="0.18"/>
+<text x="760.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="700" fill="#64748B" text-anchor="middle">pad</text>
+<rect x="780" y="60" width="32" height="32" rx="7" fill="#8892A6" fill-opacity="0.18"/>
+<text x="796.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="700" fill="#64748B" text-anchor="middle">pad</text>
+<rect x="816" y="60" width="32" height="32" rx="7" fill="#8892A6" fill-opacity="0.18"/>
+<text x="832.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="700" fill="#64748B" text-anchor="middle">pad</text>
+<rect x="852" y="60" width="32" height="32" rx="7" fill="#8892A6" fill-opacity="0.18"/>
+<text x="868.0" y="80" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="700" fill="#64748B" text-anchor="middle">pad</text>
+<line x1="63" y1="52" x2="89" y2="52" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="76.0" y="45" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">B</text>
+<line x1="99" y1="52" x2="125" y2="52" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="112.0" y="45" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">u</text>
+<line x1="135" y1="52" x2="161" y2="52" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="148.0" y="45" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">g</text>
+<line x1="171" y1="52" x2="233" y2="52" stroke="#2563EB" stroke-width="3" stroke-linecap="round"/>
+<text x="202.0" y="45" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#2563EB" text-anchor="middle">ü</text>
+<line x1="243" y1="52" x2="269" y2="52" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="256.0" y="45" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">n</text>
+<line x1="279" y1="52" x2="305" y2="52" stroke="#059669" stroke-width="3" stroke-linecap="round"/>
+<text x="292.0" y="45" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#059669" text-anchor="middle">␣</text>
+<line x1="315" y1="52" x2="341" y2="52" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="328.0" y="45" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">h</text>
+<line x1="351" y1="52" x2="377" y2="52" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="364.0" y="45" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">a</text>
+<line x1="387" y1="52" x2="413" y2="52" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="400.0" y="45" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">v</text>
+<line x1="423" y1="52" x2="449" y2="52" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="436.0" y="45" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">a</text>
+<line x1="459" y1="52" x2="485" y2="52" stroke="#059669" stroke-width="3" stroke-linecap="round"/>
+<text x="472.0" y="45" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#059669" text-anchor="middle">␣</text>
+<line x1="495" y1="52" x2="557" y2="52" stroke="#2563EB" stroke-width="3" stroke-linecap="round"/>
+<text x="526.0" y="45" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#2563EB" text-anchor="middle">ç</text>
+<line x1="567" y1="52" x2="593" y2="52" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="580.0" y="45" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">o</text>
+<line x1="603" y1="52" x2="629" y2="52" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="616.0" y="45" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">k</text>
+<line x1="639" y1="52" x2="665" y2="52" stroke="#059669" stroke-width="3" stroke-linecap="round"/>
+<text x="652.0" y="45" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#059669" text-anchor="middle">␣</text>
+<path d="M 26 100 v 7 h 136 v -7" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="94.0" y="122" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#EA580C" text-anchor="middle">birim 1</text>
+<path d="M 170 100 v 7 h 136 v -7" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="238.0" y="122" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#EA580C" text-anchor="middle">birim 2</text>
+<path d="M 314 100 v 7 h 136 v -7" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="382.0" y="122" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#EA580C" text-anchor="middle">birim 3</text>
+<path d="M 458 100 v 7 h 136 v -7" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="526.0" y="122" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#EA580C" text-anchor="middle">birim 4</text>
+<path d="M 602 100 v 7 h 136 v -7" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="670.0" y="122" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#EA580C" text-anchor="middle">birim 5</text>
+<path d="M 746 100 v 7 h 136 v -7" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="814.0" y="122" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#EA580C" text-anchor="middle">birim 6</text>
+<path d="M 26 130 v 7 h 856 v -7" fill="none" stroke="#EA580C" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="454.0" y="154" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#EA580C" text-anchor="middle">1 blok = 24 konumluk yuva: 18 bayt + 6 dolgu</text>
+<text x="454.0" y="172" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">En az 16 konum dolduktan sonra gelen boşlukta blok kapanır; “güzel” yeni bloğun başında açılır.</text>
+<text x="24" y="212" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="700" fill="#EA580C" text-anchor="start">Sabit blok</text>
+<text x="112" y="212" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="600" fill="#64748B" text-anchor="start">block_mode = "fixed"</text>
+<rect x="24" y="250" width="32" height="32" rx="7" fill="#7C3AED"/>
+<text x="40.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9" font-weight="700" fill="#FFFFFF" text-anchor="middle">&lt;bos&gt;</text>
+<rect x="60" y="250" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="76.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">42</text>
+<rect x="96" y="250" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="112.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">75</text>
+<rect x="132" y="250" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="148.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">67</text>
+<rect x="168" y="250" width="32" height="32" rx="7" fill="#2563EB"/>
+<text x="184.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">C3</text>
+<rect x="204" y="250" width="32" height="32" rx="7" fill="#2563EB"/>
+<text x="220.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">BC</text>
+<rect x="240" y="250" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="256.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">6E</text>
+<rect x="276" y="250" width="32" height="32" rx="7" fill="#059669"/>
+<text x="292.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">20</text>
+<rect x="312" y="250" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="328.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">68</text>
+<rect x="348" y="250" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="364.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">61</text>
+<rect x="384" y="250" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="400.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">76</text>
+<rect x="420" y="250" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="436.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">61</text>
+<rect x="456" y="250" width="32" height="32" rx="7" fill="#059669"/>
+<text x="472.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">20</text>
+<rect x="492" y="250" width="32" height="32" rx="7" fill="#2563EB"/>
+<text x="508.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">C3</text>
+<rect x="528" y="250" width="32" height="32" rx="7" fill="#2563EB"/>
+<text x="544.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">A7</text>
+<rect x="564" y="250" width="32" height="32" rx="7" fill="#0891B2"/>
+<text x="580.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">6F</text>
+<rect x="614" y="250" width="32" height="32" rx="7" fill="#0891B2" fill-opacity="0.35"/>
+<text x="630.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">6B</text>
+<rect x="650" y="250" width="32" height="32" rx="7" fill="#059669" fill-opacity="0.35"/>
+<text x="666.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">20</text>
+<rect x="686" y="250" width="32" height="32" rx="7" fill="#0891B2" fill-opacity="0.35"/>
+<text x="702.0" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">67</text>
+<line x1="63" y1="242" x2="89" y2="242" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="76.0" y="235" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">B</text>
+<line x1="99" y1="242" x2="125" y2="242" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="112.0" y="235" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">u</text>
+<line x1="135" y1="242" x2="161" y2="242" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="148.0" y="235" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">g</text>
+<line x1="171" y1="242" x2="233" y2="242" stroke="#2563EB" stroke-width="3" stroke-linecap="round"/>
+<text x="202.0" y="235" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#2563EB" text-anchor="middle">ü</text>
+<line x1="243" y1="242" x2="269" y2="242" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="256.0" y="235" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">n</text>
+<line x1="279" y1="242" x2="305" y2="242" stroke="#059669" stroke-width="3" stroke-linecap="round"/>
+<text x="292.0" y="235" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#059669" text-anchor="middle">␣</text>
+<line x1="315" y1="242" x2="341" y2="242" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="328.0" y="235" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">h</text>
+<line x1="351" y1="242" x2="377" y2="242" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="364.0" y="235" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">a</text>
+<line x1="387" y1="242" x2="413" y2="242" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="400.0" y="235" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">v</text>
+<line x1="423" y1="242" x2="449" y2="242" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="436.0" y="235" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">a</text>
+<line x1="459" y1="242" x2="485" y2="242" stroke="#059669" stroke-width="3" stroke-linecap="round"/>
+<text x="472.0" y="235" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#059669" text-anchor="middle">␣</text>
+<line x1="495" y1="242" x2="557" y2="242" stroke="#2563EB" stroke-width="3" stroke-linecap="round"/>
+<text x="526.0" y="235" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#2563EB" text-anchor="middle">ç</text>
+<line x1="567" y1="242" x2="593" y2="242" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+<text x="580.0" y="235" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">o</text>
+<line x1="617" y1="242" x2="643" y2="242" stroke="#0891B2" stroke-width="3" stroke-linecap="round" stroke-opacity="0.35"/>
+<text fill-opacity="0.45" x="630.0" y="235" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">k</text>
+<line x1="653" y1="242" x2="679" y2="242" stroke="#059669" stroke-width="3" stroke-linecap="round" stroke-opacity="0.35"/>
+<text fill-opacity="0.45" x="666.0" y="235" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#059669" text-anchor="middle">␣</text>
+<line x1="689" y1="242" x2="715" y2="242" stroke="#0891B2" stroke-width="3" stroke-linecap="round" stroke-opacity="0.35"/>
+<text fill-opacity="0.45" x="702.0" y="235" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0891B2" text-anchor="middle">g</text>
+<path d="M 26 290 v 7 h 136 v -7" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="94.0" y="312" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#EA580C" text-anchor="middle">birim 1</text>
+<path d="M 170 290 v 7 h 136 v -7" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="238.0" y="312" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#EA580C" text-anchor="middle">birim 2</text>
+<path d="M 314 290 v 7 h 136 v -7" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="382.0" y="312" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#EA580C" text-anchor="middle">birim 3</text>
+<path d="M 458 290 v 7 h 136 v -7" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="526.0" y="312" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#EA580C" text-anchor="middle">birim 4</text>
+<path d="M 26 320 v 7 h 568 v -7" fill="none" stroke="#EA580C" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="310.0" y="344" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#EA580C" text-anchor="middle">1 blok = 16 bayt</text>
+<text x="686" y="312" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">sonraki blok</text>
+<text x="310.0" y="362" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">Blok her 16 baytta kapanır; “çok” iki bloğa bölünür (“ço” | “k”).</text>
 </svg>

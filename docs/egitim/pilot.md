@@ -1,8 +1,9 @@
 # Pilot: Mozaik-20M
 
 Mozaik-300M'yi eğitmeden önce, aynı mimarinin **küçük bir kopyası** uçtan uca eğitilir.
-Pilot başka modellerle karşılaştırılmaz; tek sorusu şudur: **bayt + 16× tasarımı çalışıyor mu,
-ve 300M için her şey hazır mı?**
+Pilot başka modellerle karşılaştırılmaz; iki sorusu vardır: **bayt + kelime sınırlı blok tasarımı
+çalışıyor mu, ve 300M için her şey hazır mı?** Ayrıca aynı pilot sabit 16 baytlık bloklarla da
+eğitilir; iki blok modu eşit hesapla karşılaştırılır (aşağıda "Blok modu karşılaştırması").
 
 ## Amaçlar
 
@@ -21,12 +22,14 @@ Ana modelle aynı yapı, daha küçük boyutlar ([mimari.md](../tasarim/mimari.m
 
 | Ayar | Mozaik-20M | Mozaik-300M |
 |---|---:|---:|
-| Bağlam | 16.384 bayt → 1.024 blok | aynı |
-| Sıkıştırma | 4 × 4 = 16× | aynı |
+| Blok modu | Kelime sınırlı (`"word"`): 24 konumluk yuva, en az 16 dolu | aynı |
+| Bağlam | 24.576 konum → 1.024 blok (~20.500 bayt) | aynı |
 | Bayt / birim / global boyut | 192 / 320 / 512 | 384 / 640 / 1.024 |
 | Global katman | 6 | 24 |
-| Parametre | **23,46M** | 297,71M |
-| Bayt başına işlem | ~3,4M | ~27,2M |
+| Parametre | **24,12M** | 300,34M |
+| Metin baytı başına işlem | ~3,6M | ~25,9M |
+| Sabit bloklarla (`pilot-fixed.toml`): blok, bağlam | 16 bayt (4 × 4); 16.384 bayt → 1.024 blok | aynı |
+| Sabit bloklarla: parametre, bayt başına işlem | 23,46M, ~3,4M | 297,71M, ~27,2M |
 
 ## Veri
 
@@ -45,17 +48,17 @@ tam verinin bir alt kümesidir; tam veri hazırlanırken yeniden kullanılır.
 | Ayar | Değer |
 |---|---|
 | Donanım | **1 × L4** (Google Colab) |
-| Mikro batch | 8 dizi (× 16.384 bayt), GPU'ya göre otomatik |
-| Gradyan biriktirme | Global batch ~256K bayt olacak şekilde (2 adım) |
-| Global batch | ~256K bayt |
-| Adım sayısı | ~8 bin |
+| Mikro batch | 8 dizi (× 24.576 konum; sabit bloklarda × 16.384 bayt), GPU'ya göre otomatik |
+| Gradyan biriktirme | Global batch ~16 bin blok olacak şekilde (2 adım) |
+| Global batch | 16 dizi = ~16 bin blok: kelime sınırlı bloklarda ~330K metin baytı, sabit bloklarda 256K bayt |
+| Adım sayısı | ~6.200 (sabit bloklarda ~7.800); aynı ~2 GB veri, dolgu oranı eğitim verisinden ölçülür |
 | Optimizer | Hibrit **Muon + AdamW** (`optimizer = "muon"`, ağırlık azaltma 0,1; `--optimizer adamw` ile değiştirilebilir) |
 | Öğrenme oranı | Tepe 1,5e-3 (küçük model daha yüksek oran kaldırır) |
 | Program | WSD: 300 adım ısınma → sabit → son %20'de azalma |
 | Yardımcı kayıplar | `z_loss_weight = 1e-4`, MTP kapalı (`mtp_depth = 0`), belge yalıtımı |
 | Hassasiyet | bf16 (otomatik) |
 | Checkpoint | Her 1.000 adımda ve 15 dakikada bir; yarıda kalırsa otomatik devam |
-| Süre | ~2 saat (~1,06 adım/s) |
+| Süre | ~2,2 saat (tahmin, ~0,8 adım/s); sabit bloklarda ~2 saat (~1,06 adım/s). 20M'de yerel katmanlar ağır bastığı için kelime sınırlı bloklar metin baytı başına ~%7 daha fazla hesap ister |
 
 ## Pilotu çalıştırma
 
@@ -74,7 +77,7 @@ python scripts/pilot/generate.py                                   # 4. kendi is
 |---|---|
 | `data/download.py --target pilot` | Kaynakları Hugging Face'ten indirir (`--raw-dir` ile istenen klasöre) |
 | `data/process.py --target pilot` | Ham veriden ~2 GB pilot verisini hazırlar (`--data-dir` ile istenen klasöre) |
-| `pilot/train.py` | Mozaik-20M'i `configs/pilot.toml` ile eğitir; batch ve adım sayısı `"auto"`; canlı BPB; sonunda `curves.png` |
+| `pilot/train.py` | Mozaik-20M'i `configs/pilot.toml` ile eğitir (kelime sınırlı bloklar); batch ve adım sayısı `"auto"`; canlı BPB; sonunda `curves.png`. `--config configs/pilot-fixed.toml` sabit bloklu karşılaştırma pilotunu eğitir |
 | `pilot/evaluate.py` | BPB (TR/EN), testler, örnek metinler, hız; `reports/pilot.md` |
 | `pilot/generate.py` | İstemi biz yazarız, model devam ettirir (etkileşimli ya da `--prompt`) |
 
@@ -120,7 +123,7 @@ Pilot küçük olduğu için örnekler şu sırayla gelişmeli; bu, modelin öğ
 | İlk yüzlerce adım | Rastgele baytlar, bozuk karakterler |
 | ~1.000 adım | Geçerli harfler, kelimeye benzeyen diziler, boşluklar |
 | ~3.000 adım | Gerçek Türkçe ve İngilizce kelimeler; dil istemle uyumlu |
-| ~8.000 adım | Kısa, dilbilgisi açısından çoğunlukla doğru cümleler; anlam zayıf |
+| Eğitim sonu (~6.200 adım; sabit bloklarda ~7.800) | Kısa, dilbilgisi açısından çoğunlukla doğru cümleler; anlam zayıf |
 
 ## Kontrol listesi
 
@@ -134,9 +137,29 @@ Pilot ancak bunların hepsi sağlanınca başarılı sayılır:
 - [ ] Checkpoint'ten devam etme aynı kayıp eğrisini sürdürüyor
 - [ ] Çıkarım çalışıyor: `scripts/pilot/generate.py` metin üretiyor, Türkçe harfler bozulmuyor
 - [ ] Ölçümler kaydedildi: L4'te bayt/saniye, bellek, GradScaler davranışı
-- [ ] Kelime sınırlı bloklarla (`block_mode = "word"`, planlanan varsayılan) eğitilen pilot, eşit
-  hesapla eğitilen sabit bloklu pilotla karşılaştırıldı; sabit pilotta blok içi konum tanısı okundu
+- [ ] Kelime sınırlı bloklarla (`block_mode = "word"`, varsayılan) eğitilen pilot, sabit bloklu
+  pilotla (`configs/pilot-fixed.toml`) karşılaştırıldı; iki pilotta blok içi konum tanısı okundu
   ([degerlendirme.md](../kullanim/degerlendirme.md#blok-içi-konum-tanısı))
+
+## Blok modu karşılaştırması
+
+İki pilot aynı veriyi (aynı ~2 GB, aynı sıra) ve adım başına aynı sayıda bloğu (~16 bin) görür;
+yalnızca blok modu değişir:
+
+```bash
+python scripts/pilot/train.py                                          # word: checkpoints/pilot
+python scripts/pilot/train.py --config configs/pilot-fixed.toml        # fixed: checkpoints/pilot-fixed
+python scripts/pilot/evaluate.py
+python scripts/pilot/evaluate.py --config configs/pilot-fixed.toml --report reports/pilot-fixed.md
+```
+
+- Ölçüt doğrulama BPB'sidir (TR / EN / toplam). BPB yalnızca gerçek baytları sayar, dolgu sayılmaz;
+  iki modun BPB'si doğrudan karşılaştırılabilir.
+- Hesap: 20M'de kelime sınırlı pilot metin baytı başına ~%7 daha fazla işlem yapar (yerel
+  katmanlar dolgu konumlarını da işler); 300M'de global transformer ağır bastığı için tersine ~%5
+  daha azdır. Karar 300M'nin hesabına göre verilir, pilottaki fark not edilir.
+- Blok içi konum tanısı: kelime sınırlı pilotta kelime başlarının blok başındaki payı ve kelime başı
+  BPB'sinin konuma göre profili; sabit pilotta kelime sınırlı blokların tahmini kazancı.
 
 ## Öğrenme oranı
 

@@ -23,10 +23,11 @@ Betik, dosyanın aşamasını denetler: `sft/train.py` bir base dosyasıyla çal
 
 | Dosya | Model | Aşama | Donanım | Not |
 |---|---|---|---|---|
-| `pilot.toml` | Mozaik-20M (23,46M) | ön eğitim | 1 × L4 | batch ve adım `"auto"`, Muon + AdamW |
-| `mozaik-300m-base.toml` | Mozaik-300M (297,71M) | ön eğitim | henüz belli değil | gradient checkpointing açık, Muon + AdamW |
-| `mozaik-300m-sft.toml` | Mozaik-300M | sohbet | henüz belli değil | `mozaik-300m-base.toml`'dan türer, AdamW |
-| `tiny.toml` | test modeli (0,19M) | ön eğitim | CPU | testler ve hızlı deneme |
+| `pilot.toml` | Mozaik-20M (24,12M) | ön eğitim | 1 × L4 | kelime sınırlı bloklar, batch ve adım `"auto"`, Muon + AdamW |
+| `pilot-fixed.toml` | Mozaik-20M (23,46M) | ön eğitim | 1 × L4 | karşılaştırma: sabit 16 baytlık bloklar, `checkpoints/pilot-fixed` |
+| `mozaik-300m-base.toml` | Mozaik-300M (300,34M) | ön eğitim | henüz belli değil | kelime sınırlı bloklar, gradient checkpointing açık, Muon + AdamW |
+| `mozaik-300m-sft.toml` | Mozaik-300M | sohbet | henüz belli değil | `mozaik-300m-base.toml`'dan türer (blok modu dahil), AdamW |
+| `tiny.toml` | test modeli (0,20M) | ön eğitim | CPU | kelime sınırlı bloklar; testler ve hızlı deneme |
 
 ## Biçim
 
@@ -56,6 +57,13 @@ steps = "auto"
 - **Bilinmeyen anahtar hata verir**; yazım hatası sessizce yok sayılmaz.
 - **`extends`**: Üst dosya okunur, tablolar anahtar anahtar birleştirilir. SFT dosyaları böylece
   mimariyi base dosyasından alır; yalnızca farklı olan ayarlar yazılır.
+- **Blok modu:** `[model] block_mode` blok düzenini seçer. Varsayılan `"word"`: kelime sınırlı
+  bloklar, `units_per_block = 6` (24 konumluk yuva), `word_min_fill = 16` (blok en az bu kadar
+  konum dolunca ilk boşlukta kapanır), `max_seq_len = 24576` (1.024 blok). Sabit bloklar için
+  `block_mode = "fixed"`, `units_per_block = 4` (16 bayt), `max_seq_len = 16384` (`pilot-fixed.toml`).
+  `[train] seq_len` blok boyutunun katı olmalıdır (24 / 16). Mimari alanıdır: farklı blok moduyla
+  kaydedilmiş bir checkpoint'ten devam edilemez. `block_mode` alanı olmayan eski checkpoint'ler sabit
+  bloklarla yüklenir.
 - **MTP açma/kapama:** `[model] mtp_depth` başlığı oluşturur (`0` kapalı, varsayılan; `1` açık).
   Mimari alanıdır: farklı değerle kaydedilmiş bir checkpoint'ten devam edilemez. `[train] mtp_weight`
   kaybın ağırlığıdır ve yalnızca `mtp_depth > 0` iken kullanılır; `0` ise başlık çalıştırılmaz ve
@@ -66,8 +74,8 @@ steps = "auto"
 | Alan | `"auto"` ne yapar |
 |---|---|
 | `micro_batch` | GPU'ya göre: L4 / A100 8, T4 4, CPU 2 dizi |
-| `grad_accum` | GPU ve adım başına ~256 KB olacak şekilde |
-| `steps` | Base: `<data>/report.json`'daki `seen_bytes` ÷ (dizi uzunluğu × mikro batch × biriktirme × GPU sayısı). SFT: turdan hesaplanır |
+| `grad_accum` | GPU ve adım başına ~16 bin blok olacak şekilde (1.024 blokluk dizilerle 16 dizi: kelime sınırlı bloklarda ~330 KB metin, sabit bloklarda 256 KB) |
+| `steps` | Base: `<data>/report.json`'daki `seen_bytes` × metin baytı başına konum ÷ (dizi uzunluğu × mikro batch × biriktirme × GPU sayısı). Konum oranı sabit bloklarda 1; kelime sınırlı bloklarda eğitim verisinden ölçülür (~1,2, veri yoksa 1,2 kabul edilir). SFT: turdan hesaplanır |
 
 Çözülen değerler eğitim başında ekrana yazılır ve checkpoint'e kaydedilir.
 
@@ -96,4 +104,5 @@ out = "checkpoints/pilot-lr3e-3"
 | `mozaik.train.curves` | `log.jsonl` okuma, `curves.png` çizimi |
 
 `tests/train/test_run_config.py` her dosyanın yüklendiğini, pilot ve 300M dosyalarındaki mimarinin
-belgelenen parametre sayılarını (23,46M ve 297,71M) verdiğini ve hatalı dosyaların reddedildiğini denetler.
+belgelenen parametre sayılarını (kelime sınırlı bloklarla 24,12M ve 300,34M; sabit bloklu pilotta
+23,46M) verdiğini, varsayılan blok modunun `"word"` olduğunu ve hatalı dosyaların reddedildiğini denetler.

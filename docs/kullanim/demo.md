@@ -23,7 +23,7 @@ verilmeyen modeller seçilemez.
   dosya seçicisi açılır; tarayıcıdan işletim sisteminin dosya penceresiyle `.pt` veya
   `.safetensors` dosyalarını seçerek ilgili modelleri anında etkinleştirebilirsiniz.
 
-Modeller ilk kullanıldıklarında yüklenir ve bellekte kalır (300M bf16 safetensors ~590 MB, fp32
+Modeller ilk kullanıldıklarında yüklenir ve bellekte kalır (300M bf16 safetensors ~600 MB, fp32
 ~1,2 GB). CPU'da çalışır, GPU varsa onu kullanır.
 
 | Model | Hugging Face reposu | Dosya | Durum |

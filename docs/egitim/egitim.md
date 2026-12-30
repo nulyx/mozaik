@@ -10,13 +10,15 @@ Mozaik-300M'nin donanımı, ön eğitim (base) ve sohbet eğitimi (instruct / SF
 | Base ve SFT (Mozaik-300M) | Henüz belli değil |
 
 - **Paralellik: veri paralelliği (DDP).** Birden fazla GPU'da `torchrun` ile çalışır. Mozaik-300M
-  16 GB'lık bir GPU'ya sığar (~299M ağırlık + Muon/AdamW optimizer durumu + aktivasyon; Muon tek
+  16 GB'lık bir GPU'ya sığar (~300M ağırlık + Muon/AdamW optimizer durumu + aktivasyon; Muon tek
   momentum tuttuğu için optimizer belleği saf AdamW'ye göre ~%35–40 daha düşüktür). Her GPU modelin
   tam kopyasını taşır, yalnızca gradyanlar paylaşılır. Model bölme (FSDP) gerekmez.
 - **GPU'lar aynı kümede olmalı.** DDP, her adımda ~600 MB'lık gradyan alışverişi yapar. GPU'lar
   ayrı Colab/Kaggle hesaplarındaysa birlikte eğitim yapılamaz; ancak ayrı ayrı deneyler koşturulabilir.
-- **Bellek notu:** Dizi başına aktivasyon ~3 GB (tahmin). Gerekirse yalnızca bayt düzeyindeki
-  katmanlarda aktivasyon yeniden hesaplama (gradient checkpointing) açılır.
+- **Bellek notu:** Dizi başına aktivasyon kelime sınırlı bloklarda (24.576 konum) ~4,5 GB, sabit
+  bloklarda (16.384 bayt) ~3 GB (tahmin; global transformer'ın payı iki modda aynı, yerel katmanlar
+  konum sayısıyla büyür). Gerekirse yalnızca bayt düzeyindeki katmanlarda aktivasyon yeniden
+  hesaplama (gradient checkpointing) açılır.
 
 ### Eski GPU'lar (ör. T4) için ayarlar
 
@@ -36,12 +38,13 @@ Modele dili öğreten ana eğitim. Girdi, [veri.md](../tasarim/veri.md)'deki kar
 
 | Ayar | Değer |
 |---|---|
-| Bağlam | 16.384 bayt = 1.024 blok (tüm eğitim boyunca) |
-| Mikro batch / GPU | 2 dizi (32.768 bayt) |
+| Blok modu | Kelime sınırlı bloklar (`block_mode = "word"`, 24 konumluk yuva, en az 16 dolu); sabit 16 baytlık bloklar için `block_mode = "fixed"`, `units_per_block = 4`, `max_seq_len = seq_len = 16384` |
+| Bağlam | 24.576 konum = 1.024 blok ≈ 20.500 metin baytı (tüm eğitim boyunca); sabit bloklarda 16.384 bayt = 1.024 blok |
+| Mikro batch / GPU | 2 dizi (49.152 konum; sabit bloklarda 32.768 bayt) |
 | Gradyan biriktirme | 2 adım (15 GPU için; başka GPU sayısında `--grad-accum` elle verilir) |
-| Global batch | Hedef ~60 dizi × 16.384 ≈ **~1M bayt**; ayardaki GPU başına 4 dizi buna 15 GPU'da ulaşır (`notebooks/base_train.ipynb` biriktirmeyi kendisi hesaplar) |
+| Global batch | Hedef ~60 dizi (~61 bin blok) ≈ **~1,2M metin baytı** (sabit bloklarda ~1M bayt); ayardaki GPU başına 4 dizi buna 15 GPU'da ulaşır (`notebooks/base_train.ipynb` biriktirmeyi kendisi hesaplar) |
 | Toplam | ~26,7 milyar bayt (parametre başına ~90; %50 TR, %50 EN) |
-| Adım sayısı | ~27 bin |
+| Adım sayısı | ~22 bin (sabit bloklarda ~27 bin); `steps = "auto"` dolgu oranını eğitim verisinden ölçer |
 | Optimizer | Hibrit **Muon + AdamW** (`optimizer = "muon"`: 2B gizli matrislerde 5 adımlık Newton-Schulz Muon, birleştirilmiş matrislerin her parçası ayrı; diğer parametrelerde AdamW β₁ 0,9, β₂ 0,95), ağırlık azaltma 0,1 |
 | Öğrenme oranı | Tepe 4e-4 |
 | Program | WSD: 1.000 adım ısınma → sabit → son %10'da doğrusal azalma |
@@ -67,7 +70,9 @@ python scripts/base/generate.py
 ### Akış
 
 1. Veri yükleyici her dil ve kaynaktan, [veri.md](../tasarim/veri.md)'deki oranlarla örnekler. Belgeler
-   `<eos>` ile biter, 16'nın katına `<pad>` ile tamamlanır ve 16.384 baytlık dizilere paketlenir.
+   `<eos>` ile biter ve modelin blok düzenine dizilir: kelime sınırlı bloklarda boşluklarda kapanan
+   24 konumluk yuvalar, 24.576 konumluk dizilere paketlenir; sabit bloklarda 16'nın katına `<pad>`
+   ile tamamlanıp 16.384 baytlık dizilere paketlenir.
 2. **Soğuma:** `cooldown_boost > 1` (300M'de `2.0`) ile WSD'nin son %10'unda yüksek kaliteli
    kaynakların payı kendiliğinden artırılır, %50 TR / %50 EN oranı korunur.
 3. Sonuç: `checkpoints/base/mozaik-300m-base.pt` (fp32) ve `export_safetensors = true` ile
@@ -89,7 +94,7 @@ Base modeli soru-cevap ve sohbet formatına alıştırır. Girdi, [veri.md](../t
 | Tur | 2–3 |
 | Öğrenme oranı | Tepe 2e-5, 100 adım ısınma, kosinüs azalma |
 | Global batch | ~64 konuşma |
-| Dizi | 16.384 baytı aşan konuşmalar elenir. Uzunluğa göre gruplama (bucketing) varsayılan açıktır; `pack_sft = true` kısa konuşmaları 16 bayt blok sınırlarında arka arkaya paketler ve `<\|system\|>` sınırında konuşmaları birbirinden yalıtır (dikkat maskesi ve yerel katmanlar). |
+| Dizi | Blok düzenine dizilince bağlama (kelime sınırlı bloklarda 24.576, sabit bloklarda 16.384 konum) sığmayan konuşmalar elenir. Uzunluğa göre gruplama (bucketing) varsayılan açıktır; `pack_sft = true` kısa konuşmaları blok sınırlarında arka arkaya paketler ve `<\|system\|>` sınırında konuşmaları birbirinden yalıtır (dikkat maskesi ve yerel katmanlar). |
 
 ### Çalıştırma
 
@@ -102,6 +107,8 @@ python scripts/sft/chat.py
 ### Akış
 
 1. Her mesaj sonu `<|end|>` ve blok sınırına hizalanır; asistan yanıtı yeni bir blokla başlar.
+   Mesaj içinde bloklar modelin blok moduna göre kapanır (kelime sınırlı bloklarda boşluklarda);
+   SFT, base modelin blok modunu kullanır.
 2. Kullanıcı ve sistem mesajlarının hedefleri maskelenir.
 3. Sonuç: `checkpoints/sft/mozaik-300m-chat.pt`.
 4. Aşırı ezberlemeyi izlemek için ayrılmış ~1.000 konuşmalık doğrulama kümesinde kayıp takip edilir.
@@ -159,7 +166,7 @@ Pilot, base ve SFT eğitimlerinin üçünde de BPB canlı olarak izlenir:
 [TR] Türkiye'nin en kalabalık şehri İstanbul'dur. Şehir, Asya ile Avrupa arasında…
 [EN] Once upon a time, there was a little fox who lived near the river…
 doğrulama BPB (adım 12000): TR 1.224 · EN 1.198 · toplam 1.211
-eğitim:  44%|████▍     | 12000/27161 [2:41:10<3:24:02, 1.24adım/s, kayıp=0.834, bpb=1.203, val_bpb=1.211, lr=6.0e-04]
+eğitim:  55%|█████▌    | 12000/21729 [2:41:10<2:10:31, 1.24adım/s, kayıp=0.834, bpb=1.203, val_bpb=1.211, lr=6.0e-04]
 ```
 
 ## Kod
@@ -195,7 +202,7 @@ src/mozaik/cli/     # scripts/{data,pilot,base,sft} betiklerinin ortak kodu
 | Ön eğitim (Mozaik-300M) | ~26,7 milyar bayt | henüz belli değil | donanıma bağlı |
 | SFT | ~50 bin konuşma × 2–3 tur | henüz belli değil | donanıma bağlı |
 
-Ön eğitim 4,35×10¹⁸ FLOP gerektirir.
+Ön eğitim kelime sınırlı bloklarla ~4,1×10¹⁸ FLOP (sabit bloklarla 4,35×10¹⁸) gerektirir.
 
 ## İzleme
 

@@ -91,8 +91,10 @@ yarım kalan dosya `.part` olarak kalır ve bir sonraki çalıştırmada baştan
 
 İnternet gerekmez; yalnızca `--raw-dir`'deki ham dosyaları okur. Ön eğitim verisinde metni
 temizler, birebir tekrarları ayıklar, her kaynaktan ~1 MB'ı doğrulamaya ayırır ve
-`uint8` bayt + `uint64` dizin dosyalarına yazar. SFT'de konuşmaları denetler, tekrarları ve 16.384
-baytı aşanları ayıklar, kimlik setini ekler ve %2'sini doğrulamaya ayırır.
+`uint8` bayt + `uint64` dizin dosyalarına yazar. SFT'de konuşmaları denetler, tekrarları ve 24.576
+baytı aşanları ayıklar, kimlik setini ekler ve %2'sini doğrulamaya ayırır. Eğitimde blok düzenine
+dizilince bağlama sığmayan konuşmalar ayrıca elenir (kelime sınırlı bloklarda 24.576, sabit
+bloklarda 16.384 konum).
 
 | Seçenek | Anlamı |
 |---|---|
@@ -144,7 +146,7 @@ torchrun ... scripts/sft/train.py --base checkpoints/base/mozaik-300m-base.pt
 | `--base` | Yalnızca SFT: başlangıç base modeli |
 | `--resume` / `--no-resume` | Belirli checkpoint'ten devam / baştan başla (varsayılan: en son checkpoint'ten) |
 | `--steps`, `--epochs`, `--lr`, `--warmup` | Dosyadaki değerleri ezer (`--epochs` yalnızca SFT) |
-| `--seq-len`, `--micro-batch`, `--grad-accum` | Dizi uzunluğu ve batch |
+| `--seq-len`, `--micro-batch`, `--grad-accum` | Dizi uzunluğu (konum; blok boyutunun katı: kelime sınırlı 24, sabit 16) ve batch |
 | `--sample-every`, `--eval-every`, `--ckpt-minutes` | Örnek, doğrulama ve checkpoint aralıkları |
 | `--optimizer` | `muon` (hibrit Muon + AdamW, ön eğitim varsayılanı) ya da `adamw` (SFT varsayılanı) |
 | `--precision`, `--compile` | `auto` (L4/A100: bf16, T4: fp16), `torch.compile` |
@@ -228,7 +230,7 @@ python scripts/sft/evaluate.py
 | `--tasks`, `--limit` | Testler (boş: atla) ve test başına soru (pilotta 200) |
 | `--report` | Rapor yolu |
 | `--skip-chat` | Yalnızca SFT: sohbet setini atla |
-| `--seq-len`, `--batch-size`, `--precision` | Ölçüm ayarları |
+| `--seq-len`, `--batch-size`, `--precision` | Ölçüm ayarları (`--seq-len` varsayılanı modelin bağlamı: kelime sınırlı 24.576, sabit 16.384) |
 
 Testlerin verisi indirilemezse değerlendirme onları atlar, raporu yine yazar. Ayrıntılar:
 [degerlendirme.md](degerlendirme.md).
@@ -277,7 +279,8 @@ Mozaik: Bir varmış bir yokmuş, ...
 | `/save <dosya>` | Konuşmayı JSON olarak kaydet |
 | `/quit` | Çık |
 
-Bağlam 16.384 baytı aşarsa en eski mesajlar konuşmadan çıkarılır.
+Bağlam (1.024 blok: kelime sınırlı bloklarda 24.576 konum ≈ 20.500 bayt, sabit bloklarda 16.384
+bayt) dolarsa en eski mesajlar konuşmadan çıkarılır.
 
 ## Tek komutla: `bash/pilot.sh`, `bash/base.sh`, `bash/sft.sh`
 

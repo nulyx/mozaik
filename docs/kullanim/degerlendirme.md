@@ -26,23 +26,42 @@ BPB = total_loss_nats / (ln(2) * num_bytes)
 
 ### Blok içi konum tanısı
 
-Sabit 16 baytlık blokların ne kadara mal olduğunu ölçer (`src/mozaik/eval/blocks.py`). Pilot ve
-base değerlendirmesinde BPB ile aynı geçişte hesaplanır; ek ileri geçiş gerekmez.
+Blok sınırlarının ne kadara mal olduğunu ölçer (`src/mozaik/eval/blocks.py`). Pilot ve base
+değerlendirmesinde BPB ile aynı geçişte hesaplanır; ek ileri geçiş gerekmez. Tanı modelin blok
+moduna göre çalışır.
 
-- Global model 16 baytta bir çalışır. Bloğun p. baytı (0–15), bloğun başından beri gelen p baytı
+Ortak tanımlar:
+
+- Global model blok başına bir kez çalışır. Bloğun p. baytı, bloğun başından beri gelen p baytı
   yalnızca küçük yerel decoder'dan görür.
 - Kelime başı: boşluk, sekme ya da satır sonundan sonraki ilk bayt (çok baytlı UTF-8 harflerde ilk
-  bayt).
+  bayt). Aradaki dolgular atlanır: kelime sınırlı blok başında açılan kelime de kelime başıdır.
+- Rapor: dil bazında, her konum için "tümü" ve "kelime başı" BPB'si, kelime başlarının payı, blok
+  başına dolu konum sayısı. Her belgenin ilk bloğu sayılmaz (ilk kelime orada hep 1. konumdadır).
+
+**Kelime sınırlı bloklarda (varsayılan):** Konumlar 0–23'tür. Tanı, kuralın gerçekte ne yaptığını
+gösterir:
+
+- Kelime başlarının ne kadarının blok başında (0. konumda) olduğu. Bir blok 2–3 kelime taşıdığı için
+  bu pay ~%30 civarındadır (sabit bloklarda ~%6).
+- Blok başına ortalama dolu konum (gerçek metinde ~20 / 24).
+- Kelime başı BPB'sinin konuma göre değişimi: 0. konumdaki kelime başları ucuzsa ve diğer konumlar
+  sabit bloklu pilottakinden kötü değilse kural işe yarıyordur.
+- Değerlendirme betiği özeti ekrana yazar: `blok tanısı (kelime sınırlı bloklar: ...): EN 31% blok
+  başında, 20.1 dolu konum · TR ... · toplam ...`.
+
+**Sabit bloklarda (`block_mode = "fixed"`):** Konumlar 0–15'tir ve tanı kelime sınırlı blokların
+kazancını önceden tahmin eder:
+
 - Kelimenin bloğun neresinde başladığı rastgeledir. Bu yüzden kelime başı baytlarının konuma göre
   BPB'si doğal bir deneydir: 0. konumdaki ile 15. konumdaki arasındaki fark, sabit sınırların
-  maliyetidir. Her belgenin ilk bloğu sayılmaz (ilk kelime orada hep 1. konumdadır).
-- Rapor: dil bazında, her konum için "tümü" ve "kelime başı" BPB'si ve kelime başlarının payı.
-- **Kelime sınırlı blokların tahmini kazancı:** Tanı, [PLAN.md](../../PLAN.md)'deki kelime sınırlı
-  blok kuralını değerlendirme metninin üzerinde çalıştırır: blok 24 baytlık bir yuvadır, en az 16
-  bayt dolduktan sonraki ilk boşlukta kapanır. Her kelime başı bu kuralda düşeceği konuma taşınır ve
-  o konumun ölçülen kelime başı BPB'siyle fiyatlanır. Toplam bitteki azalma tahmini kazançtır.
-  - Bir blok 2–3 kelime taşıdığı için kural kelime başlarının yalnızca ~%30'unu blok başına taşır
-    (sabit bloklarda ~%6). Rapor bu iki oranı da yazar.
+  maliyetidir.
+- **Kelime sınırlı blokların tahmini kazancı:** Tanı, kelime sınırlı blok kuralını değerlendirme
+  metninin üzerinde çalıştırır (24 baytlık yuva, en az 16 bayt dolduktan sonraki ilk boşlukta
+  kapanır). Her kelime başı bu kuralda düşeceği konuma taşınır ve o konumun ölçülen kelime başı
+  BPB'siyle fiyatlanır. Toplam bitteki azalma tahmini kazançtır.
+  - Kural kelime başlarının ~%30'unu blok başına taşır (sabit bloklarda ~%6). Rapor bu iki oranı da
+    yazar.
   - Kuralda bazı kelimeler 16. bayttan sonra başlar; sabit bloklarda böyle konum olmadığı için
     onlara 15. konumun değeri verilir. Bu, tahmini biraz iyimser bırakır.
 - **Üst sınır:** Bütün kelime başları blok başındaki kadar kolay tahmin edilseydi toplam bitin
@@ -51,19 +70,23 @@ base değerlendirmesinde BPB ile aynı geçişte hesaplanır; ek ileri geçiş g
   tahmini kazanç üst sınırın ~0,2 katı çıktı.
 - Tahminler yalnızca kelime başı baytlarını sayar; blok sayısının değişmesini, dolgunun hesap
   maliyetini ve kelimenin geri kalan baytlarını hesaba katmaz. Yön gösterir, kesin değildir.
-- Blok sınırı nedensel olmalıdır: sınır kararı yalnızca görülmüş baytlara dayanır (bir boşluk
-  üretildikten sonra blok kapanır). "Önümüzdeki birimde kelime başlıyorsa bloğu orada aç" gibi bir
-  kural geleceği kullanır; eğitimde sızıntı olur, üretimde uygulanamaz.
-- Değerlendirme betiği özeti ekrana da yazar:
+- Değerlendirme betiği özeti ekrana yazar:
   `blok tanısı (...): EN 0.9% (4.1%) · TR ... · toplam ...` (tahmini kazanç, parantezde üst sınır).
 
-Kelime sınırlı bloklar planda varsayılan ([PLAN.md](../../PLAN.md), "Kelime sınırlı bloklar"). Asıl
-karar pilotta eşit hesapla yapılan karşılaştırmadır; tanı, sabit bloklu pilotta bu kararın beklenen
-etkisini gösterir ve sonucu yorumlamaya yardım eder (eşikler kaba):
+Blok sınırı nedensel olmalıdır: sınır kararı yalnızca görülmüş baytlara dayanır (bir boşluk
+üretildikten sonra blok kapanır). "Önümüzdeki birimde kelime başlıyorsa bloğu orada aç" gibi bir
+kural geleceği kullanır; eğitimde sızıntı olur, üretimde uygulanamaz.
+
+BPB iki modda da yalnızca gerçek baytları sayar (`<pad>` sayılmaz); bu yüzden kelime sınırlı ve
+sabit bloklu modellerin BPB'leri doğrudan karşılaştırılabilir.
+
+Kelime sınırlı bloklar varsayılandır ([PLAN.md](../../PLAN.md), "Kelime sınırlı bloklar"). Asıl
+karar pilotta eşit hesapla yapılan karşılaştırmadır (`configs/pilot.toml` ve
+`configs/pilot-fixed.toml`); tanı iki pilotta da sonucu yorumlamaya yardım eder (eşikler kaba):
 
 | Pilot karşılaştırması ve tanı | Karar |
 |---|---|
-| `word`, `fixed`ten iyi ya da ona eşit | `word` varsayılan kalır (eşitlikte ~%5 daha az hesap) |
+| `word`, `fixed`ten iyi ya da ona eşit | `word` varsayılan kalır (300M'de eşitlikte ~%5 daha az hesap) |
 | `fixed` açıkça iyi | Varsayılan `fixed`e döner |
 | Üst sınır ~%3'ten fazla, tahmini kazanç küçük | Ek olarak encoder'a n-gram hash gömmeleri denenir (her kelime başına yardım eder, yalnızca blok başındakine değil) |
 
@@ -112,7 +135,7 @@ Her adım (BPB, her test, örnekler, hız) tqdm ile ilerleme ve kalan süreyi g�
 | Bölüm | İçerik |
 |---|---|
 | BPB | Dil ve kaynak bazında tablo |
-| Blok içi konum | Konuma göre BPB (tümü ve kelime başı), kaba kazanç tahmini (pilot ve base) |
+| Blok içi konum | Konuma göre BPB (tümü ve kelime başı); kelime sınırlı bloklarda blok başı payı ve doluluk, sabit bloklarda kaba kazanç tahmini (pilot ve base) |
 | Testler | Doğruluk, rastgele tahmin seviyesi |
 | Pilot | Mozaik-20M'in BPB'si ve örnek çıktıları; 300M ile karşılaştırma |
 | Sohbet | Seçilmiş iyi ve kötü örnekler |
@@ -123,7 +146,7 @@ Her adım (BPB, her test, örnekler, hız) tqdm ile ilerleme ve kalan süreyi g�
 ```
 src/mozaik/eval/
 ├── bpb.py         # bayt başına bit: kaynak, dil ve toplam; SFT için yalnızca asistan baytları
-├── blocks.py      # blok içi konuma göre BPB: sabit 16 baytlık blokların tanısı
+├── blocks.py      # blok içi konuma göre BPB: kelime sınırlı ve sabit blokların tanısı
 ├── tasks.py       # çoktan seçmeli testler: uyarlayıcılar, bayta göre normalize edilmiş log-olasılık
 ├── chat_eval.py   # 50 soruluk sabit sohbet seti (25 TR, 25 EN; kategori etiketli)
 ├── speed.py       # üretim hızı, ilk bayta kadar süre, önbellek ve GPU belleği

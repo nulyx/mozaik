@@ -13,7 +13,7 @@
 <br>
 
 ![Status](https://img.shields.io/badge/status-in_development-orange?style=for-the-badge)
-![Version](https://img.shields.io/badge/version-0.8.34-blue?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.8.35-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -33,35 +33,47 @@ that builds a large picture from small tiles, the model reads text from its smal
 **UTF-8 bytes**, and assembles them step by step into meaning. It is **trained from scratch**
 on **Turkish and English in equal shares (50% / 50%)**.
 
-Most language models split text with a tokenizer. Mozaik has none: bytes are compressed
-**16×** in two stages, so the large model works on a short sequence of blocks.
+Most language models split text with a tokenizer. Mozaik has none: bytes are compressed in two
+stages into **word-bounded blocks**, so the large model works on a short sequence of blocks. By
+default a block is a slot of at most 24 bytes that closes at the first space after at least 16
+bytes (about 20 bytes on average, so words start at block starts). The optional **fixed mode**
+(`block_mode = "fixed"`) makes every block exactly 16 bytes (16× compression).
 
-> **Result:** ~298M parameters of capacity, trained at only ~27M operations per byte.
+> **Result:** ~300M parameters of capacity, trained at only ~26M operations per text byte
+> (with fixed 16-byte blocks: ~298M parameters, ~27M operations).
 
 ---
 
 ## Architecture
 
 <p align="center">
-<img src="docs/assets/mimari.svg" alt="Mozaik architecture: 16 bytes are compressed into one block in two stages, a global transformer works on blocks, the decoder expands them back into bytes" width="100%">
+<img src="docs/assets/mimari.svg" alt="Mozaik architecture: a word-bounded slot of at most 24 bytes (closed at a space, the rest is padding) is compressed into one block in two stages; in fixed mode a block is 16 bytes. A global transformer works on blocks, the decoder expands them back into bytes" width="100%">
 </p>
+
+**Word-bounded blocks (default, `block_mode = "word"`):**
 
 | Level | Unit | Roughly | In context |
 |:--|:--|:--|--:|
-| **Byte** | 1 byte | a letter | 16,384 |
-| **Unit** | 4 bytes | a syllable, a word piece | 4,096 |
-| **Block** | 16 bytes | ~2.3 words | 1,024 |
+| **Byte** | 1 byte | a letter | 24,576 positions (~20,500 bytes) |
+| **Unit** | 4 bytes | a syllable, a word piece | 6,144 |
+| **Block** | slot of ≤ 24 bytes, closed at a space | ~3 words (~20 bytes on average) | 1,024 |
 
-| Part | Role | Parameters |
+**Fixed blocks (`block_mode = "fixed"`):** a block is always 16 bytes (4 units, ~2.3 words); the
+context is 16,384 bytes = 4,096 units = 1,024 blocks.
+
+| Part | Role | Parameters (word / fixed) |
 |:--|:--|--:|
-| **Encoder** | Compresses bytes into blocks in two stages | ~13M |
+| **Encoder** | Compresses bytes into blocks in two stages | ~14M / ~13M |
 | **Global transformer** | Does the main reasoning over 1,024 blocks | ~271M |
-| **Local decoder** | Expands blocks into units and bytes | ~14M |
+| **Local decoder** | Expands blocks into units and bytes | ~15M / ~14M |
 
 - **No tokenizer:** 256 bytes + a few special tokens (vocabulary 272)
 - **Lossless:** `decode(encode(text)) == text`
 - **Universal:** Turkish, English, emoji, code; no unknown tokens
 - **Fair to both languages:** no language detection, syllabification or vocabulary choices
+- **Word-bounded blocks:** a block closes at a space after at least 16 bytes; the rest becomes
+  `<pad>` and the next word starts a new block. The rule looks only at bytes already seen, and
+  generation inserts the pads by itself. In fixed mode blocks are exactly 16 bytes
 
 ---
 
@@ -142,7 +154,7 @@ resumes. Colab notebooks: [`pilot_train`](notebooks/pilot_train.ipynb) ·
 |:-:|:--|:-:|
 | 0 | Design: data, input, architecture, training | Done |
 | 1 | Code: byte input, data pipeline, model, training, inference, evaluation, scripts | Done |
-| 2 | Pilot (Mozaik-20M, bytes + 16×, ~2 GB, 1 × L4) | Next: v2 (v1 done with the old architecture) |
+| 2 | Pilot (Mozaik-20M, bytes + word-bounded blocks; compared with fixed 16-byte blocks, ~2 GB, 1 × L4) | Next: v2 (v1 done with the old architecture) |
 | 3 | Pretraining: Mozaik-300M | Pending |
 | 4 | Chat fine-tuning (SFT) | Pending |
 | 5 | Comparison and report | Pending |

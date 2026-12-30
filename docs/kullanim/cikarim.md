@@ -35,25 +35,33 @@ Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır
 
 | Parça | Ne zaman çalışır? |
 |---|---|
-| Global transformer | 16 baytta bir (blok tamamlanınca) |
-| Encoder 2 + Decoder 2 | 4 baytta bir (birim tamamlanınca) |
-| Encoder 1 + Decoder 1 | Her baytta |
+| Global transformer | Blok tamamlanınca (kelime sınırlı bloklarda ortalama ~20 baytta, sabit bloklarda 16 baytta bir) |
+| Encoder 2 + Decoder 2 | 4 konumda bir (birim tamamlanınca) |
+| Encoder 1 + Decoder 1 | Her konumda |
 
 ```
-1. Ön doldurma (prefill): İstem baytlarını tek seferde işle. Tam blokları global
-   transformer'dan geçir, KV önbelleğini ve konvolüsyon durumlarını doldur.
+1. Ön doldurma (prefill): İstemi modelin blok düzenine diz (Generator.arrange_prompt; kelime
+   sınırlı blokta kapanan boşluklardan sonra dolgu eklenir) ve tek seferde işle. Tam blokları
+   global transformer'dan geçir, KV önbelleğini ve konvolüsyon durumlarını doldur.
 2. Mevcut bloğun özetini (son tam bloğun çıktısı) ve birim bağlamını hazırla.
 3. Decoder 1 ile bir bayt örnekle → çıktıya ekle → konvolüsyon durumunu güncelle.
-4. Birim dolduysa: Encoder 2 + Decoder 2'yi bir adım ilerlet.
-   Blok dolduysa: global transformer'ı bir adım ilerlet (KV önbelleğine 1 blok eklenir).
-5. <eos> ya da <|end|> gelene veya üst sınıra ulaşana kadar 3'e dön.
+4. Bayt bloğu kapatıyorsa (kelime sınırlı blokta en az 16 konumdan sonra bir boşluk; iki modda
+   <eos> / <|end|>) yuvanın kalanını <pad> ile besle. Dolgular örneklenmez, çıktıya eklenmez.
+5. Birim dolduysa: Encoder 2 + Decoder 2'yi bir adım ilerlet.
+   Blok dolduysa (6 birim; sabit modda 4): global transformer'ı bir adım ilerlet (KV önbelleğine
+   1 blok eklenir).
+6. <eos> ya da <|end|> gelene veya üst sınıra ulaşana kadar 3'e dön.
 ```
 
 ## Uygulama notları
 
 - `Generator.prefill` istemi paralel işler; `next_logits` ve `feed` her bayt için sırayla çağrılır.
-- Doğruluk testi: önbellekli üretimin logit'leri, önbelleksiz tam forward ile her pozisyonda aynıdır
-  (`tests/inference/test_cache.py`, 11 farklı ön doldurma uzunluğu).
+  `feed`, bloğu kapatan bir bayttan sonra dolguları kendisi besler (`feed_batch` dizi başına ayrı).
+- Blok düzeni modelin ayarından gelir (`Generator.layout = model.cfg.layout`); kelime sınırlı ve
+  sabit bloklu checkpoint'ler aynı kodla çalışır.
+- Doğruluk testi: önbellekli üretimin logit'leri, eğitimdeki düzene dizilmiş dizinin önbelleksiz
+  tam forward'ıyla dolgular dahil her pozisyonda aynıdır (`tests/inference/test_cache.py`, iki blok
+  modunda 14 farklı ön doldurma uzunluğu ve toplu üretim).
 - `ChatSession` geçmişi tutar ve bağlam dolarsa en eski mesajları çıkarır.
 
 ## Optimizasyonlar
@@ -62,7 +70,8 @@ Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır
 
 - Her katmanın anahtar ve değer tensörleri saklanır; yeni blok gelince yalnızca o blok hesaplanır.
 - **Boyut:** 24 katman × 2 (K, V) × 4 KV head × 64 × 1.024 blok × 2 bayt (fp16) ≈ **25 MB**
-  (tam bağlam, tek dizi). GQA sayesinde 16 yerine 4 KV head tutulur.
+  (tam bağlam, tek dizi; iki blok modunda aynı). GQA sayesinde 16 yerine 4 KV head tutulur.
+  Kelime sınırlı bloklarda bu önbellek ~20.500, sabit bloklarda 16.384 metin baytını kapsar.
 - Standart bir 4K tokenlik transformer'a göre ~4 kat küçük: KV yalnızca blok başına tutulur.
 - Önbellek önceden ayrılır (statik boyut); her adımda yeniden bellek ayırma yapılmaz.
 
@@ -71,7 +80,7 @@ Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır
 - Nedensel konvolüsyonlar yalnızca son `k−1` girdiyi görür. Her katman için bu kısa geçmiş
   tutulur (çekirdek 7 → son 6 bayt, çekirdek 5 → son 4 birim).
 - Yeni bayt geldiğinde katman başına yalnızca **tek bir pozisyon** hesaplanır; tüm dizi baştan
-  işlenmez. Ayrıca yerel decoder'da `summary_slots` (16 baytta bir) ve `unit_slots` (4 baytta bir)
+  işlenmez. Ayrıca yerel decoder'da `summary_slots` (blokta bir) ve `unit_slots` (4 konumda bir)
   önceden projekte edilip önbelleklenir; tekil bayt adımlarında gereksiz projeksiyon matris çarpımı
   yapılmaz. Toplam durum birkaç yüz KB.
 
@@ -94,7 +103,7 @@ Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır
 | Biçim | Ağırlık boyutu | Not |
 |---|---:|---|
 | fp32 | ~1,2 GB | Referans |
-| bf16 / fp16 | ~590 MB | GPU'da varsayılan; `.safetensors` dışa aktarma bf16 destekler (CPU'da otomatik fp32) |
+| bf16 / fp16 | ~600 MB | GPU'da varsayılan; `.safetensors` dışa aktarma bf16 destekler (CPU'da otomatik fp32) |
 | int8 (ağırlık) | ~300 MB | CPU için gerçek int8: `dynamic_int8` (varsa `torchao`, yoksa `torch.ao.quantization`) |
 | int4 (ağırlık) | ~160 MB | Gerçek paketli int4 (`Int4Linear` / `quantize_int4`, bayt başına 2 ağırlık, CPU ve GPU); `fake_quantize` yalnızca BPB ölçümü için durur |
 
@@ -120,7 +129,7 @@ Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır
 | `sicaklik` | 0,7 | 0 = açgözlü (greedy) |
 | `top_p` | 0,9 | Çekirdek örnekleme |
 | `top_k` | 0 (kapalı) | 272'lik sözlükte genelde gerekmez |
-| `tekrar_cezasi` | 1,1 | Son ~256 bayta uygulanır; bayt düzeyinde düşük tutulmalı |
+| `tekrar_cezasi` | 1,1 | Son ~256 bayta uygulanır (dolgular sayılmaz); bayt düzeyinde düşük tutulmalı |
 | `en_fazla` | 512 bayt | Üst sınır |
 | Durma | `<eos>`, `<\|end\|>` | Sohbette `<\|end\|>` |
 
@@ -129,7 +138,8 @@ Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır
 - **Spekülatif çoklu bayt çözme:** Eğitim tarafındaki 1 adımlık `MTPModule` başlığı (`v0.8.31`)
   kodda var ama `v0.8.33`'ten beri varsayılan kapalı (`mtp_depth = 0`); çıkarımda birden çok baytı tek adımda önerip doğrulayan spekülatif döngü ileriki bir
   güncellemeye bırakıldı.
-- **Bağlam kaydırma:** 16K baytı aşan sohbetlerde en eski blokları KV önbelleğinden atmak.
+- **Bağlam kaydırma:** Bağlamı (1.024 blok: kelime sınırlı bloklarda ~20K, sabit bloklarda 16K
+  bayt) aşan sohbetlerde en eski blokları KV önbelleğinden atmak.
 
 ## Beklenen performans (tahmin)
 

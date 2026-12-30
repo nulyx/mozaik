@@ -34,7 +34,8 @@ ruff check . && ruff format --check . && pytest
 
 - Girdi UTF-8 baytları, kayıpsız: `decode(encode(metin)) == metin`.
 - Nedensellik: hiçbir bileşen tahmin edeceği baytları görmez.
-- Bloklar 16 bayt (4 × 4); belgeler ve sohbet mesajları blok sınırında başlar.
+- Bloklar varsayılan olarak kelime sınırlı (24 konumluk yuva, en az 16 doluysa boşlukta kapanır);
+  sabit modda 16 bayt (4 × 4). Belgeler ve sohbet mesajları blok sınırında başlar.
 - Uzun süren işlemler tqdm ile ilerleme ve kalan süre gösterir.
 
 Proje yapısı ve geliştirme akışı: [docs/gelistirme/gelistirme.md](docs/gelistirme/gelistirme.md)

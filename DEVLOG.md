@@ -644,3 +644,36 @@
   eğitilir. Blok içi konum tanısı sabit bloklu pilotta yorum için okunur.
 - Sonuç: pilot v2 özellik yazılana kadar bekliyor; karşılaştırma ikinci bir pilot koşusu gerektiriyor.
 - Kod henüz yalnızca sabit blokları destekliyor; mimari belgeleri bu yüzden 16 baytlık blokları anlatıyor.
+
+### Kelime sınırlı bloklar yazıldı ve varsayılan oldu (v0.8.35, 30 Aralık 2026)
+- **Kural:** Blok 24 konumluk bir yuvadır (6 birim). Blok içi `p`. konumdaki tokenden sonra blok
+  kapanır: token boşluk / sekme / `\n` / `\r` ve `p + 1 ≥ 16` ise, token `<eos>` / `<|end|>` ise ya da
+  yuva dolmuşsa. Kalanı `<pad>` olur. Kural nedenseldir; üretimde dolgular `Generator` tarafından
+  kendiliğinden beslenir, örneklenmez ve çıktıya eklenmez. Sabit mod (`"fixed"`, 16 bayt) seçenek
+  olarak kaldı; orada yalnızca `<eos>` / `<|end|>` bloğu erken kapatır.
+- **Kod:** `mozaik.tokenizer.BlockLayout` iki modu da uygular (`arrange`, `document`,
+  `document_length`, vektörel blok başı hesabı). Model kodu değişmedi; `MozaikConfig`'e
+  `block_mode = "word"` ve `word_min_fill = 16` eklendi, varsayılan `units_per_block = 6`,
+  `max_seq_len = 24576`. Veri yükleyici, SFT, sohbet şablonu (üretim istemi açık kalır), üretim
+  (tekli ve toplu), sohbet geçmişi, BPB, testler ve blok tanısı modelin blok düzenini kullanır.
+- **Geriye uyumluluk:** `block_mode` alanı olmayan (v0.8.35 öncesi) checkpoint ayarları sabit
+  bloklarla (`units_per_block = 4`, `max_seq_len = 16384`) yüklenir.
+- **Parametre:** 300M 297,71M → 300,34M, pilot 23,46M → 24,12M (yalnızca blok düzeyindeki iki
+  projeksiyon büyüdü). Sabit bloklu karşılaştırma pilotu için `configs/pilot-fixed.toml` eklendi.
+- **Ölçümler:** Proje belgelerinde metin baytı başına 1,20 konum (blok başına ~20 bayt); kısa
+  kelimeli metinde 1,44. Düzenleme ~22 MB/s, `document_length` ~39 MB/s (CPU). Hesap (konum
+  başına → metin baytı başına, ×1,2): 300M 27,2M → ~25,9M (−%5), 20M 3,36M → ~3,6M (+%7).
+- **Batch ve adımlar:** `"auto"` batch artık bayt değil blok sayar: GPU ve adım başına ~16 bin blok
+  (iki modda aynı dizi sayısı). `steps = "auto"` dolgu oranını eğitim verisinden ölçer (yoksa 1,2):
+  pilot ~6.200 adım (sabit ~7.800), 300M ~22 bin (sabit ~27 bin).
+- **Tanı:** Kelime sınırlı modelde blok tanısı 24 konumu, kelime başlarının blok başındaki payını ve
+  blok başına dolu konumu raporlar; tahmini kazanç yalnızca sabit bloklu modelde hesaplanır. Kelime
+  başı tespiti aradaki dolguları atlar.
+- **Testler:** Nedensellik, paketli belge eşdeğerliği, önbellekli üretim = önbelleksiz forward (dolgu
+  konumları dahil, tekli ve toplu) iki modda çalışıyor; düzen kuralı, SFT, değerlendirme, otomatik
+  batch ve yapılandırmalar için yeni testler.
+- **Belgeler:** README'ler, mimari, tokenizer, eğitim, pilot, yapılandırma, çıkarım, değerlendirme,
+  veri ve betik belgeleri önce kelime sınırlı blokları, sonra sabit modu anlatıyor. `mimari.svg` ve
+  `bayt-girdisi.svg` diyagramları iki modu gösterecek şekilde yeniden çizildi. PLAN'daki dört eski
+  tutarsızlık (bağlam satırı, aşama listesindeki "16×", kod aşamaları tablosu, yarım kalan MTP
+  cümlesi) düzeltildi.

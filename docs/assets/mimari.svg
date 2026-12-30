@@ -1,122 +1,147 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="330" viewBox="0 0 900 330" role="img" aria-label="Mozaik mimarisi: baytlar iki aşamada 16 kat sıkıştırılır, global transformer bloklar üzerinde çalışır, çözücü baytları geri açar">
-<rect x="54.5" y="39.5" width="11" height="11" rx="3" fill="#2563EB"/>
-<rect x="54.5" y="53.5" width="11" height="11" rx="3" fill="#2563EB"/>
-<rect x="54.5" y="67.5" width="11" height="11" rx="3" fill="#2563EB"/>
-<rect x="54.5" y="81.5" width="11" height="11" rx="3" fill="#2563EB"/>
-<rect x="54.5" y="95.5" width="11" height="11" rx="3" fill="#2563EB"/>
-<rect x="54.5" y="109.5" width="11" height="11" rx="3" fill="#2563EB"/>
-<rect x="54.5" y="123.5" width="11" height="11" rx="3" fill="#2563EB"/>
-<rect x="54.5" y="137.5" width="11" height="11" rx="3" fill="#2563EB"/>
-<rect x="54.5" y="151.5" width="11" height="11" rx="3" fill="#2563EB"/>
-<rect x="54.5" y="165.5" width="11" height="11" rx="3" fill="#2563EB"/>
-<rect x="54.5" y="179.5" width="11" height="11" rx="3" fill="#2563EB"/>
-<rect x="54.5" y="193.5" width="11" height="11" rx="3" fill="#2563EB"/>
-<rect x="54.5" y="207.5" width="11" height="11" rx="3" fill="#2563EB"/>
-<rect x="54.5" y="221.5" width="11" height="11" rx="3" fill="#2563EB"/>
-<rect x="54.5" y="235.5" width="11" height="11" rx="3" fill="#2563EB"/>
-<rect x="54.5" y="249.5" width="11" height="11" rx="3" fill="#2563EB"/>
-<line x1="78" y1="150" x2="165" y2="150" stroke="#8892A6" stroke-width="2" stroke-linecap="round"/>
-<path d="M 164 145 L 172 150 L 164 155 Z" fill="#8892A6"/>
-<text x="125" y="136" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#EA580C" text-anchor="middle">Encoder 1</text>
-<text x="125" y="176" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">4 bayt → 1 birim</text>
-<rect x="184.5" y="123.5" width="11" height="11" rx="3" fill="#F59E0B"/>
-<rect x="184.5" y="137.5" width="11" height="11" rx="3" fill="#F59E0B"/>
-<rect x="184.5" y="151.5" width="11" height="11" rx="3" fill="#F59E0B"/>
-<rect x="184.5" y="165.5" width="11" height="11" rx="3" fill="#F59E0B"/>
-<line x1="208" y1="150" x2="285" y2="150" stroke="#8892A6" stroke-width="2" stroke-linecap="round"/>
-<path d="M 284 145 L 292 150 L 284 155 Z" fill="#8892A6"/>
-<text x="250" y="136" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#EA580C" text-anchor="middle">Encoder 2</text>
-<text x="250" y="176" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">4 birim → 1 blok</text>
-<rect x="304.5" y="144.5" width="11" height="11" rx="3" fill="#EA580C"/>
-<line x1="328" y1="150" x2="381" y2="150" stroke="#8892A6" stroke-width="2" stroke-linecap="round"/>
-<path d="M 380 145 L 388 150 L 380 155 Z" fill="#8892A6"/>
-<text x="358" y="136" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#7C3AED" text-anchor="middle"></text>
-<text x="358" y="176" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle"></text>
-<rect x="394.0" y="62.0" width="112" height="176" rx="14" fill="#7C3AED" fill-opacity="0.12"/>
-<rect x="406" y="74" width="19" height="19" rx="4" fill="#2563EB"/>
-<rect x="429" y="74" width="19" height="19" rx="4" fill="#7C3AED"/>
-<rect x="452" y="74" width="19" height="19" rx="4" fill="#7C3AED"/>
-<rect x="475" y="74" width="19" height="19" rx="4" fill="#2563EB"/>
-<rect x="406" y="100" width="19" height="19" rx="4" fill="#7C3AED"/>
-<rect x="429" y="100" width="19" height="19" rx="4" fill="#7C3AED"/>
-<rect x="452" y="100" width="19" height="19" rx="4" fill="#2563EB"/>
-<rect x="475" y="100" width="19" height="19" rx="4" fill="#7C3AED"/>
-<rect x="406" y="126" width="19" height="19" rx="4" fill="#7C3AED"/>
-<rect x="429" y="126" width="19" height="19" rx="4" fill="#2563EB"/>
-<rect x="452" y="126" width="19" height="19" rx="4" fill="#7C3AED"/>
-<rect x="475" y="126" width="19" height="19" rx="4" fill="#7C3AED"/>
-<rect x="406" y="152" width="19" height="19" rx="4" fill="#2563EB"/>
-<rect x="429" y="152" width="19" height="19" rx="4" fill="#7C3AED"/>
-<rect x="452" y="152" width="19" height="19" rx="4" fill="#7C3AED"/>
-<rect x="475" y="152" width="19" height="19" rx="4" fill="#2563EB"/>
-<rect x="406" y="178" width="19" height="19" rx="4" fill="#7C3AED"/>
-<rect x="429" y="178" width="19" height="19" rx="4" fill="#7C3AED"/>
-<rect x="452" y="178" width="19" height="19" rx="4" fill="#2563EB"/>
-<rect x="475" y="178" width="19" height="19" rx="4" fill="#7C3AED"/>
-<rect x="406" y="204" width="19" height="19" rx="4" fill="#7C3AED"/>
-<rect x="429" y="204" width="19" height="19" rx="4" fill="#2563EB"/>
-<rect x="452" y="204" width="19" height="19" rx="4" fill="#7C3AED"/>
-<rect x="475" y="204" width="19" height="19" rx="4" fill="#7C3AED"/>
-<line x1="512" y1="150" x2="565" y2="150" stroke="#8892A6" stroke-width="2" stroke-linecap="round"/>
-<path d="M 564 145 L 572 150 L 564 155 Z" fill="#8892A6"/>
-<text x="542" y="136" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#7C3AED" text-anchor="middle"></text>
-<text x="542" y="176" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle"></text>
-<rect x="584.5" y="123.5" width="11" height="11" rx="3" fill="#059669"/>
-<rect x="584.5" y="137.5" width="11" height="11" rx="3" fill="#059669"/>
-<rect x="584.5" y="151.5" width="11" height="11" rx="3" fill="#059669"/>
-<rect x="584.5" y="165.5" width="11" height="11" rx="3" fill="#059669"/>
-<line x1="608" y1="150" x2="685" y2="150" stroke="#8892A6" stroke-width="2" stroke-linecap="round"/>
-<path d="M 684 145 L 692 150 L 684 155 Z" fill="#8892A6"/>
-<text x="650" y="136" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#059669" text-anchor="middle">Decoder 2</text>
-<text x="650" y="176" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">blok → 4 birim</text>
-<rect x="704.5" y="39.5" width="11" height="11" rx="3" fill="#0891B2"/>
-<rect x="704.5" y="53.5" width="11" height="11" rx="3" fill="#0891B2"/>
-<rect x="704.5" y="67.5" width="11" height="11" rx="3" fill="#0891B2"/>
-<rect x="704.5" y="81.5" width="11" height="11" rx="3" fill="#0891B2"/>
-<rect x="704.5" y="95.5" width="11" height="11" rx="3" fill="#0891B2"/>
-<rect x="704.5" y="109.5" width="11" height="11" rx="3" fill="#0891B2"/>
-<rect x="704.5" y="123.5" width="11" height="11" rx="3" fill="#0891B2"/>
-<rect x="704.5" y="137.5" width="11" height="11" rx="3" fill="#0891B2"/>
-<rect x="704.5" y="151.5" width="11" height="11" rx="3" fill="#0891B2"/>
-<rect x="704.5" y="165.5" width="11" height="11" rx="3" fill="#0891B2"/>
-<rect x="704.5" y="179.5" width="11" height="11" rx="3" fill="#0891B2"/>
-<rect x="704.5" y="193.5" width="11" height="11" rx="3" fill="#0891B2"/>
-<rect x="704.5" y="207.5" width="11" height="11" rx="3" fill="#0891B2"/>
-<rect x="704.5" y="221.5" width="11" height="11" rx="3" fill="#0891B2"/>
-<rect x="704.5" y="235.5" width="11" height="11" rx="3" fill="#0891B2"/>
-<rect x="704.5" y="249.5" width="11" height="11" rx="3" fill="#0891B2"/>
-<line x1="728" y1="150" x2="815" y2="150" stroke="#8892A6" stroke-width="2" stroke-linecap="round"/>
-<path d="M 814 145 L 822 150 L 814 155 Z" fill="#8892A6"/>
-<text x="775" y="136" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#059669" text-anchor="middle">Decoder 1</text>
-<text x="775" y="176" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">birim → bayt</text>
-<rect x="834.5" y="39.5" width="11" height="11" rx="3" fill="#0891B2" fill-opacity="0.45"/>
-<rect x="834.5" y="53.5" width="11" height="11" rx="3" fill="#0891B2" fill-opacity="0.45"/>
-<rect x="834.5" y="67.5" width="11" height="11" rx="3" fill="#0891B2" fill-opacity="0.45"/>
-<rect x="834.5" y="81.5" width="11" height="11" rx="3" fill="#0891B2" fill-opacity="0.45"/>
-<rect x="834.5" y="95.5" width="11" height="11" rx="3" fill="#0891B2" fill-opacity="0.45"/>
-<rect x="834.5" y="109.5" width="11" height="11" rx="3" fill="#0891B2" fill-opacity="0.45"/>
-<rect x="834.5" y="123.5" width="11" height="11" rx="3" fill="#0891B2" fill-opacity="0.45"/>
-<rect x="834.5" y="137.5" width="11" height="11" rx="3" fill="#0891B2" fill-opacity="0.45"/>
-<rect x="834.5" y="151.5" width="11" height="11" rx="3" fill="#0891B2" fill-opacity="0.45"/>
-<rect x="834.5" y="165.5" width="11" height="11" rx="3" fill="#0891B2" fill-opacity="0.45"/>
-<rect x="834.5" y="179.5" width="11" height="11" rx="3" fill="#0891B2" fill-opacity="0.45"/>
-<rect x="834.5" y="193.5" width="11" height="11" rx="3" fill="#0891B2" fill-opacity="0.45"/>
-<rect x="834.5" y="207.5" width="11" height="11" rx="3" fill="#0891B2" fill-opacity="0.45"/>
-<rect x="834.5" y="221.5" width="11" height="11" rx="3" fill="#0891B2" fill-opacity="0.45"/>
-<rect x="834.5" y="235.5" width="11" height="11" rx="3" fill="#0891B2" fill-opacity="0.45"/>
-<rect x="834.5" y="249.5" width="11" height="11" rx="3" fill="#0891B2" fill-opacity="0.45"/>
-<text x="60" y="290" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#64748B" text-anchor="middle">UTF-8</text>
-<text x="60" y="308" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">16 bayt</text>
-<text x="190" y="290" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#64748B" text-anchor="middle">4 birim</text>
-<text x="190" y="308" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">4 bayt / birim</text>
-<text x="310" y="290" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#64748B" text-anchor="middle">1 blok</text>
-<text x="310" y="308" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">16 bayt</text>
-<text x="450" y="290" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#7C3AED" text-anchor="middle">Global transformer</text>
-<text x="450" y="308" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">1.024 blok · ~271M</text>
-<text x="590" y="290" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#64748B" text-anchor="middle">4 birim</text>
-<text x="710" y="290" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#64748B" text-anchor="middle">16 bayt</text>
-<text x="710" y="308" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">bayt bayt</text>
-<text x="840" y="290" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#64748B" text-anchor="middle">Sonraki</text>
-<text x="840" y="308" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">baytlar</text>
-<text x="450" y="32" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="600" fill="#7C3AED" text-anchor="middle">her 16 baytta bir çalışır</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="420" viewBox="0 0 900 420" role="img" aria-label="Mozaik mimarisi: varsayılan kelime sınırlı blokta en çok 24 baytlık bir yuva (kelime sınırında kapanır, kalanı dolgu) iki aşamada bir bloğa sıkıştırılır; sabit modda blok 16 bayttır. Global transformer bloklar üzerinde çalışır, çözücü baytları geri açar">
+<rect x="55.0" y="43.0" width="10" height="10" rx="3" fill="#2563EB"/>
+<rect x="55.0" y="55.0" width="10" height="10" rx="3" fill="#2563EB"/>
+<rect x="55.0" y="67.0" width="10" height="10" rx="3" fill="#2563EB"/>
+<rect x="55.0" y="79.0" width="10" height="10" rx="3" fill="#2563EB"/>
+<rect x="55.0" y="91.0" width="10" height="10" rx="3" fill="#2563EB"/>
+<rect x="55.0" y="103.0" width="10" height="10" rx="3" fill="#2563EB"/>
+<rect x="55.0" y="115.0" width="10" height="10" rx="3" fill="#2563EB"/>
+<rect x="55.0" y="127.0" width="10" height="10" rx="3" fill="#2563EB"/>
+<rect x="55.0" y="139.0" width="10" height="10" rx="3" fill="#2563EB"/>
+<rect x="55.0" y="151.0" width="10" height="10" rx="3" fill="#2563EB"/>
+<rect x="55.0" y="163.0" width="10" height="10" rx="3" fill="#2563EB"/>
+<rect x="55.0" y="175.0" width="10" height="10" rx="3" fill="#2563EB"/>
+<rect x="55.0" y="187.0" width="10" height="10" rx="3" fill="#2563EB"/>
+<rect x="55.0" y="199.0" width="10" height="10" rx="3" fill="#2563EB"/>
+<rect x="55.0" y="211.0" width="10" height="10" rx="3" fill="#2563EB"/>
+<rect x="55.0" y="223.0" width="10" height="10" rx="3" fill="#2563EB"/>
+<rect x="55.0" y="235.0" width="10" height="10" rx="3" fill="#2563EB"/>
+<rect x="55.0" y="247.0" width="10" height="10" rx="3" fill="#2563EB"/>
+<rect x="55.0" y="259.0" width="10" height="10" rx="3" fill="#2563EB" fill-opacity="0.25"/>
+<rect x="55.0" y="271.0" width="10" height="10" rx="3" fill="#2563EB" fill-opacity="0.25"/>
+<rect x="55.0" y="283.0" width="10" height="10" rx="3" fill="#2563EB" fill-opacity="0.25"/>
+<rect x="55.0" y="295.0" width="10" height="10" rx="3" fill="#2563EB" fill-opacity="0.25"/>
+<rect x="55.0" y="307.0" width="10" height="10" rx="3" fill="#2563EB" fill-opacity="0.25"/>
+<rect x="55.0" y="319.0" width="10" height="10" rx="3" fill="#2563EB" fill-opacity="0.25"/>
+<line x1="78" y1="186" x2="165" y2="186" stroke="#8892A6" stroke-width="2" stroke-linecap="round"/>
+<path d="M 164 181 L 172 186 L 164 191 Z" fill="#8892A6"/>
+<text x="124.5" y="172" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#EA580C" text-anchor="middle">Encoder 1</text>
+<text x="124.5" y="212" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">4 bayt → 1 birim</text>
+<rect x="184.5" y="145.5" width="11" height="11" rx="3" fill="#F59E0B"/>
+<rect x="184.5" y="159.5" width="11" height="11" rx="3" fill="#F59E0B"/>
+<rect x="184.5" y="173.5" width="11" height="11" rx="3" fill="#F59E0B"/>
+<rect x="184.5" y="187.5" width="11" height="11" rx="3" fill="#F59E0B"/>
+<rect x="184.5" y="201.5" width="11" height="11" rx="3" fill="#F59E0B" fill-opacity="0.6"/>
+<rect x="184.5" y="215.5" width="11" height="11" rx="3" fill="#F59E0B" fill-opacity="0.25"/>
+<line x1="208" y1="186" x2="285" y2="186" stroke="#8892A6" stroke-width="2" stroke-linecap="round"/>
+<path d="M 284 181 L 292 186 L 284 191 Z" fill="#8892A6"/>
+<text x="249.5" y="172" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#EA580C" text-anchor="middle">Encoder 2</text>
+<text x="249.5" y="212" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">6 birim → 1 blok</text>
+<rect x="304.5" y="180.5" width="11" height="11" rx="3" fill="#EA580C"/>
+<line x1="328" y1="186" x2="381" y2="186" stroke="#8892A6" stroke-width="2" stroke-linecap="round"/>
+<path d="M 380 181 L 388 186 L 380 191 Z" fill="#8892A6"/>
+<rect x="394.0" y="98" width="112" height="176" rx="14" fill="#7C3AED" fill-opacity="0.12"/>
+<rect x="406" y="110" width="19" height="19" rx="4" fill="#2563EB"/>
+<rect x="429" y="110" width="19" height="19" rx="4" fill="#7C3AED"/>
+<rect x="452" y="110" width="19" height="19" rx="4" fill="#7C3AED"/>
+<rect x="475" y="110" width="19" height="19" rx="4" fill="#2563EB"/>
+<rect x="406" y="136" width="19" height="19" rx="4" fill="#7C3AED"/>
+<rect x="429" y="136" width="19" height="19" rx="4" fill="#7C3AED"/>
+<rect x="452" y="136" width="19" height="19" rx="4" fill="#2563EB"/>
+<rect x="475" y="136" width="19" height="19" rx="4" fill="#7C3AED"/>
+<rect x="406" y="162" width="19" height="19" rx="4" fill="#7C3AED"/>
+<rect x="429" y="162" width="19" height="19" rx="4" fill="#2563EB"/>
+<rect x="452" y="162" width="19" height="19" rx="4" fill="#7C3AED"/>
+<rect x="475" y="162" width="19" height="19" rx="4" fill="#7C3AED"/>
+<rect x="406" y="188" width="19" height="19" rx="4" fill="#2563EB"/>
+<rect x="429" y="188" width="19" height="19" rx="4" fill="#7C3AED"/>
+<rect x="452" y="188" width="19" height="19" rx="4" fill="#7C3AED"/>
+<rect x="475" y="188" width="19" height="19" rx="4" fill="#2563EB"/>
+<rect x="406" y="214" width="19" height="19" rx="4" fill="#7C3AED"/>
+<rect x="429" y="214" width="19" height="19" rx="4" fill="#7C3AED"/>
+<rect x="452" y="214" width="19" height="19" rx="4" fill="#2563EB"/>
+<rect x="475" y="214" width="19" height="19" rx="4" fill="#7C3AED"/>
+<rect x="406" y="240" width="19" height="19" rx="4" fill="#7C3AED"/>
+<rect x="429" y="240" width="19" height="19" rx="4" fill="#2563EB"/>
+<rect x="452" y="240" width="19" height="19" rx="4" fill="#7C3AED"/>
+<rect x="475" y="240" width="19" height="19" rx="4" fill="#7C3AED"/>
+<line x1="512" y1="186" x2="565" y2="186" stroke="#8892A6" stroke-width="2" stroke-linecap="round"/>
+<path d="M 564 181 L 572 186 L 564 191 Z" fill="#8892A6"/>
+<rect x="584.5" y="145.5" width="11" height="11" rx="3" fill="#059669"/>
+<rect x="584.5" y="159.5" width="11" height="11" rx="3" fill="#059669"/>
+<rect x="584.5" y="173.5" width="11" height="11" rx="3" fill="#059669"/>
+<rect x="584.5" y="187.5" width="11" height="11" rx="3" fill="#059669"/>
+<rect x="584.5" y="201.5" width="11" height="11" rx="3" fill="#059669" fill-opacity="0.6"/>
+<rect x="584.5" y="215.5" width="11" height="11" rx="3" fill="#059669" fill-opacity="0.25"/>
+<line x1="608" y1="186" x2="685" y2="186" stroke="#8892A6" stroke-width="2" stroke-linecap="round"/>
+<path d="M 684 181 L 692 186 L 684 191 Z" fill="#8892A6"/>
+<text x="649.5" y="172" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#059669" text-anchor="middle">Decoder 2</text>
+<text x="649.5" y="212" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">blok → 6 birim</text>
+<rect x="705.0" y="43.0" width="10" height="10" rx="3" fill="#0891B2"/>
+<rect x="705.0" y="55.0" width="10" height="10" rx="3" fill="#0891B2"/>
+<rect x="705.0" y="67.0" width="10" height="10" rx="3" fill="#0891B2"/>
+<rect x="705.0" y="79.0" width="10" height="10" rx="3" fill="#0891B2"/>
+<rect x="705.0" y="91.0" width="10" height="10" rx="3" fill="#0891B2"/>
+<rect x="705.0" y="103.0" width="10" height="10" rx="3" fill="#0891B2"/>
+<rect x="705.0" y="115.0" width="10" height="10" rx="3" fill="#0891B2"/>
+<rect x="705.0" y="127.0" width="10" height="10" rx="3" fill="#0891B2"/>
+<rect x="705.0" y="139.0" width="10" height="10" rx="3" fill="#0891B2"/>
+<rect x="705.0" y="151.0" width="10" height="10" rx="3" fill="#0891B2"/>
+<rect x="705.0" y="163.0" width="10" height="10" rx="3" fill="#0891B2"/>
+<rect x="705.0" y="175.0" width="10" height="10" rx="3" fill="#0891B2"/>
+<rect x="705.0" y="187.0" width="10" height="10" rx="3" fill="#0891B2"/>
+<rect x="705.0" y="199.0" width="10" height="10" rx="3" fill="#0891B2"/>
+<rect x="705.0" y="211.0" width="10" height="10" rx="3" fill="#0891B2"/>
+<rect x="705.0" y="223.0" width="10" height="10" rx="3" fill="#0891B2"/>
+<rect x="705.0" y="235.0" width="10" height="10" rx="3" fill="#0891B2"/>
+<rect x="705.0" y="247.0" width="10" height="10" rx="3" fill="#0891B2"/>
+<rect x="705.0" y="259.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.25"/>
+<rect x="705.0" y="271.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.25"/>
+<rect x="705.0" y="283.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.25"/>
+<rect x="705.0" y="295.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.25"/>
+<rect x="705.0" y="307.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.25"/>
+<rect x="705.0" y="319.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.25"/>
+<line x1="728" y1="186" x2="815" y2="186" stroke="#8892A6" stroke-width="2" stroke-linecap="round"/>
+<path d="M 814 181 L 822 186 L 814 191 Z" fill="#8892A6"/>
+<text x="774.5" y="172" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#059669" text-anchor="middle">Decoder 1</text>
+<text x="774.5" y="212" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">birim → bayt</text>
+<rect x="835.0" y="43.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.45"/>
+<rect x="835.0" y="55.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.45"/>
+<rect x="835.0" y="67.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.45"/>
+<rect x="835.0" y="79.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.45"/>
+<rect x="835.0" y="91.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.45"/>
+<rect x="835.0" y="103.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.45"/>
+<rect x="835.0" y="115.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.45"/>
+<rect x="835.0" y="127.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.45"/>
+<rect x="835.0" y="139.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.45"/>
+<rect x="835.0" y="151.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.45"/>
+<rect x="835.0" y="163.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.45"/>
+<rect x="835.0" y="175.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.45"/>
+<rect x="835.0" y="187.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.45"/>
+<rect x="835.0" y="199.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.45"/>
+<rect x="835.0" y="211.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.45"/>
+<rect x="835.0" y="223.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.45"/>
+<rect x="835.0" y="235.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.45"/>
+<rect x="835.0" y="247.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.45"/>
+<rect x="835.0" y="259.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.12"/>
+<rect x="835.0" y="271.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.12"/>
+<rect x="835.0" y="283.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.12"/>
+<rect x="835.0" y="295.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.12"/>
+<rect x="835.0" y="307.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.12"/>
+<rect x="835.0" y="319.0" width="10" height="10" rx="3" fill="#0891B2" fill-opacity="0.12"/>
+<text x="60" y="348" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#64748B" text-anchor="middle">UTF-8</text>
+<text x="60" y="366" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">≤ 24 bayt</text>
+<text x="190" y="348" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#64748B" text-anchor="middle">6 birim</text>
+<text x="190" y="366" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">4 bayt / birim</text>
+<text x="310" y="348" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#64748B" text-anchor="middle">1 blok</text>
+<text x="310" y="366" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">kelime sınırında</text>
+<text x="450" y="348" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#7C3AED" text-anchor="middle">Global transformer</text>
+<text x="450" y="366" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">1.024 blok · ~271M</text>
+<text x="590" y="348" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#64748B" text-anchor="middle">6 birim</text>
+<text x="710" y="348" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#64748B" text-anchor="middle">≤ 24 bayt</text>
+<text x="710" y="366" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">bayt bayt</text>
+<text x="840" y="348" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#64748B" text-anchor="middle">Sonraki</text>
+<text x="840" y="366" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">baytlar</text>
+<text x="450" y="30" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="600" fill="#7C3AED" text-anchor="middle">her blokta bir çalışır (ortalama ~20 bayt)</text>
+<text x="450" y="406" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">Varsayılan kelime sınırlı blok: boşlukta kapanır, kalanı dolgu (soluk). Sabit mod: 16 bayt = 4 birim = 1 blok.</text>
 </svg>

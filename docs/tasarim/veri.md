@@ -178,7 +178,7 @@ src/mozaik/data/
 ├── dedup.py      # tam tekrar: sözcük dizisinin karması (yakın tekrar ayıklaması kaldırıldı)
 ├── parallel.py   # işleme işçileri: temizlik ve tekrar anahtarı paralel, kararlar sırayla
 ├── shards.py     # .bin (uint8) + .idx (uint64) yazıcı ve bellek eşlemeli okuyucu
-├── loader.py     # ağırlıklı kaynak karışımı, <bos>…<eos> + 16'ya hizalı paketleme
+├── loader.py     # ağırlıklı kaynak karışımı, <bos>…<eos> + blok düzenine paketleme (kelime sınırlı / sabit)
 ├── sft.py        # SFT kaynak uyarlayıcıları, konuşma doğrulama, SftDataset
 ├── identity.py   # Mozaik kimlik ve dil değiştirme konuşmaları (çekirdek set, elle genişletilecek)
 ├── raw.py        # 1. adım, indirme: akış → ham .jsonl.gz + download.json
@@ -311,7 +311,8 @@ Hedef: **~50 bin konuşma**, ~%50 Türkçe, ~%50 İngilizce; toplam ~150–200 M
 
 - Sohbet şablonu ve blok hizalaması: [tokenizer.md](tokenizer.md#sohbet-şablonu).
 - Kayıp yalnızca asistan mesajlarında hesaplanır.
-- 16.384 baytı aşan konuşmalar kesilmez, elenir.
+- 24.576 baytı aşan konuşmalar kesilmez, elenir; eğitimde blok düzenine dizilince bağlama
+  (kelime sınırlı bloklarda 24.576, sabit bloklarda 16.384 konum) sığmayanlar da elenir.
 - Sistem mesajları ve akıl yürütme alanları atılır; yerine kısa, sabit bir Mozaik sistem mesajı konur.
 - Model, kullanıcının yazdığı dilde cevap verir.
 
