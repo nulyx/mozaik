@@ -52,8 +52,10 @@ flowchart LR
 | Global transformer | 270,59M | 16,92M |
 | Yerel decoder (iki aşama, konuma özel projeksiyon) | 14,05M | 3,22M |
 | Çıkış katmanı (`lm_head`, bağımsız) | 0,10M | 0,05M |
-| MTP başlığı (1 adım, yalnızca eğitimde) | 1,48M | 0,37M |
-| **Toplam** | **299,19M** | **23,84M** |
+| **Toplam** | **297,71M** | **23,46M** |
+
+İsteğe bağlı MTP başlığı (`mtp_depth = 1`, yalnızca eğitimde) açılırsa +1,48M / +0,37M eklenir;
+varsayılan olarak kapalıdır (aşağıda "Eğitim").
 
 ### İşlem maliyeti
 
@@ -146,7 +148,7 @@ g1[m, i] = E[prev_byte]                       # true previous byte, shifted by o
          + P1[i]                              # byte position within the unit
 y1 = decoder1(g1)                             # 3 layers, kernel 7
 logits = lm_head(rms_norm(y1))                # (B, 16384, 272), untied from E
-# Eğitimde isteğe bağlı 1 adımlık MTP (DeepSeek-V3 tarzı):
+# Eğitimde isteğe bağlı 1 adımlık MTP (DeepSeek-V3 tarzı, varsayılan kapalı):
 # h_mtp = MTPModule(y1[:, :-1], E[byte_ids[:, :-1]]) -> lm_head(h_mtp)
 ```
 
@@ -166,8 +168,8 @@ bayt adımlarında yalnızca önceden projekte edilmiş dilim okunur.
   KV önbelleğini destekler.
 - Gradient checkpointing yalnızca bayt düzeyindeki konvolüsyon yığınlarında açılır
   (`set_gradient_checkpointing`).
-- Gerçek parametre sayıları: Mozaik-300M **299,192M**, Mozaik-20M **23,836M** (`count_parameters`,
-  bellek ayırmadan hesaplar).
+- Gerçek parametre sayıları: Mozaik-300M **297,712M**, Mozaik-20M **23,465M** (`count_parameters`,
+  bellek ayırmadan hesaplar; MTP kapalı).
 - **Geriye uyumluluk notu:** `v0.8.30+` ile birleştirilmiş QKV (`wqkv`), birleştirilmiş SwiGLU
   (`w_gate_up`), bağımsız `lm_head`, MTP başlığı ve standart konuma özel decoder projeksiyonlarına
   geçildiği için `v0.8.29` ve öncesi eski pilot checkpoint'leri (`mozaik-20m-v1`) güncel kodla
@@ -201,6 +203,9 @@ loss = cross_entropy(logits, targets, ignore_index=PAD)
 ```
 
 - Kayıp, `z_loss` (`1e-4`) ve RMSNorm fp32'de hesaplanır; loglanan kayıp ve BPB saf cross-entropy'dir.
+- MTP terimi varsayılan olarak yoktur (`mtp_depth = 0`). Global model zaten her blokta sonraki 16
+  baytı öngördüğü için MTP'nin katkısı belirsiz, maliyeti ise eğitim hesabının ~%6'sı (300M; 20M'de
+  ~%13). Kodu duruyor: `mtp_depth = 1` ve `mtp_weight = 0.1` ile açılır.
 - Optimizatör: ön eğitimde hibrit **Muon + AdamW** (`optimizer = "muon"`, 2B gizli matrislerde 5
   adımlık Newton-Schulz ortogonalizasyonu, diğer parametrelerde AdamW); SFT'de **AdamW** (veya
   `--optimizer adamw|muon`). Hız için birleştirilmiş matrislerin (QKV, SwiGLU gate/up, decoder'ın

@@ -32,13 +32,13 @@ def test_configs_match_documented_models(file, preset):
 
 def test_parameter_counts():
     assert (
-        abs(count_parameters(model_config(load_run_config(CONFIGS / "pilot.toml"))) / 1e6 - 23.84)
+        abs(count_parameters(model_config(load_run_config(CONFIGS / "pilot.toml"))) / 1e6 - 23.46)
         < 0.05
     )
     assert (
         abs(
             count_parameters(model_config(load_run_config(CONFIGS / "mozaik-300m-base.toml"))) / 1e6
-            - 299.19
+            - 297.71
         )
         < 0.5
     )

@@ -25,7 +25,7 @@ Ana modelle aynı yapı, daha küçük boyutlar ([mimari.md](../tasarim/mimari.m
 | Sıkıştırma | 4 × 4 = 16× | aynı |
 | Bayt / birim / global boyut | 192 / 320 / 512 | 384 / 640 / 1.024 |
 | Global katman | 6 | 24 |
-| Parametre | **23,84M** | 299,19M |
+| Parametre | **23,46M** | 297,71M |
 | Bayt başına işlem | ~3,4M | ~27,2M |
 
 ## Veri
@@ -52,7 +52,7 @@ tam verinin bir alt kümesidir; tam veri hazırlanırken yeniden kullanılır.
 | Optimizer | Hibrit **Muon + AdamW** (`optimizer = "muon"`, ağırlık azaltma 0,1; `--optimizer adamw` ile değiştirilebilir) |
 | Öğrenme oranı | Tepe 1,5e-3 (küçük model daha yüksek oran kaldırır) |
 | Program | WSD: 300 adım ısınma → sabit → son %20'de azalma |
-| Yardımcı kayıplar | `z_loss_weight = 1e-4`, 1 adımlık MTP (`mtp_weight = 0.1`), belge yalıtımı |
+| Yardımcı kayıplar | `z_loss_weight = 1e-4`, MTP kapalı (`mtp_depth = 0`), belge yalıtımı |
 | Hassasiyet | bf16 (otomatik) |
 | Checkpoint | Her 1.000 adımda ve 15 dakikada bir; yarıda kalırsa otomatik devam |
 | Süre | ~2 saat (~1,06 adım/s) |
@@ -133,7 +133,9 @@ Pilot ancak bunların hepsi sağlanınca başarılı sayılır:
 - [ ] Ara örnek çıktılar yukarıdaki sırayla gelişiyor; dil istemle uyumlu
 - [ ] Checkpoint'ten devam etme aynı kayıp eğrisini sürdürüyor
 - [ ] Çıkarım çalışıyor: `scripts/pilot/generate.py` metin üretiyor, Türkçe harfler bozulmuyor
-- [ ] Ölçümler kaydedildi: T4 başına bayt/saniye, bellek, GradScaler davranışı
+- [ ] Ölçümler kaydedildi: L4'te bayt/saniye, bellek, GradScaler davranışı
+- [ ] Blok içi konum tanısı okundu; sabit 16 bayt ya da kelime sınırlı blok kararı verildi
+  ([degerlendirme.md](../kullanim/degerlendirme.md#blok-içi-konum-tanısı))
 
 ## Öğrenme oranı
 
@@ -149,6 +151,7 @@ pilotunda 5e-3 (L4, bf16) kararlı çalıştı. Büyük modellerde genelde daha 
 | Kayıp düşüyor ama örnekler gelişmiyor | Veri hattı ve örnekleme kodu incelenir |
 | BPB beklenmedik şekilde çok düşük | Nedensellik testi; sızıntı aranır |
 | Bellek yetmiyor | Bayt düzeyinde gradient checkpointing açılır |
+| Blok tanısında "ilk birimde" kazancı ~%5'ten fazla | 300M'den önce kelime sınırlı bloklar denenir |
 
 Sonuçlar (BPB eğrileri, örnek çıktılar, hız, bellek, seçilen öğrenme oranı) `DEVLOG.md`'ye ve
-`reports/mozaik-20m.md` dosyasına yazılır.
+`reports/pilot.md` dosyasına yazılır.

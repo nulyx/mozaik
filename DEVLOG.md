@@ -585,3 +585,21 @@
   eğitimi (`tests/test_scripts.py`).
 - `encoder.py` docstring'i düzeltildi: gömme artık çıkış katmanıyla paylaşılmıyor.
 - Parametre sayıları değişmedi (299,19M / 23,84M); v0.8.31 ile eğitilmiş checkpoint yok.
+
+### MTP kapatıldı, blok içi konum tanısı (v0.8.33, 30 Aralık 2026)
+- **MTP varsayılan kapalı** (`mtp_depth = 0`; pilot ve 300M yapılandırmaları, `MozaikConfig`
+  varsayılanı). Ölçüm (ileri + geri, CPU): MTP eğitim hesabının 300M'de %6,4'ü, 20M'de %12,7'si.
+  Global model zaten her blokta sonraki 16 baytı öngördüğü için katkısı belirsiz; küçük modellerde
+  literatür de kazanç göstermiyor. Kod duruyor; `mtp_depth = 1` + `mtp_weight = 0.1` ile açılır.
+  `tiny` MTP'li kaldı, böylece testler o yolu kapsamaya devam ediyor.
+- Parametre sayıları: Mozaik-300M 297,71M (önce 299,19M), Mozaik-20M 23,46M (önce 23,84M). Bayt
+  başına ~27,2M / ~3,4M çarpma-toplama ve FLOP bütçeleri değişmedi (zaten MTP'siz hesaplanmıştı).
+- **Blok içi konum tanısı** (`eval/blocks.py`): pilot ve base değerlendirmesi, BPB'yi bloğun
+  içindeki konuma göre (0–15) ve kelime başı baytları için ayrıca raporluyor. Kelimenin bloğun
+  neresinde başladığı rastgele olduğu için bu, sabit 16 baytlık sınırların maliyetini ölçen doğal bir
+  deney. Rapor iki kaba kazanç tahmini veriyor (kelime başı blok başında / ilk birimde olsaydı).
+  Karar pilot v2'den sonra: ~%2'den az → 16 bayt kalır; ~%2–5 → n-gram hash gömmeleri; ~%5'ten
+  fazla → 300M'den önce kelime sınırlı bloklar. Kelime sınırlı tasarımda sınır kararı nedensel
+  olmalı (yalnızca görülmüş baytlara dayanmalı).
+- `pilot.md`: kontrol listesine blok kararı eklendi; "T4 başına" kalıntısı ve rapor yolu
+  (`reports/pilot.md`) düzeltildi.

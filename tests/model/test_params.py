@@ -3,7 +3,7 @@ import pytest
 from mozaik.model import count_parameters, get_config
 
 # Values from docs/tasarim/mimari.md
-DOCUMENTED = {"mozaik-300m": 299.19e6, "mozaik-20m": 23.84e6}
+DOCUMENTED = {"mozaik-300m": 297.71e6, "mozaik-20m": 23.46e6}
 
 
 @pytest.mark.parametrize("name", sorted(DOCUMENTED))

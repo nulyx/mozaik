@@ -23,8 +23,8 @@ Betik, dosyanın aşamasını denetler: `sft/train.py` bir base dosyasıyla çal
 
 | Dosya | Model | Aşama | Donanım | Not |
 |---|---|---|---|---|
-| `pilot.toml` | Mozaik-20M (23,84M) | ön eğitim | 1 × L4 | batch ve adım `"auto"`, Muon + AdamW |
-| `mozaik-300m-base.toml` | Mozaik-300M (299,19M) | ön eğitim | henüz belli değil | gradient checkpointing açık, Muon + AdamW |
+| `pilot.toml` | Mozaik-20M (23,46M) | ön eğitim | 1 × L4 | batch ve adım `"auto"`, Muon + AdamW |
+| `mozaik-300m-base.toml` | Mozaik-300M (297,71M) | ön eğitim | henüz belli değil | gradient checkpointing açık, Muon + AdamW |
 | `mozaik-300m-sft.toml` | Mozaik-300M | sohbet | henüz belli değil | `mozaik-300m-base.toml`'dan türer, AdamW |
 | `tiny.toml` | test modeli (0,19M) | ön eğitim | CPU | testler ve hızlı deneme |
 
@@ -56,6 +56,10 @@ steps = "auto"
 - **Bilinmeyen anahtar hata verir**; yazım hatası sessizce yok sayılmaz.
 - **`extends`**: Üst dosya okunur, tablolar anahtar anahtar birleştirilir. SFT dosyaları böylece
   mimariyi base dosyasından alır; yalnızca farklı olan ayarlar yazılır.
+- **MTP açma/kapama:** `[model] mtp_depth` başlığı oluşturur (`0` kapalı, varsayılan; `1` açık).
+  Mimari alanıdır: farklı değerle kaydedilmiş bir checkpoint'ten devam edilemez. `[train] mtp_weight`
+  kaybın ağırlığıdır ve yalnızca `mtp_depth > 0` iken kullanılır; `0` ise başlık çalıştırılmaz ve
+  dondurulur (SFT böyle). Komut satırı seçeneği yoktur; dosyada ya da `extends` ile değiştirilir.
 
 ## `"auto"` değerler
 
@@ -92,4 +96,4 @@ out = "checkpoints/pilot-lr3e-3"
 | `mozaik.train.curves` | `log.jsonl` okuma, `curves.png` çizimi |
 
 `tests/train/test_run_config.py` her dosyanın yüklendiğini, pilot ve 300M dosyalarındaki mimarinin
-belgelenen parametre sayılarını (23,84M ve 299,19M) verdiğini ve hatalı dosyaların reddedildiğini denetler.
+belgelenen parametre sayılarını (23,46M ve 297,71M) verdiğini ve hatalı dosyaların reddedildiğini denetler.

@@ -24,6 +24,40 @@ BPB = total_loss_nats / (ln(2) * num_bytes)
 - Rapor: **dil bazında** (TR / EN) ve **kaynak bazında** (haber, forum, Vikipedi…).
 - `<pad>` baytları sayılmaz.
 
+### Blok içi konum tanısı
+
+Sabit 16 baytlık blokların ne kadara mal olduğunu ölçer (`src/mozaik/eval/blocks.py`). Pilot ve
+base değerlendirmesinde BPB ile aynı geçişte hesaplanır; ek ileri geçiş gerekmez.
+
+- Global model 16 baytta bir çalışır. Bloğun p. baytı (0–15), bloğun başından beri gelen p baytı
+  yalnızca küçük yerel decoder'dan görür.
+- Kelime başı: boşluk, sekme ya da satır sonundan sonraki ilk bayt (çok baytlı UTF-8 harflerde ilk
+  bayt).
+- Kelimenin bloğun neresinde başladığı rastgeledir. Bu yüzden kelime başı baytlarının konuma göre
+  BPB'si doğal bir deneydir: 0. konumdaki ile 15. konumdaki arasındaki fark, sabit sınırların
+  maliyetidir. Her belgenin ilk bloğu sayılmaz (ilk kelime orada hep 1. konumdadır).
+- Rapor: dil bazında, her konum için "tümü" ve "kelime başı" BPB'si, kelime başlarının payı ve iki
+  kaba kazanç tahmini:
+  - **blok başında:** her kelime başı 0. konumdaki kadar kolay tahmin edilseydi toplam bitin
+    azalacağı oran. Bloğu tam kelime başında açan ideal tasarımın üst sınırıdır;
+  - **ilk birimde:** 0–3. konumların ortalaması kadar kolay olsaydı. Daha temkinli tahmindir:
+    kelime başlarını bloğun başına yalnızca yaklaştırabilen tasarımlar için.
+- Blok sınırı nedensel olmalıdır: sınır kararı yalnızca görülmüş baytlara dayanır (örneğin bir
+  boşluk üretildikten sonra blok kapanır). "Önümüzdeki birimde kelime başlıyorsa bloğu orada aç"
+  gibi bir kural geleceği kullanır; eğitimde sızıntı olur, üretimde uygulanamaz.
+- Tahmin yalnızca kelime başı baytlarını sayar; blok sayısının değişmesini ve kelimenin geri kalan
+  baytlarını hesaba katmaz. Yön gösterir, kesin değildir.
+- Değerlendirme betiği özeti ekrana da yazar:
+  `blok tanısı (...): EN 1.2% / 0.9% · TR ... · toplam ...` (blok başında / ilk birimde).
+
+Karar kuralı (pilot v2'den sonra, "ilk birimde" tahminine göre; eşikler kaba):
+
+| Tahmini kazanç | Karar |
+|---|---|
+| ~%2'den az | Sabit 16 bayt kalır |
+| ~%2–5 | Ucuz ara çözüm: encoder'a n-gram hash gömmeleri |
+| ~%5'ten fazla | Mozaik-300M'den önce kelime sınırlı bloklar |
+
 ### Multiple-choice benchmarks
 
 | Test | Dil | Ölçtüğü |
@@ -69,6 +103,7 @@ Her adım (BPB, her test, örnekler, hız) tqdm ile ilerleme ve kalan süreyi g�
 | Bölüm | İçerik |
 |---|---|
 | BPB | Dil ve kaynak bazında tablo |
+| Blok içi konum | Konuma göre BPB (tümü ve kelime başı), kaba kazanç tahmini (pilot ve base) |
 | Testler | Doğruluk, rastgele tahmin seviyesi |
 | Pilot | Mozaik-20M'in BPB'si ve örnek çıktıları; 300M ile karşılaştırma |
 | Sohbet | Seçilmiş iyi ve kötü örnekler |
@@ -79,6 +114,7 @@ Her adım (BPB, her test, örnekler, hız) tqdm ile ilerleme ve kalan süreyi g�
 ```
 src/mozaik/eval/
 ├── bpb.py         # bayt başına bit: kaynak, dil ve toplam; SFT için yalnızca asistan baytları
+├── blocks.py      # blok içi konuma göre BPB: sabit 16 baytlık blokların tanısı
 ├── tasks.py       # çoktan seçmeli testler: uyarlayıcılar, bayta göre normalize edilmiş log-olasılık
 ├── chat_eval.py   # 50 soruluk sabit sohbet seti (25 TR, 25 EN; kategori etiketli)
 ├── speed.py       # üretim hızı, ilk bayta kadar süre, önbellek ve GPU belleği

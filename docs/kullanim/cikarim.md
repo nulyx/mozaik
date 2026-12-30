@@ -127,7 +127,7 @@ Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır
 ### Gelecek optimizasyonlar (ertelendi)
 
 - **Spekülatif çoklu bayt çözme:** Eğitim tarafındaki 1 adımlık `MTPModule` başlığı (`v0.8.31`)
-  hazır; çıkarımda birden çok baytı tek adımda önerip doğrulayan spekülatif döngü ileriki bir
+  kodda var ama `v0.8.33`'ten beri varsayılan kapalı (`mtp_depth = 0`); çıkarımda birden çok baytı tek adımda önerip doğrulayan spekülatif döngü ileriki bir
   güncellemeye bırakıldı.
 - **Bağlam kaydırma:** 16K baytı aşan sohbetlerde en eski blokları KV önbelleğinden atmak.
 

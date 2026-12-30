@@ -13,13 +13,13 @@
 <br>
 
 ![Durum](https://img.shields.io/badge/durum-geliştirme-orange?style=for-the-badge)
-![Sürüm](https://img.shields.io/badge/sürüm-0.8.32-blue?style=for-the-badge)
+![Sürüm](https://img.shields.io/badge/sürüm-0.8.33-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=testler&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
 ![Lisans](https://img.shields.io/badge/lisans-Apache_2.0-green?style=for-the-badge)
 
-![Parametre](https://img.shields.io/badge/parametre-~299M-8A2BE2?style=flat-square)
+![Parametre](https://img.shields.io/badge/parametre-~298M-8A2BE2?style=flat-square)
 ![Girdi](https://img.shields.io/badge/girdi-UTF--8_bayt-455a64?style=flat-square)
 ![Bağlam](https://img.shields.io/badge/bağlam-16K_bayt-ff69b4?style=flat-square)
 ![Sıkıştırma](https://img.shields.io/badge/sıkıştırma-4×4%3D16×-00bcd4?style=flat-square)
@@ -40,7 +40,7 @@ parçalarından, **UTF-8 baytlarından** okur ve onları adım adım birleştire
 Çoğu dil modeli metni bir tokenizer'la parçalara böler. Mozaik'in tokenizer'ı yoktur: baytlar
 iki aşamada **16 kat** sıkıştırılır, böylece büyük model kısa bir blok dizisi üzerinde çalışır.
 
-> **Sonuç:** ~299M parametrelik kapasite, bayt başına yalnızca ~27M işlemle eğitilir.
+> **Sonuç:** ~298M parametrelik kapasite, bayt başına yalnızca ~27M işlemle eğitilir.
 
 ---
 
@@ -60,7 +60,7 @@ iki aşamada **16 kat** sıkıştırılır, böylece büyük model kısa bir blo
 |:--|:--|--:|
 | **Encoder** | Baytları iki aşamada bloklara sıkıştırır | ~13M |
 | **Global transformer** | 1.024 blok üzerinde asıl düşünmeyi yapar | ~271M |
-| **Yerel decoder + MTP** | Blokları birimlere ve baytlara açar (+1 adımlık eğitim MTP başlığı) | ~15,5M |
+| **Yerel decoder** | Blokları birimlere ve baytlara açar | ~14M |
 
 Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md) · Eğitim: [docs/egitim.md](docs/egitim/egitim.md) · Değerlendirme: [docs/degerlendirme.md](docs/kullanim/degerlendirme.md) · Çıkarım: [docs/cikarim.md](docs/kullanim/cikarim.md)
 

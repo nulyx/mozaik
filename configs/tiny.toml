@@ -18,7 +18,7 @@ global_layers = 2
 global_heads = 4
 global_kv_heads = 2
 rope_theta = 100000.0
-mtp_depth = 1
+mtp_depth = 1            # tests cover the MTP head
 
 [train]
 stage = "base"

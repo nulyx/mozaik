@@ -39,7 +39,9 @@ class MozaikConfig:
     rope_theta: float = 100_000.0
     rope_scale: float = 1.0  # >1.0 activates YaRN context extension
     rope_orig_max_blocks: int | None = None  # original block length for YaRN when scaled
-    mtp_depth: int = 1  # sequential multi-byte prediction heads (training only; 0 disables)
+    # Sequential multi-byte prediction heads (training only). Off by default: the global model
+    # already predicts 16 bytes ahead and the head cost ~6 % of training compute (DEVLOG).
+    mtp_depth: int = 0
     norm_eps: float = 1e-5
     init_std: float = 0.02
     gradient_checkpointing: bool = False
@@ -115,6 +117,7 @@ PRESETS: dict[str, MozaikConfig] = {
         global_layers=2,
         global_heads=4,
         global_kv_heads=2,
+        mtp_depth=1,  # keeps the MTP code path covered by the tests
     ),
 }
 

@@ -215,7 +215,7 @@ python scripts/sft/evaluate.py
 
 | | pilot / base | sft |
 |---|---|---|
-| BPB | Kaynak, dil (TR/EN) ve toplam | Sohbet doğrulama setinde, asistan cevapları |
+| BPB | Kaynak, dil (TR/EN) ve toplam; blok içi konum tanısı | Sohbet doğrulama setinde, asistan cevapları |
 | Testler | ARC-TR, HellaSwag-TR, PIQA-TR, Belebele TR/EN | Aynı testler, sohbet şablonuyla |
 | Üretim | Sabit istemlerle örnek metinler | 50 soruluk sohbet seti (`<rapor>_chat.jsonl`) |
 | Hız | Bayt/s, ilk bayt, bellek | Aynı |

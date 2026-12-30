@@ -17,6 +17,56 @@ def _bpb_table(bpb: dict) -> list[str]:
     return lines
 
 
+def _fmt(value: float | None, spec: str) -> str:
+    return "—" if value is None else format(value, spec)
+
+
+def block_gain_summary(blocks: dict) -> str:
+    """One line: share of bits word-aligned blocks could save on word starts, per language."""
+    keys = [k for k in sorted(blocks) if k != "total"] + ["total"]
+    parts = [
+        f"{'toplam' if k == 'total' else k.upper()} "
+        f"{_fmt(blocks[k]['gain_at_block_start'], '.1%')} / "
+        f"{_fmt(blocks[k]['gain_in_first_unit'], '.1%')}"
+        for k in keys
+    ]
+    return " · ".join(parts)
+
+
+def _blocks_section(blocks: dict) -> list[str]:
+    langs = [k for k in sorted(blocks) if k != "total"] or ["total"]
+    names = ["Toplam" if k == "total" else k.upper() for k in langs]
+    header = "| Konum | " + " | ".join(f"{n} tümü | {n} kelime başı" for n in names) + " |"
+    lines = [
+        "## Blok içi konum (tanı)",
+        "",
+        "Global model 16 baytta bir çalışır: bloğun p. baytı, bloğun başından beri gelen p baytı",
+        "yalnızca küçük yerel decoder'dan görür. Kelime başlarının bloğun neresine düştüğü rastgele",
+        "olduğu için kelime başı sütunundaki fark, sabit blokların maliyetini gösterir. Her belgenin",
+        "ilk bloğu sayılmaz. Değerler BPB'dir.",
+        "",
+        header,
+        "|---:|" + "---:|" * (2 * len(langs)),
+    ]
+    size = blocks[langs[0]]["block_size"]
+    for p in range(size):
+        cells = []
+        for k in langs:
+            cells.append(_fmt(blocks[k]["all"]["bpb"][p], ".3f"))
+            cells.append(_fmt(blocks[k]["word_start"]["bpb"][p], ".3f"))
+        lines.append(f"| {p} | " + " | ".join(cells) + " |")
+    share = blocks["total"]["word_start_share"]
+    lines += [
+        "",
+        f"- Kelime başı baytları, sayılan baytların {share:.1%}'i.",
+        "- Kaba tahmin: kelime başları hep bloğun ilk konumunda / ilk biriminde (0–3) olsaydı toplam",
+        f"  bit şu oranda azalırdı: {block_gain_summary(blocks)}. Kelime sınırlı bloklar için karar",
+        '  kuralı: `docs/kullanim/degerlendirme.md`, "Blok içi konum tanısı".',
+        "",
+    ]
+    return lines
+
+
 def write_report(
     path: str | Path,
     model_name: str,
@@ -44,6 +94,8 @@ def write_report(
             *_bpb_table(bpb),
             "",
         ]
+        if bpb.get("blocks"):
+            lines += _blocks_section(bpb["blocks"])
     if tasks:
         lines += [
             "## Çoktan seçmeli testler",

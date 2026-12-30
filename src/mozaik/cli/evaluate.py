@@ -105,6 +105,13 @@ def main(profile_name: str, argv: list[str] | None = None) -> None:
             f"{k.upper()} {v['bpb']:.3f}" for k, v in sorted(bpb["languages"].items())
         )
         print(f"BPB: {langs + ' · ' if langs else ''}toplam {bpb['total']['bpb']:.3f}")
+        if bpb.get("blocks"):
+            from mozaik.eval.report import block_gain_summary
+
+            print(
+                "blok tanısı (kelime başları blok başında / ilk birimde olsaydı kazanç): "
+                + block_gain_summary(bpb["blocks"])
+            )
 
     tasks = None
     names = [t for t in args.tasks.split(",") if t]

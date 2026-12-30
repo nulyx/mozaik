@@ -18,7 +18,7 @@ Ayrıntılar: [docs/tokenizer.md](docs/tasarim/tokenizer.md)
 3. Yoğun global transformer: 1.024 blok = 16.384 bayt (~2.400 kelime), ~271M
 4. Decoder 2 (birim düzeyi) → Decoder 1 (bayt düzeyi): otoregresif; eğitimde paralel, üretimde adım adım
 
-Toplam 299,19M parametre (bağımsız `lm_head` + 1 adımlık MTP dahil); bayt başına ~27M işlem. Pilot (Mozaik-20M): 23,84M (not: yayındaki v1 pilot `v0.8.16` eski mimariyle eğitildiği için `v0.8.30+` kodla çalışmaz; yeni pilot eğitilince güncellenecek).
+Toplam 297,71M parametre (bağımsız `lm_head` dahil; MTP başlığı varsayılan kapalı); bayt başına ~27M işlem. Pilot (Mozaik-20M): 23,46M (not: yayındaki v1 pilot `v0.8.16` eski mimariyle eğitildiği için `v0.8.30+` kodla çalışmaz; yeni pilot eğitilince güncellenecek).
 
 Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md)
 
@@ -36,7 +36,7 @@ Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md)
 - SFT: ~50 bin konuşma (~25 bin TR, ~25 bin EN) + iki dilli Mozaik kimlik seti.
 - Eğitim sırasında belirli aralıklarla TR ve EN örnek çıktılar üretilir.
 - Donanım: pilot **1 × L4**; base ve SFT için henüz belli değil. Birden fazla GPU'da veri paralelliği (DDP).
-- GPU'ya göre bf16 ya da fp16 + GradScaler, torch.compile, hibrit Muon + AdamW (SFT'de AdamW), WSD öğrenme oranı programı, `z_loss`, 1 adımlık MTP.
+- GPU'ya göre bf16 ya da fp16 + GradScaler, torch.compile, hibrit Muon + AdamW (SFT'de AdamW), WSD öğrenme oranı programı, `z_loss`; 1 adımlık MTP kodda var ama varsayılan kapalı (v0.8.33).
 - Global batch hedefi ~1M bayt (~60 dizi), ~27 bin adım. `mozaik-300m-base.toml`'daki GPU başına
   2 × 2 = 4 dizi bu hedefe ancak 15 GPU'da ulaşır; başka GPU sayısında `--grad-accum` elle verilir
   (`notebooks/base_train.ipynb` kendisi hesaplar). Adım sayısı (`steps = "auto"`) gerçek batch'e göre
@@ -76,7 +76,7 @@ Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md)
 - [x] 0. Tasarım: veri setleri, girdi, mimari, eğitim (`docs/`)
 - [x] 1. Kod: bayt girdisi, veri hattı, model, eğitim, değerlendirme
 - [ ] 2. Pilot (Mozaik-20M): yalnızca bayt + 16×, ~2 GB veri, 1 × L4 ile, `scripts/pilot/` betikleriyle ([docs/pilot.md](docs/egitim/pilot.md)).
-  v1 eski mimariyle (`v0.8.16`) eğitilip yayınlandı; güncel mimariyle (`v0.8.32`) pilot v2, değerlendirme
+  v1 eski mimariyle (`v0.8.16`) eğitilip yayınlandı; güncel mimariyle (`v0.8.33`) pilot v2, değerlendirme
   raporu ve kontrol listesi bekleniyor.
 - [ ] 3. Ön eğitim (Mozaik-300M)
 - [ ] 4. SFT: iki dilli sohbet
@@ -106,9 +106,11 @@ Her aşama kendi testleriyle biter. Sürüm, aşama tamamlanınca yükseltilir.
   v0.8.17–0.8.18).
 
 ## Ertelenen fikirler
-- Hece sınırlı bayt blokları: blokları sabit 16 bayt yerine hece/kelime sınırlarında kesmek
-- MTP ile hızlı çıkarım (spekülatif çözme); 1 adımlık MTP başlığı v0.8.31'den beri yalnızca eğitimde
-  yardımcı kayıp olarak var
+- Hece sınırlı bayt blokları: blokları sabit 16 bayt yerine hece/kelime sınırlarında kesmek. Karar
+  pilot v2'nin blok içi konum tanısına göre verilecek (v0.8.33,
+  [degerlendirme.md](docs/kullanim/degerlendirme.md#blok-içi-konum-tanısı))
+- MTP: 1 adımlık başlık v0.8.31'den beri kodda; v0.8.33'ten beri varsayılan kapalı (katkısı belirsiz,
+  maliyeti ~%6). Pilotta eşit hesapla karşılaştırma ve MTP ile hızlı çıkarım (spekülatif çözme) sonraya
 - MoE (global transformer'ın MLP katmanlarında)
 - SSM / hibrit O(n) mimari
 - Difüzyon modeli

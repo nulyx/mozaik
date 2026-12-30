@@ -2,7 +2,8 @@
 
 BPB = total cross-entropy (nats) over text bytes / (ln 2 x number of text bytes). Only
 real bytes (ids < 256) are counted, so special tokens and padding do not change the
-number and models with different tokenizers stay comparable.
+number and models with different tokenizers stay comparable. :func:`evaluate_bpb` also
+reports BPB by position inside the block (:mod:`mozaik.eval.blocks`).
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+from mozaik.eval.blocks import BlockPositionStats
 from mozaik.progress import tqdm
 from mozaik.tokenizer.constants import NUM_BYTES
 
@@ -25,13 +27,18 @@ def _result(nats: float, n: int) -> dict:
 
 
 @torch.no_grad()
-def _accumulate(model, ids: np.ndarray, mask: np.ndarray, device) -> tuple[float, int]:
+def _accumulate(
+    model, ids: np.ndarray, mask: np.ndarray, device, stats: BlockPositionStats | None = None
+) -> tuple[float, int]:
     ids_t = torch.from_numpy(ids.astype(np.int64)).to(device)
     mask_t = torch.from_numpy(mask).to(device) & (ids_t < NUM_BYTES)
     logits = model(ids_t).float()
-    nll = F.cross_entropy(logits.reshape(-1, logits.shape[-1]), ids_t.reshape(-1), reduction="none")
-    m = mask_t.reshape(-1)
-    return float(nll[m].sum()), int(m.sum())
+    nll = F.cross_entropy(
+        logits.reshape(-1, logits.shape[-1]), ids_t.reshape(-1), reduction="none"
+    ).view_as(ids_t)
+    if stats is not None:
+        stats.add(ids_t, nll, mask_t)
+    return float(nll[mask_t].sum()), int(mask_t.sum())
 
 
 def bpb_from_sequences(model, sequences: np.ndarray, batch_size: int, device) -> dict:
@@ -65,10 +72,13 @@ def evaluate_bpb(
     batch_size: int = 4,
     device="cpu",
     quiet: bool = False,
+    block_positions: bool = True,
 ) -> dict:
     """BPB per validation source and per language.
 
     Reads ``<data_dir>/validation/*.idx``; languages come from ``<data_dir>/report.json``.
+    With ``block_positions`` the result also holds ``blocks``: BPB by position inside the block,
+    per language and in total (:class:`~mozaik.eval.blocks.BlockPositionStats`).
     """
     from mozaik.data.loader import validation_sequences
     from mozaik.data.shards import ShardReader, list_shards
@@ -82,7 +92,9 @@ def evaluate_bpb(
             for k, v in json.loads(report.read_text(encoding="utf-8")).get("sources", {}).items()
         }
     model.eval()
-    per_source, per_lang = {}, {}
+    per_source, per_lang, per_lang_blocks = {}, {}, {}
+    block_size = model.cfg.block_size
+    unit_size = model.cfg.unit_size
     shards = list_shards(data_dir / "validation")
     bar = tqdm(total=len(shards), desc="BPB", unit="kaynak", disable=quiet)
     for name, prefix in shards.items():
@@ -96,14 +108,17 @@ def evaluate_bpb(
             bar.update(1)
             continue
         seqs = np.stack(seq_list)
+        lang = langs.get(name, "?")
+        stats = None
+        if block_positions:
+            stats = per_lang_blocks.setdefault(lang, BlockPositionStats(block_size, unit_size))
         nats, n = 0.0, 0
         steps = range(0, len(seqs), batch_size)
         for i in tqdm(steps, desc=name, unit="batch", leave=False, disable=quiet):
             chunk = seqs[i : i + batch_size]
-            a, b = _accumulate(model, chunk, np.ones_like(chunk, dtype=bool), device)
+            a, b = _accumulate(model, chunk, np.ones_like(chunk, dtype=bool), device, stats)
             nats, n = nats + a, n + b
         per_source[name] = _result(nats, n)
-        lang = langs.get(name, "?")
         agg = per_lang.setdefault(lang, [0.0, 0])
         agg[0] += nats
         agg[1] += n
@@ -111,8 +126,15 @@ def evaluate_bpb(
     bar.close()
     total_nats = sum(v[0] for v in per_lang.values())
     total_n = sum(v[1] for v in per_lang.values())
-    return {
+    out = {
         "sources": per_source,
         "languages": {k: _result(*v) for k, v in per_lang.items()},
         "total": _result(total_nats, total_n),
     }
+    if block_positions and per_lang_blocks:
+        total_stats = BlockPositionStats(block_size, unit_size)
+        for stats in per_lang_blocks.values():
+            total_stats.merge(stats)
+        out["blocks"] = {k: v.result() for k, v in per_lang_blocks.items()}
+        out["blocks"]["total"] = total_stats.result()
+    return out

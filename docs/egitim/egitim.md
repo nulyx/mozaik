@@ -45,7 +45,7 @@ Modele dili öğreten ana eğitim. Girdi, [veri.md](../tasarim/veri.md)'deki kar
 | Optimizer | Hibrit **Muon + AdamW** (`optimizer = "muon"`: 2B gizli matrislerde 5 adımlık Newton-Schulz Muon, birleştirilmiş matrislerin her parçası ayrı; diğer parametrelerde AdamW β₁ 0,9, β₂ 0,95), ağırlık azaltma 0,1 |
 | Öğrenme oranı | Tepe 4e-4 |
 | Program | WSD: 1.000 adım ısınma → sabit → son %10'da doğrusal azalma |
-| Yardımcı kayıp ve maske | `z_loss_weight = 1e-4`, 1 adımlık MTP (`mtp_weight = 0.1`), `<bos>` sınırlarında belge yalıtımı (dikkat maskesi ve yerel katmanlar; [mimari.md](../tasarim/mimari.md)) |
+| Yardımcı kayıp ve maske | `z_loss_weight = 1e-4`, MTP kapalı (`mtp_depth = 0`), `<bos>` sınırlarında belge yalıtımı (dikkat maskesi ve yerel katmanlar; [mimari.md](../tasarim/mimari.md)) |
 | Gradyan kırpma | 1,0 |
 | Checkpoint | 30 dakikada bir + her aşama sonunda |
 
@@ -84,7 +84,7 @@ Base modeli soru-cevap ve sohbet formatına alıştırır. Girdi, [veri.md](../t
 |---|---|
 | Başlangıç | `mozaik-300m-base.pt` |
 | Veri | ~50 bin konuşma, sohbet şablonunda ([tokenizer.md](../tasarim/tokenizer.md#sohbet-şablonu)) |
-| Kayıp | Yalnızca asistan mesajlarının baytları ve `<\|end\|>` (`z_loss_weight = 1e-4`, `mtp_weight = 0.0`, MTP ağırlıkları dondurulur) |
+| Kayıp | Yalnızca asistan mesajlarının baytları ve `<\|end\|>` (`z_loss_weight = 1e-4`, `mtp_weight = 0.0`; MTP'li bir taban modelde başlık dondurulur) |
 | Optimizer | AdamW (`optimizer = "adamw"`, ağırlık azaltma 0,0) |
 | Tur | 2–3 |
 | Öğrenme oranı | Tepe 2e-5, 100 adım ısınma, kosinüs azalma |
