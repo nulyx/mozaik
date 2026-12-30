@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mozaik"
-version = "0.8.35"
+version = "0.8.36"
 description = "A byte-level, hierarchical, bilingual (Turkish-English) language model trained from scratch"
 readme = "README.md"
 license = "Apache-2.0"
@@ -34,6 +34,7 @@ demo = [
     "huggingface_hub>=0.30",
 ]
 dev = [
+    "matplotlib>=3.7",
     "pytest>=8.0",
     "ruff>=0.8",
 ]

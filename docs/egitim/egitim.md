@@ -153,11 +153,24 @@ süreçlerle paylaşılır, böylece hepsi aynı adımda durur. Kod: `src/mozaik
 
 Pilot, base ve SFT eğitimlerinin üçünde de BPB canlı olarak izlenir:
 
-- **İlerleme çubuğunda** her adım: kalan süre, `kayıp`, `bpb` (o adımın eğitim BPB'si = kayıp ÷ ln 2),
-  `val_bpb` (son doğrulama BPB'si) ve öğrenme oranı.
+- **İlerleme çubuğunda:** kalan süre her adımda güncellenir. `kayıp` ve `bpb` (eğitim BPB'si = kayıp ÷ ln 2)
+  10 adımda bir güncellenir ve **son 10 adımın ortalamasıdır**. Yanlarında `val_bpb` (son doğrulama BPB'si)
+  ve öğrenme oranı yer alır.
 - **`eval_every` adımda bir** dil bazında doğrulama satırı: `TR · EN · toplam` (SFT'de yalnızca toplam).
   Kaynak bazındaki ayrıntılar `log.jsonl`'a yazılır.
 - **Eğitim sonunda** `curves.png`: solda eğitim BPB'si, sağda TR / EN / toplam doğrulama BPB'si.
+  Sol panelde alttan üste üç çizgi vardır:
+
+  | Çizgi | Görünüm | Veri |
+  |---|---|---|
+  | Her adım | Açık gri, ince | `log.jsonl`'daki `losses`: her adımın kaybı |
+  | SMA | Turuncu, kalın | Her adımın kayan ortalaması; pencere son adımın %1'i, en az 1 adım |
+  | 10 adımlık ortalama | Mavi, ince | Çubuktaki değer |
+
+  SMA penceresi kelime sınırlı pilotta (~6.200 adım) 62, sabit bloklu pilotta (~7.800 adım) 78,
+  300M ön eğitimde (~21.700 adım) ~217 adımdır. Pencere dolana kadar eldeki adımların ortalaması
+  alınır, çizgi ilk adımdan başlar. `losses` alanı olmayan eski kayıtlarda gri çizgi çizilmez;
+  SMA kayıttaki değerlerden, her satır kapsadığı adım sayısıyla ağırlıklandırılarak hesaplanır.
 
 Örnek görünüm:
 
@@ -207,8 +220,21 @@ src/mozaik/cli/     # scripts/{data,pilot,base,sft} betiklerinin ortak kodu
 ## İzleme
 
 - Çubukta: kalan süre her adımda; kayıp, BPB, son doğrulama BPB'si ve öğrenme oranı 10 adımda bir.
-  Eğitim döngüsü adım içinde GPU'yu beklemez; kayıp ve gradyan normu GPU'dan 10 adımda bir okunur.
-- `log.jsonl`'da 10 adımda bir: kayıp, BPB, gradyan normu, öğrenme oranı, saniyedeki bayt, GradScaler ölçeği.
+  Kayıp ve BPB son 10 adımın ortalamasıdır. Eğitim döngüsü adım içinde GPU'yu beklemez; kayıplar ve
+  gradyan normları GPU'dan 10 adımda bir, tek seferde okunur.
+- `log.jsonl`'da 10 adımda bir satır (`log_every`):
+
+  | Alan | İçerik |
+  |---|---|
+  | `loss`, `bpb` | Satırın kapsadığı adımların ortalama kaybı ve BPB'si |
+  | `losses` | Aynı adımların tek tek kayıpları |
+  | `grad_norm` | Gradyan normlarının ortalaması; fp16'da taşan (`inf`, GradScaler'ın atladığı) adımlar hariç |
+  | `grad_norm_max` | En büyük gradyan normu; tek adımlık sıçramaları gösterir |
+  | `lr`, `bytes_per_s`, `scale` | Öğrenme oranı, saniyedeki bayt (dolgular dahil), GradScaler ölçeği |
+
+  Her checkpoint kaydından (süreye ya da adıma bağlı, `q`, kesme, eğitim sonu) önce de o ana kadarki
+  adımlar kısa bir satır olarak yazılır. Devam ederken checkpoint'ten sonraki satırlar silindiği için
+  her adım `losses` içinde tam bir kez bulunur: kayıttan adım düşmez, adım iki kez yazılmaz.
 - `eval_every` adımda bir: dil ve kaynak bazında doğrulama BPB'si; `sample_every` adımda bir örnek çıktılar.
 - Kayıp birden düşerse nedensellik sızıntısından şüphelenilir ve test çalıştırılır.
 - İlerleme tqdm ile yalnızca ana süreçte gösterilir ([gelistirme.md](../gelistirme/gelistirme.md#betikler-ve-ilerleme-göstergesi)).

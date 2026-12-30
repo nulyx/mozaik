@@ -88,9 +88,10 @@ Sürüm iki yerde tutulur ve aynı olmalıdır (bir test bunu kontrol eder):
 | `data` | datasets | veri seti indirme |
 | `hf` | huggingface_hub | Hugging Face'ten model indirme |
 | `demo` | gradio, huggingface_hub | tarayıcıda demo sayfası |
-| `dev` | pytest, ruff | geliştirme |
+| `dev` | pytest, ruff, matplotlib | geliştirme (grafik testleri dahil) |
 
-Eğitim grafikleri için `matplotlib` isteğe bağlıdır; yoksa grafik atlanır.
+Eğitim grafikleri için `matplotlib` isteğe bağlıdır; yoksa grafik atlanır. `dev` grubu onu kurar,
+böylece grafik testleri de çizim yapar.
 
 ## Proje yapısı
 

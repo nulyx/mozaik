@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from mozaik.train.autoconf import (
     WORD_EXPANSION_ESTIMATE,
     auto_batch,
@@ -87,3 +89,75 @@ def test_read_log_and_plot_curves_handle_empty_and_corrupt_lines(tmp_path):
     (tmp_path / "log.jsonl").write_text('{"step": 1, "loss": 2.0}\n{broken\n', encoding="utf-8")
     train_rows, val_rows = read_log(tmp_path)
     assert len(train_rows) == 1 and val_rows == []
+
+
+def test_sma_window_is_one_percent_of_the_steps():
+    from mozaik.train.curves import sma_window
+
+    assert sma_window(6_200) == 62  # word-block pilot
+    assert sma_window(7_800) == 78  # fixed-block pilot
+    assert sma_window(21_700) == 217  # 300M pretraining
+    assert sma_window(50) == 1 and sma_window(1) == 1  # never below one step
+
+
+def test_sma_averages_the_steps_it_has_before_the_window_fills():
+    from mozaik.train.curves import sma
+
+    assert sma([1.0, 2.0, 3.0, 4.0, 5.0], 3) == pytest.approx([1.0, 1.5, 2.0, 3.0, 4.0])
+    assert sma([1.0, 2.0], 10) == pytest.approx([1.0, 1.5])  # shorter than the window
+    assert sma([4.0, 6.0], 1) == [4.0, 6.0]
+
+
+def test_step_losses_reads_new_and_old_rows():
+    from mozaik.train.curves import sma, step_losses
+
+    new = [
+        {"step": 10, "loss": 2.5, "losses": [3.0, 2.0] * 5},
+        {"step": 13, "loss": 1.0, "losses": [1.0, 1.0, 1.0]},  # short row of a checkpoint
+    ]
+    steps, values, raw = step_losses(new)
+    assert steps == list(range(1, 14)) and len(values) == 13 and all(raw)
+    old = [{"step": 10, "loss": 2.0}, {"step": 20, "loss": 1.0}, {"step": 25, "loss": 0.5}]
+    steps, values, raw = step_losses(old)
+    assert steps == list(range(1, 26)) and not any(raw)
+    assert values == [2.0] * 10 + [1.0] * 10 + [0.5] * 5  # each row weighs its steps
+    # A moving average over the 10-step means equals the one over every step.
+    assert sma(values, 10)[19] == pytest.approx(1.0)
+
+
+def _plotted_lines(tmp_path, rows):
+    """Write ``rows`` to log.jsonl, plot and return (label, points) of the training panel."""
+    plt = pytest.importorskip("matplotlib.pyplot")
+    (tmp_path / "log.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    captured = []
+    real_savefig = plt.Figure.savefig
+
+    def savefig(fig, *args, **kwargs):
+        lines = sorted(fig.axes[0].get_lines(), key=lambda line: line.get_zorder())
+        captured.extend((line.get_label(), len(line.get_xdata())) for line in lines)
+        return real_savefig(fig, *args, **kwargs)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(plt.Figure, "savefig", savefig)
+        assert plot_curves(tmp_path).exists()
+    return captured
+
+
+def test_plot_curves_draws_every_step_the_sma_and_the_means(tmp_path):
+    rows, step = [], 0
+    for i in range(30):
+        losses = [3.0 - 0.05 * i + 0.1 * (k % 3) for k in range(10)]
+        step += 10
+        rows.append({"step": step, "loss": sum(losses) / 10, "losses": losses})
+    rows.append({"step": 300, "validation": {"a": {"bpb": 2.0}}, "summary": {"total": 2.0}})
+    # Back to front: every step, the moving average over 1 % of the steps, the window means.
+    assert _plotted_lines(tmp_path, rows) == [
+        ("her adım", 300),
+        ("SMA (%1, 3 adım)", 300),
+        ("10 adımlık ortalama", 30),
+    ]
+
+
+def test_plot_curves_draws_old_logs_without_single_steps(tmp_path):
+    rows = [{"step": s, "loss": 3.0 - s / 100} for s in range(10, 210, 10)]
+    assert _plotted_lines(tmp_path, rows) == [("SMA (%1, 2 adım)", 200), ("kayıttaki değer", 20)]

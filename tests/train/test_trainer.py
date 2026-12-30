@@ -356,3 +356,46 @@ def test_summarize_validation_weights_by_bytes():
     assert summarize_validation({"sft": {"loss": math.log(2), "bytes": 10}}, {}) == {
         "total": pytest.approx(1.0)
     }
+
+
+def _log_rows(out):
+    rows = [
+        json.loads(line) for line in (out / "log.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    return [r for r in rows if "loss" in r]
+
+
+def _covered_steps(rows):
+    return [s for r in rows for s in range(r["step"] - len(r["losses"]) + 1, r["step"] + 1)]
+
+
+def test_log_rows_hold_the_mean_and_every_step(corpus):
+    import math
+
+    result = train(_cfg(corpus, steps=25, sample_every=0, eval_every=0, ckpt_every_steps=0))
+    rows = _log_rows(corpus / "ckpt")
+    assert [r["step"] for r in rows] == [10, 20, 25]
+    assert [len(r["losses"]) for r in rows] == [10, 10, 5]  # the last window is shorter
+    assert _covered_steps(rows) == list(range(1, 26))
+    for r in rows:
+        assert r["loss"] == pytest.approx(sum(r["losses"]) / len(r["losses"]), abs=1e-5)
+        assert r["bpb"] == pytest.approx(r["loss"] / math.log(2))
+        assert 0 < r["grad_norm"] <= r["grad_norm_max"]
+    flat = [v for r in rows for v in r["losses"]]
+    assert flat == pytest.approx(result["history"], abs=1e-5)
+    assert result["loss"] == pytest.approx(rows[-1]["loss"])
+
+
+def test_window_stats_leave_out_overflowing_gradient_norms():
+    import math
+
+    from mozaik.train.trainer import window_stats
+
+    stats = window_stats([2.0, 4.0], [1.0, math.inf])
+    assert stats["loss"] == 3.0 and stats["bpb"] == pytest.approx(3.0 / math.log(2))
+    assert stats["losses"] == [2.0, 4.0]
+    assert stats["grad_norm"] == 1.0 and stats["grad_norm_max"] == 1.0
+    stats = window_stats([1.0, 1.0, 1.0], [0.5, 2.0, 0.5])
+    assert stats["grad_norm"] == 1.0 and stats["grad_norm_max"] == 2.0
+    none = window_stats([1.0], [math.inf])  # every step of the window overflowed (fp16)
+    assert none["grad_norm"] is None and none["grad_norm_max"] is None

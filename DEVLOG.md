@@ -677,3 +677,28 @@
   `bayt-girdisi.svg` diyagramları iki modu gösterecek şekilde yeniden çizildi. PLAN'daki dört eski
   tutarsızlık (bağlam satırı, aşama listesindeki "16×", kod aşamaları tablosu, yarım kalan MTP
   cümlesi) düzeltildi.
+
+### Eğitim kaybı: 10 adımlık ortalama, her adımın kaydı, üç çizgili grafik (v0.8.36, 30 Aralık 2026)
+
+- **Sorun:** v0.8.32'de adım içi GPU beklemeleri kaldırılınca kayıp 10 adımda bir okunmaya başladı;
+  çubuk ve `log.jsonl` o 10 adımın yalnızca son adımının kaybını gösteriyordu. Değer tek adıma bağlı
+  ve gürültülüydü, aradaki 9 adım kayda geçmiyordu. Gradyan normunda da yalnızca son adım yazılıyordu.
+- **Karar:** Güncelleme sıklığı (10 adım) ve GPU'dan okuma sayısı aynı kaldı; değişen gösterilen değer.
+  - Çubuktaki ve `log.jsonl`'daki `loss` ve `bpb` son 10 adımın ortalaması.
+  - Yeni `losses` alanı o 10 adımın tek tek kayıplarını tutar. Ayrı dosya ya da her adıma bir satır
+    yerine liste seçildi: satır sayısı aynı, 300M için toplam birkaç yüz KB.
+  - `grad_norm` adımların ortalaması, yeni `grad_norm_max` en büyük değeri. Ortalama sıçramaları
+    yumuşattığı için en büyük değer de yazılıyor. fp16'da GradScaler'ın atladığı taşan adımların
+    normu `inf` olduğundan ikisine de katılmaz (penceredeki her adım taştıysa `null`).
+  - Her checkpoint kaydından önce o ana kadarki adımlar kısa bir satır olarak yazılır. Böylece `q`
+    ile durdurma ya da checkpoint'ten sonra bağlantının kopması durumunda devam edilince her adım
+    kayıtta tam bir kez bulunur; önceden 10'un katı olmayan bir adımda alınan checkpoint'in
+    öncesindeki adımlar kayıttan düşebiliyordu.
+- **Grafik:** `curves.png`'nin sol panelinde alttan üste üç çizgi: her adım (açık gri), her adımdan
+  hesaplanan SMA (turuncu, kalın) ve 10 adımlık ortalama (mavi, ince, çubuktaki değer). SMA
+  penceresi son adımın %1'i (alt sınır yok, en az 1 adım): kelime sınırlı pilotta 62, sabit bloklu
+  pilotta 78, 300M'de ~217 adım. Her eğitim kendi uzunluğuna göre aynı oranda yumuşar. Eski
+  kayıtlarda gri çizgi atlanır; SMA kayıttaki değerlerden adım sayısıyla ağırlıklandırılarak
+  hesaplanır (10'un katı pencerelerde her adımın SMA'sına eşittir).
+- **Bağımlılık:** matplotlib `dev` grubuna eklendi; önceden CI'da kurulu olmadığı için grafik
+  testleri çizim yapmadan geçiyordu.

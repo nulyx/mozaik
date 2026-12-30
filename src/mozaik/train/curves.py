@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 
 LN2 = math.log(2)
+SMA_FRACTION = 0.01  # moving average window: 1 % of the steps in the log
 
 
 def read_log(out_dir: str | Path) -> tuple[list[dict], list[dict]]:
@@ -23,9 +24,61 @@ def read_log(out_dir: str | Path) -> tuple[list[dict], list[dict]]:
     return [r for r in rows if "loss" in r], [r for r in rows if "validation" in r]
 
 
+def sma_window(last_step: int, fraction: float = SMA_FRACTION) -> int:
+    """Moving average window in steps: ``fraction`` of the run, at least one step."""
+    return max(1, round(last_step * fraction))
+
+
+def sma(values: list[float], window: int) -> list[float]:
+    """Trailing simple moving average; the first ``window - 1`` points average what there is."""
+    out, total = [], 0.0
+    for i, v in enumerate(values):
+        total += v
+        if i >= window:
+            total -= values[i - window]
+        out.append(total / min(i + 1, window))
+    return out
+
+
+def step_losses(train_rows: list[dict]) -> tuple[list[int], list[float], list[bool]]:
+    """(steps, loss of every step, whether it was logged as such) from the training rows.
+
+    Rows with ``losses`` (v0.8.36+) give every step of their window. An older row only has one
+    value; it stands for each step since the previous row, so a moving average over the result
+    weighs every row by the steps it covers.
+    """
+    steps: list[int] = []
+    values: list[float] = []
+    raw: list[bool] = []
+    previous = 0
+    for r in train_rows:
+        step = int(r["step"])
+        losses = r.get("losses")
+        if losses:
+            first = step - len(losses) + 1
+            values += [float(v) for v in losses]
+            raw += [True] * len(losses)
+        else:
+            first = min(previous + 1, step)
+            values += [float(r["loss"])] * (step - first + 1)
+            raw += [False] * (step - first + 1)
+        steps += list(range(first, step + 1))
+        previous = step
+    return steps, values, raw
+
+
+def _window_label(train_rows: list[dict]) -> str:
+    sizes = [len(r["losses"]) for r in train_rows if r.get("losses")]
+    if not sizes:
+        return "kayıttaki değer"
+    return f"{max(set(sizes), key=sizes.count)} adımlık ortalama"
+
+
 def plot_curves(out_dir: str | Path, path: str | Path | None = None) -> Path | None:
     """Training BPB and validation BPB (per language and total) as a PNG.
 
+    Training BPB, back to front: every step (light grey), its moving average over 1 % of the
+    steps (orange) and the logged window means (blue: the value of the progress bar).
     Returns None if matplotlib is missing or nothing was logged yet.
     """
     try:
@@ -42,8 +95,31 @@ def plot_curves(out_dir: str | Path, path: str | Path | None = None) -> Path | N
         return None
     path = Path(path or Path(out_dir) / "curves.png")
     fig, axes = plt.subplots(1, 2, figsize=(14, 4))
-    steps = [r["step"] for r in train_rows]
-    axes[0].plot(steps, [r.get("bpb", r["loss"] / LN2) for r in train_rows], linewidth=0.8)
+    if train_rows:
+        steps, values, raw = step_losses(train_rows)
+        bpb = [v / LN2 for v in values]
+        if any(raw):  # a gap (nan) where older rows logged no single steps
+            raw_bpb = [b if is_raw else math.nan for b, is_raw in zip(bpb, raw, strict=True)]
+            axes[0].plot(steps, raw_bpb, color="0.8", linewidth=0.5, label="her adım", zorder=1)
+        window = sma_window(steps[-1])
+        axes[0].plot(
+            steps,
+            sma(bpb, window),
+            color="tab:orange",
+            linewidth=2.0,
+            label=f"SMA (%1, {window} adım)",
+            zorder=2,
+        )
+        axes[0].plot(
+            [r["step"] for r in train_rows],
+            [r.get("bpb", r["loss"] / LN2) for r in train_rows],
+            color="tab:blue",
+            linewidth=0.9,
+            alpha=0.75,  # lets the moving average below show through
+            label=_window_label(train_rows),
+            zorder=3,
+        )
+        axes[0].legend(fontsize=8)
     axes[0].set_title("Eğitim BPB")
     if val_rows:
         # Rows can differ (e.g. a run continued in a folder of an earlier run with other

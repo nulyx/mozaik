@@ -159,7 +159,8 @@ eğitim:  41%|████      | 3200/7800 [18:02<25:56, 2.96adım/s, kayıp=0.
 doğrulama BPB (adım 3000): TR 1.398 · EN 1.412 · toplam 1.405
 ```
 
-- `bpb`: o adımdaki eğitim BPB'si (kayıp ÷ ln 2), `val_bpb`: son doğrulama BPB'si.
+- `kayıp` ve `bpb`: son 10 adımın ortalama kaybı ve eğitim BPB'si (kayıp ÷ ln 2), 10 adımda bir güncellenir.
+  `val_bpb`: son doğrulama BPB'si.
 - Doğrulama satırı `eval_every` adımda bir dil bazında yazılır; kaynak bazındaki ayrıntı `log.jsonl`'da.
 - `sample_every` adımda bir sabit Türkçe ve İngilizce istemlerle örnek metinler.
 
@@ -199,9 +200,10 @@ checkpoints/pilot/
 ├── mozaik-20m-base.pt     # final model (SFT: mozaik-300m-chat.pt)
 ├── last.pt                # en son tam checkpoint (devam için)
 ├── step_XXXXXX.pt         # son 3 adım checkpoint'i
-├── log.jsonl              # adım, kayıp, bpb, lr, hız; doğrulama BPB'si (kaynak ve dil)
+├── log.jsonl              # 10 adımda bir: ortalama kayıp ve bpb, her adımın kaybı, gradyan normu, lr, hız;
+│                          # doğrulama BPB'si (kaynak ve dil)
 ├── samples.jsonl          # ara örnek metinler
-└── curves.png             # eğitim BPB ve TR / EN / toplam doğrulama BPB grafiği
+└── curves.png             # eğitim BPB (her adım, %1'lik SMA, 10 adımlık ortalama) ve TR / EN / toplam doğrulama BPB
 ```
 
 ## Değerlendirme: `pilot/evaluate.py`, `base/evaluate.py`, `sft/evaluate.py`

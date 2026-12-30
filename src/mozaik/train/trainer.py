@@ -317,6 +317,22 @@ def trim_log(path: Path, step: int) -> None:
     path.write_text("".join(f"{line}\n" for line in keep), encoding="utf-8")
 
 
+def window_stats(losses: list[float], grad_norms: list[float]) -> dict:
+    """Summary of one log window: mean loss and BPB over its steps, every step's loss, and the
+    mean and largest finite gradient norm (fp16 steps with overflowing gradients, which the
+    GradScaler skips, have an infinite norm and are left out; ``None`` if every step overflowed).
+    """
+    loss = sum(losses) / len(losses)
+    finite = [g for g in grad_norms if math.isfinite(g)]
+    return {
+        "loss": loss,
+        "bpb": loss / LN2,
+        "losses": [round(v, 6) for v in losses],
+        "grad_norm": sum(finite) / len(finite) if finite else None,
+        "grad_norm_max": max(finite) if finite else None,
+    }
+
+
 RUN_FILES = ("last.pt", "log.jsonl", "samples.jsonl", "curves.png")
 
 
@@ -706,8 +722,10 @@ class Trainer:
         tokens_since = 0
         t0 = time.time()
         history: list[float] = []
-        pending: list[torch.Tensor] = []  # per-step losses still on the device
-        grad_norm_t: torch.Tensor | None = None
+        # Per-step losses and gradient norms of the current log window, still on the device.
+        pending: list[torch.Tensor] = []
+        pending_norms: list[torch.Tensor] = []
+        lr = self.lr_at(self.step)
         loss_value = float("nan")
         postfix: dict[str, str] = {}
         val_bpb = None
@@ -725,13 +743,42 @@ class Trainer:
         weighted = cfg.grad_accum > 1 or self.d.world > 1
         use_mtp = self.model.cfg.mtp_depth > 0 and cfg.mtp_weight > 0.0
 
-        def flush() -> None:
-            """Copy pending losses to the host: one synchronization per log interval."""
-            nonlocal loss_value
-            if pending:
-                history.extend(torch.stack(pending).tolist())
-                pending.clear()
-                loss_value = history[-1]
+        def write_row() -> None:
+            """Write the steps since the last row to ``log.jsonl`` and the progress bar.
+
+            Called every ``log_every`` steps, at the last step and before every checkpoint (so
+            a resumed run logs every step exactly once). One host synchronization per row.
+            """
+            nonlocal loss_value, postfix, tokens_since, t0
+            if not pending:
+                return
+            losses, norms = torch.stack(
+                [torch.stack(pending), torch.stack(pending_norms).double()]
+            ).tolist()
+            pending.clear()
+            pending_norms.clear()
+            history.extend(losses)
+            stats = window_stats(losses, norms)
+            loss_value = stats["loss"]
+            postfix = {"kayıp": f"{loss_value:.3f}", "bpb": f"{stats['bpb']:.3f}"}
+            if val_bpb is not None:
+                postfix["val_bpb"] = f"{val_bpb:.3f}"
+            postfix["lr"] = f"{lr:.1e}"
+            bar.set_postfix(postfix, refresh=False)
+            elapsed = max(time.time() - t0, 1e-9)
+            row = {
+                "step": self.step,
+                "loss": stats["loss"],
+                "bpb": stats["bpb"],
+                "losses": stats["losses"],
+                "lr": lr,
+                "grad_norm": stats["grad_norm"],
+                "grad_norm_max": stats["grad_norm_max"],
+                "bytes_per_s": tokens_since * self.d.world / elapsed,
+                "scale": self.scaler.get_scale() if self.scaler.is_enabled() else None,
+            }
+            self._write_jsonl(self._log_file, row)
+            tokens_since, t0 = 0, time.time()
 
         try:
             while self.step < self.total_steps:
@@ -788,27 +835,15 @@ class Trainer:
                 self.step += 1
                 self._committed_position = self.data_position  # data of finished steps only
                 pending.append(step_nll / step_targets.clamp(min=1.0))
+                pending_norms.append(grad_norm_t.detach())
                 bar.update(1)
 
-                if self.step % cfg.log_every == 0 or self.step == self.total_steps:
-                    flush()
-                    postfix = {"kayıp": f"{loss_value:.3f}", "bpb": f"{loss_value / LN2:.3f}"}
-                    if val_bpb is not None:
-                        postfix["val_bpb"] = f"{val_bpb:.3f}"
-                    postfix["lr"] = f"{lr:.1e}"
-                    bar.set_postfix(postfix, refresh=False)
-                    elapsed = max(time.time() - t0, 1e-9)
-                    row = {
-                        "step": self.step,
-                        "loss": loss_value,
-                        "bpb": loss_value / LN2,
-                        "lr": lr,
-                        "grad_norm": float(grad_norm_t),
-                        "bytes_per_s": tokens_since * self.d.world / elapsed,
-                        "scale": self.scaler.get_scale() if self.scaler.is_enabled() else None,
-                    }
-                    self._write_jsonl(self._log_file, row)
-                    tokens_since, t0 = 0, time.time()
+                minutes = (time.time() - last_ckpt) / 60
+                save_due = bool(cfg.ckpt_every_steps and self.step % cfg.ckpt_every_steps == 0) or (
+                    minutes >= cfg.ckpt_every_minutes
+                )
+                if self.step % cfg.log_every == 0 or self.step == self.total_steps or save_due:
+                    write_row()
                 pause_start = time.time()
                 did_pause = False
                 if cfg.sample_every and self.step % cfg.sample_every == 0:
@@ -820,10 +855,7 @@ class Trainer:
                     last_eval = self.step
                     bar.set_postfix({**postfix, "val_bpb": f"{val_bpb:.3f}"}, refresh=False)
                     did_pause = True
-                minutes = (time.time() - last_ckpt) / 60
-                if (
-                    cfg.ckpt_every_steps and self.step % cfg.ckpt_every_steps == 0
-                ) or minutes >= cfg.ckpt_every_minutes:
+                if save_due:
                     self.save()
                     last_ckpt = time.time()
                     did_pause = True
@@ -837,7 +869,7 @@ class Trainer:
         finally:
             stop.close()
             bar.close()
-        flush()
+        write_row()  # steps since the last row, before the stop checkpoint
         if stopped:
             return self._stop(stopped, loss_value, history, results)
         if cfg.sample_every and self.step % cfg.sample_every:

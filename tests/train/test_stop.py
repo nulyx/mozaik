@@ -393,3 +393,70 @@ def test_resume_refuses_architecture_mismatch(tmp_path, data, monkeypatch):
     same_cfg.model_overrides = get_config("mozaik-tiny", global_layers=2).to_dict()
     with pytest.raises(trainer_mod.ResumeError, match="eski/uyumsuz bir model mimarisiyle"):
         trainer_mod.Trainer(same_cfg)
+
+
+def _train_rows(out):
+    import json as _json
+
+    rows = [_json.loads(line) for line in (out / "log.jsonl").read_text().splitlines()]
+    return [r for r in rows if "loss" in r]
+
+
+def _covered_steps(rows):
+    return [s for r in rows for s in range(r["step"] - len(r["losses"]) + 1, r["step"] + 1)]
+
+
+def test_stop_and_resume_log_every_step_exactly_once(tmp_path, data, monkeypatch):
+    """q in step 13 (not a multiple of log_every): steps 11-13 still reach log.jsonl."""
+    out = tmp_path / "ckpt"
+    monkeypatch.setattr(trainer_mod, "KeyStop", _StopAfter(12))
+    cfg = _cfg(tmp_path, data, steps=30)
+    cfg.log_every = 10
+    assert trainer_mod.Trainer(cfg).train()["step"] == 13
+    assert [r["step"] for r in _train_rows(out)] == [10, 13]
+
+    monkeypatch.setattr(
+        trainer_mod, "KeyStop", lambda enabled=True, fd=None: KeyStop(enabled=False)
+    )
+    cfg = _cfg(tmp_path, data, steps=30)
+    cfg.log_every = 10
+    t = trainer_mod.Trainer(cfg)
+    assert t.step == 13
+    t.train()
+    rows = _train_rows(out)
+    assert [r["step"] for r in rows] == [10, 13, 20, 30]
+    assert _covered_steps(rows) == list(range(1, 31))
+
+
+def test_crash_after_a_checkpoint_keeps_the_steps_it_saved(tmp_path, data, monkeypatch):
+    """A checkpoint in the middle of a log window writes the window so far: after a crash and
+    resume, the steps of the checkpoint are logged once and the lost steps again."""
+    out = tmp_path / "ckpt"
+    monkeypatch.setattr(
+        trainer_mod, "KeyStop", lambda enabled=True, fd=None: KeyStop(enabled=False)
+    )
+    cfg = _cfg(tmp_path, data, steps=30)
+    cfg.log_every = 10
+    cfg.ckpt_every_steps = 15
+    t = trainer_mod.Trainer(cfg)
+    real = t.lr_at
+
+    def lr_at(step):  # the runtime dies in step 23
+        if step == 22:
+            raise RuntimeError("runtime died")
+        return real(step)
+
+    monkeypatch.setattr(t, "lr_at", lr_at)
+    with pytest.raises(RuntimeError):
+        t.train()
+    assert [r["step"] for r in _train_rows(out)] == [10, 15, 20]
+
+    cfg = _cfg(tmp_path, data, steps=30)
+    cfg.log_every = 10
+    cfg.ckpt_every_steps = 15
+    resumed = trainer_mod.Trainer(cfg)  # from step_000015.pt; the row of step 20 is dropped
+    assert resumed.step == 15
+    resumed.train()
+    rows = _train_rows(out)
+    assert [r["step"] for r in rows] == [10, 15, 20, 30]
+    assert _covered_steps(rows) == list(range(1, 31))
