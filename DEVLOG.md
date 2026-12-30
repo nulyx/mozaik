@@ -629,3 +629,9 @@
 - **Karar kuralı yenilendi:** tahmini kazanç ~%2'den fazlaysa kelime sınırlı bloklar yazılıp pilotta
   karşılaştırılır; tahmini kazanç küçük ama üst sınır ~%3'ten fazlaysa n-gram hash gömmeleri; ikisi de
   küçükse 16 bayt kalır.
+
+### Kelime sınırlı bloklarda yuva boyu: en çok 24 bayt (30 Aralık 2026)
+- Kelime modunda blok yuvası 24 bayt (6 birim), en az doluluk 16 bayt olarak kararlaştırıldı.
+- 32 ile karşılaştırma (repo metinleri): hizalanan kelime oranı 24'te %29 / %26 (TR / EN), 32'de
+  %32 / %28; dolgu payı ~%17'ye karşı ~%35; 300M hesabı ~−%5'e karşı ~+%3–5. 32 bayt düzeyindeki konum
+  sayısını ve belleği %33 artırıyor. Küçük hizalama kazancı bu maliyete değmiyor.

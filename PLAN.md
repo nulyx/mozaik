@@ -33,9 +33,10 @@ ortasına düşüyor. Kelime başı bloğun sonlarına denk gelince büyük mode
 kelimeyi küçük yerel decoder seçer. Kelime sınırlı bloklar bir **seçenek** olarak eklenecek; sabit
 bloklar varsayılan kalacak.
 
-- **Ayar:** `[model] block_mode = "fixed" | "word"` (varsayılan `"fixed"`), yanında en az doluluk ve
-  yuva boyu (ör. 16 / 24 bayt). Mimari ayarıdır: checkpoint'e kaydedilir, farklı ayarla devam edilemez.
-- **Tasarım (sabit yuva):** Her blok sabit uzunlukta bir yuvadır (ör. 24 bayt = 6 birim). En az 16 bayt
+- **Ayar:** `[model] block_mode = "fixed" | "word"` (varsayılan `"fixed"`), yanında en az doluluk
+  (16 bayt) ve yuva boyu (**en çok 24 bayt**). Mimari ayarıdır: checkpoint'e kaydedilir, farklı ayarla
+  devam edilemez.
+- **Tasarım (sabit yuva):** Her blok sabit uzunlukta bir yuvadır: **24 bayt = 6 birim**. En az 16 bayt
   dolduktan sonraki ilk boşlukta (boşluk, sekme, satır sonu) blok kapanır ve yuvanın kalanı `<pad>`
   olur; boşluk gelmezse yuva dolunca kapanır. Tensörler dikdörtgen kalır, encoder ve decoder büyük
   ölçüde aynı kalır. Başlıca değişenler veri düzeni ve üretim döngüsü: kural tetiklenince dolgu
@@ -45,6 +46,19 @@ bloklar varsayılan kalacak.
 - **Beklenti (repo metinlerinde simülasyon, 16 / 24):** blok başına ortalama ~20 dolu bayt; blok
   başında başlayan kelime oranı ~%6'dan ~%27–29'a çıkar; 300M'de hesap kabaca −%5. Bir blok 2–3
   kelime taşıdığı için yalnızca ilk kelime hizalanır; kazanç sınırlı olabilir.
+- **Neden en çok 24, 32 değil (aynı simülasyon, en az doluluk 16):**
+
+  | Yuva | Hizalı kelime (TR / EN) | Dolgu payı | 300M hesap |
+  |---|---:|---:|---:|
+  | **24** | %29 / %26 | ~%17 | ~−%5 |
+  | 32 | %32 / %28 | ~%35 | ~+%3–5 |
+
+  32 hizalanan kelime oranını yalnızca 2–3 puan artırıyor; buna karşılık hesap ~10 puan, bayt
+  düzeyindeki konum sayısı ve bellek %33 artıyor, 24–31. baytlar büyük modelin özetinden daha da
+  uzakta kalıyor. 24'te blokların ~%19–24'ü bir kelimenin ortasından zorla kesiliyor (ölçülen metinler
+  kod ve tablo içerdiği için bu oran düz metinde daha düşük); zorla kesilen blok bugünkünden kötü değil.
+- **Sonuçları:** Modelin `block_size`'ı 24 (6 birim) olur; 1.024 blok 24.576 bayt yer kaplar ve ~20.500
+  bayt metin taşır. Birim → blok birleştirmesi ve decoder'ın konuma özel yuvaları 6 birime göre olur.
 - **Sıra:**
   - [x] Blok içi konum tanısının kazanç tahmini, kuralın gerçekten blok başına taşıyacağı kelime
     başlarına göre düzeltildi (v0.8.34): tanı kuralı değerlendirme metninde çalıştırıp her kelime
