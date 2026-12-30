@@ -635,3 +635,12 @@
 - 32 ile karşılaştırma (repo metinleri): hizalanan kelime oranı 24'te %29 / %26 (TR / EN), 32'de
   %32 / %28; dolgu payı ~%17'ye karşı ~%35; 300M hesabı ~−%5'e karşı ~+%3–5. 32 bayt düzeyindeki konum
   sayısını ve belleği %33 artırıyor. Küçük hizalama kazancı bu maliyete değmiyor.
+
+### Kelime sınırlı bloklar varsayılan olacak (30 Aralık 2026)
+- Plan değişti: `block_mode` varsayılanı `"word"` olacak (24 baytlık yuva, en az 16 bayt); sabit 16
+  baytlık bloklar karşılaştırma için seçenek olarak kalacak. Özellik artık koşullu değil.
+- Yeni sıra: özellik yazılır → pilot v2 `"word"` ile, karşılaştırma için eşit hesapla `"fixed"` bir
+  pilot da → sabit bloklar açıkça iyi çıkarsa varsayılan `"fixed"`e döner, değilse 300M `"word"` ile
+  eğitilir. Blok içi konum tanısı sabit bloklu pilotta yorum için okunur.
+- Sonuç: pilot v2 özellik yazılana kadar bekliyor; karşılaştırma ikinci bir pilot koşusu gerektiriyor.
+- Kod henüz yalnızca sabit blokları destekliyor; mimari belgeleri bu yüzden 16 baytlık blokları anlatıyor.

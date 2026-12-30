@@ -134,7 +134,8 @@ Pilot ancak bunların hepsi sağlanınca başarılı sayılır:
 - [ ] Checkpoint'ten devam etme aynı kayıp eğrisini sürdürüyor
 - [ ] Çıkarım çalışıyor: `scripts/pilot/generate.py` metin üretiyor, Türkçe harfler bozulmuyor
 - [ ] Ölçümler kaydedildi: L4'te bayt/saniye, bellek, GradScaler davranışı
-- [ ] Blok içi konum tanısı okundu; sabit 16 bayt ya da kelime sınırlı blok kararı verildi
+- [ ] Kelime sınırlı bloklarla (`block_mode = "word"`, planlanan varsayılan) eğitilen pilot, eşit
+  hesapla eğitilen sabit bloklu pilotla karşılaştırıldı; sabit pilotta blok içi konum tanısı okundu
   ([degerlendirme.md](../kullanim/degerlendirme.md#blok-içi-konum-tanısı))
 
 ## Öğrenme oranı
@@ -151,7 +152,7 @@ pilotunda 5e-3 (L4, bf16) kararlı çalıştı. Büyük modellerde genelde daha 
 | Kayıp düşüyor ama örnekler gelişmiyor | Veri hattı ve örnekleme kodu incelenir |
 | BPB beklenmedik şekilde çok düşük | Nedensellik testi; sızıntı aranır |
 | Bellek yetmiyor | Bayt düzeyinde gradient checkpointing açılır |
-| Blok tanısında kelime sınırlı blokların tahmini kazancı ~%2'den fazla | 300M'den önce kelime sınırlı bloklar yazılır ve pilotta karşılaştırılır |
+| Sabit bloklar kelime sınırlı bloklardan açıkça iyi çıkıyor | Varsayılan `"fixed"`e döner |
 
 Sonuçlar (BPB eğrileri, örnek çıktılar, hız, bellek, seçilen öğrenme oranı) `DEVLOG.md`'ye ve
 `reports/pilot.md` dosyasına yazılır.

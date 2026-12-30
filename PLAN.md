@@ -18,22 +18,25 @@ Ayrıntılar: [docs/tokenizer.md](docs/tasarim/tokenizer.md)
 3. Yoğun global transformer: 1.024 blok = 16.384 bayt (~2.400 kelime), ~271M
 4. Decoder 2 (birim düzeyi) → Decoder 1 (bayt düzeyi): otoregresif; eğitimde paralel, üretimde adım adım
 
+Bloklar kodda şu an sabit 16 bayt. Varsayılanın kelime sınırlı bloklar (24 baytlık yuva, blok başına
+~20 bayt metin) olması planlandı; aşağıda "Kelime sınırlı bloklar".
+
 Toplam 297,71M parametre (bağımsız `lm_head` dahil; MTP başlığı varsayılan kapalı); bayt başına ~27M işlem. Pilot (Mozaik-20M): 23,46M (not: yayındaki v1 pilot `v0.8.16` eski mimariyle eğitildiği için `v0.8.30+` kodla çalışmaz; yeni pilot eğitilince güncellenecek).
 
 Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md)
 
 ### Blok kuralları
 - Belge ya da mesaj sonu blok ortasına gelirse bloğun kalanı `<pad>`; kaybı maskelenir.
-- Her belge ve her sohbet mesajı yeni bir blokla (16 bayt) başlar.
+- Her belge ve her sohbet mesajı yeni bir blokla başlar (sabit modda 16 bayt, kelime modunda 24 baytlık yuva).
 - Üretimde yarım blok ve birim, yerel decoder tarafından tamamlanır.
 
-### Kelime sınırlı bloklar (planlandı, koşullu)
+### Kelime sınırlı bloklar (planlandı, varsayılan)
 Sabit 16 baytlık bloklar kelimeleri bölüyor: repodaki metinlerde blok sınırlarının ~%73'ü bir kelimenin
 ortasına düşüyor. Kelime başı bloğun sonlarına denk gelince büyük model son baytları görmemiş olur ve
-kelimeyi küçük yerel decoder seçer. Kelime sınırlı bloklar bir **seçenek** olarak eklenecek; sabit
-bloklar varsayılan kalacak.
+kelimeyi küçük yerel decoder seçer. Kelime sınırlı bloklar eklenecek ve **varsayılan** olacak; sabit
+bloklar karşılaştırma için seçenek olarak kalacak. Kod şu an yalnızca sabit blokları destekliyor.
 
-- **Ayar:** `[model] block_mode = "fixed" | "word"` (varsayılan `"fixed"`), yanında en az doluluk
+- **Ayar:** `[model] block_mode = "word" | "fixed"` (varsayılan `"word"`), yanında en az doluluk
   (16 bayt) ve yuva boyu (**en çok 24 bayt**). Mimari ayarıdır: checkpoint'e kaydedilir, farklı ayarla
   devam edilemez.
 - **Tasarım (sabit yuva):** Her blok sabit uzunlukta bir yuvadır: **24 bayt = 6 birim**. En az 16 bayt
@@ -44,7 +47,7 @@ bloklar varsayılan kalacak.
 - **Nedensellik:** Sınır kararı yalnızca görülmüş baytlara dayanır. Belgeler ve mesajlar yine blok
   başında başlar; belge yalıtımı aynen çalışır.
 - **Beklenti (repo metinlerinde simülasyon, 16 / 24):** blok başına ortalama ~20 dolu bayt; blok
-  başında başlayan kelime oranı ~%6'dan ~%27–29'a çıkar; 300M'de hesap kabaca −%5. Bir blok 2–3
+  başında başlayan kelime oranı ~%6'dan ~%26–29'a çıkar; 300M'de hesap kabaca −%5. Bir blok 2–3
   kelime taşıdığı için yalnızca ilk kelime hizalanır; kazanç sınırlı olabilir.
 - **Neden en çok 24, 32 değil (aynı simülasyon, en az doluluk 16):**
 
@@ -63,12 +66,14 @@ bloklar varsayılan kalacak.
   - [x] Blok içi konum tanısının kazanç tahmini, kuralın gerçekten blok başına taşıyacağı kelime
     başlarına göre düzeltildi (v0.8.34): tanı kuralı değerlendirme metninde çalıştırıp her kelime
     başını yeni konumunun ölçülen maliyetiyle fiyatlıyor.
-  - [ ] Pilot v2 sabit bloklarla eğitilir, tanı okunur
+  - [ ] Kelime sınırlı bloklar yazılır: `block_mode` (varsayılan `"word"`), veri düzeni, üretim, testler
+    (paketli belge eşdeğerliği, önbellekli üretim = önbelleksiz forward), belgeler. Pilot ve 300M
+    yapılandırmaları `"word"` kullanır.
+  - [ ] Pilot v2 kelime sınırlı bloklarla eğitilir. Karşılaştırma için eşit hesapla `"fixed"` bir pilot
+    da eğitilir; onun değerlendirmesinde blok içi konum tanısı okunur
     ([degerlendirme.md](docs/kullanim/degerlendirme.md#blok-içi-konum-tanısı)).
-  - [ ] Tahmini kazanç eşiği (~%2) aşarsa özellik yazılır: `block_mode`, veri düzeni, üretim, testler
-    (paketli belge eşdeğerliği, önbellekli üretim = önbelleksiz forward), belgeler.
-  - [ ] Pilotta eşit hesapla `fixed` ve `word` karşılaştırılır. Kazanan Mozaik-300M'nin varsayılanı
-    olur; kaybeden yol kaldırılır ya da yalnızca karşılaştırma için tutulur.
+  - [ ] Sabit bloklar açıkça daha iyi çıkarsa varsayılan `"fixed"`e döner; değilse Mozaik-300M `"word"`
+    ile eğitilir (eşitlikte de `"word"`: ~%5 daha az hesap).
 
 ### Eğitim
 - Bütçe: **parametre başına ~90 bayt → ~26,7 milyar bayt** (≈ 40 hece ≈ 20 BPE tokeni, Chinchilla).
@@ -120,7 +125,8 @@ bloklar varsayılan kalacak.
 - [x] 1. Kod: bayt girdisi, veri hattı, model, eğitim, değerlendirme
 - [ ] 2. Pilot (Mozaik-20M): yalnızca bayt + 16×, ~2 GB veri, 1 × L4 ile, `scripts/pilot/` betikleriyle ([docs/pilot.md](docs/egitim/pilot.md)).
   v1 eski mimariyle (`v0.8.16`) eğitilip yayınlandı; güncel mimariyle (`v0.8.34`) pilot v2, değerlendirme
-  raporu, kontrol listesi ve blok kararı ("Kelime sınırlı bloklar") bekleniyor.
+  raporu ve kontrol listesi bekleniyor. Pilot v2, varsayılan olacak kelime sınırlı bloklar yazıldıktan
+  sonra eğitilecek ("Kelime sınırlı bloklar").
 - [ ] 3. Ön eğitim (Mozaik-300M)
 - [ ] 4. SFT: iki dilli sohbet
 - [ ] 5. Karşılaştırma ve rapor: BPB, hız, testler, sohbet kalitesi

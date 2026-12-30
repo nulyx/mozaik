@@ -57,13 +57,15 @@ base değerlendirmesinde BPB ile aynı geçişte hesaplanır; ek ileri geçiş g
 - Değerlendirme betiği özeti ekrana da yazar:
   `blok tanısı (...): EN 0.9% (4.1%) · TR ... · toplam ...` (tahmini kazanç, parantezde üst sınır).
 
-Karar kuralı (pilot v2'den sonra; eşikler kaba):
+Kelime sınırlı bloklar planda varsayılan ([PLAN.md](../../PLAN.md), "Kelime sınırlı bloklar"). Asıl
+karar pilotta eşit hesapla yapılan karşılaştırmadır; tanı, sabit bloklu pilotta bu kararın beklenen
+etkisini gösterir ve sonucu yorumlamaya yardım eder (eşikler kaba):
 
-| Tanı | Karar |
+| Pilot karşılaştırması ve tanı | Karar |
 |---|---|
-| Kelime sınırlı blokların tahmini kazancı ~%2'den fazla | Kelime sınırlı bloklar yazılır (`block_mode`), pilotta eşit hesapla sabit bloklarla karşılaştırılır |
-| Tahmini kazanç küçük, ama üst sınır ~%3'ten fazla | Ucuz ara çözüm: encoder'a n-gram hash gömmeleri (her kelime başına yardım eder, yalnızca blok başındakine değil) |
-| İkisi de küçük | Sabit 16 bayt kalır |
+| `word`, `fixed`ten iyi ya da ona eşit | `word` varsayılan kalır (eşitlikte ~%5 daha az hesap) |
+| `fixed` açıkça iyi | Varsayılan `fixed`e döner |
+| Üst sınır ~%3'ten fazla, tahmini kazanç küçük | Ek olarak encoder'a n-gram hash gömmeleri denenir (her kelime başına yardım eder, yalnızca blok başındakine değil) |
 
 ### Multiple-choice benchmarks
 
