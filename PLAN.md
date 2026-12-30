@@ -46,12 +46,12 @@ bloklar varsayılan kalacak.
   başında başlayan kelime oranı ~%6'dan ~%27–29'a çıkar; 300M'de hesap kabaca −%5. Bir blok 2–3
   kelime taşıdığı için yalnızca ilk kelime hizalanır; kazanç sınırlı olabilir.
 - **Sıra:**
-  - [ ] Blok içi konum tanısının kazanç tahmini, kuralın gerçekten blok başına taşıyacağı kelime
-    başlarına göre düzeltilir (şu anki tahmin, bütün kelime başlarının taşınabildiğini varsaydığı
-    için iyimser).
+  - [x] Blok içi konum tanısının kazanç tahmini, kuralın gerçekten blok başına taşıyacağı kelime
+    başlarına göre düzeltildi (v0.8.34): tanı kuralı değerlendirme metninde çalıştırıp her kelime
+    başını yeni konumunun ölçülen maliyetiyle fiyatlıyor.
   - [ ] Pilot v2 sabit bloklarla eğitilir, tanı okunur
     ([degerlendirme.md](docs/kullanim/degerlendirme.md#blok-içi-konum-tanısı)).
-  - [ ] Gerçekçi kazanç eşiği aşarsa özellik yazılır: `block_mode`, veri düzeni, üretim, testler
+  - [ ] Tahmini kazanç eşiği (~%2) aşarsa özellik yazılır: `block_mode`, veri düzeni, üretim, testler
     (paketli belge eşdeğerliği, önbellekli üretim = önbelleksiz forward), belgeler.
   - [ ] Pilotta eşit hesapla `fixed` ve `word` karşılaştırılır. Kazanan Mozaik-300M'nin varsayılanı
     olur; kaybeden yol kaldırılır ya da yalnızca karşılaştırma için tutulur.
@@ -105,7 +105,7 @@ bloklar varsayılan kalacak.
 - [x] 0. Tasarım: veri setleri, girdi, mimari, eğitim (`docs/`)
 - [x] 1. Kod: bayt girdisi, veri hattı, model, eğitim, değerlendirme
 - [ ] 2. Pilot (Mozaik-20M): yalnızca bayt + 16×, ~2 GB veri, 1 × L4 ile, `scripts/pilot/` betikleriyle ([docs/pilot.md](docs/egitim/pilot.md)).
-  v1 eski mimariyle (`v0.8.16`) eğitilip yayınlandı; güncel mimariyle (`v0.8.33`) pilot v2, değerlendirme
+  v1 eski mimariyle (`v0.8.16`) eğitilip yayınlandı; güncel mimariyle (`v0.8.34`) pilot v2, değerlendirme
   raporu, kontrol listesi ve blok kararı ("Kelime sınırlı bloklar") bekleniyor.
 - [ ] 3. Ön eğitim (Mozaik-300M)
 - [ ] 4. SFT: iki dilli sohbet

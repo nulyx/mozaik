@@ -22,14 +22,13 @@ def _fmt(value: float | None, spec: str) -> str:
 
 
 def block_gain_summary(blocks: dict) -> str:
-    """One line: share of bits word-aligned blocks could save on word starts, per language."""
+    """One line per language: estimated gain of word-bounded blocks (upper bound in brackets)."""
     keys = [k for k in sorted(blocks) if k != "total"] + ["total"]
-    parts = [
-        f"{'toplam' if k == 'total' else k.upper()} "
-        f"{_fmt(blocks[k]['gain_at_block_start'], '.1%')} / "
-        f"{_fmt(blocks[k]['gain_in_first_unit'], '.1%')}"
-        for k in keys
-    ]
+    parts = []
+    for k in keys:
+        wb = blocks[k]["word_blocks"]
+        name = "toplam" if k == "total" else k.upper()
+        parts.append(f"{name} {_fmt(wb['gain'], '.1%')} ({_fmt(wb['gain_upper_bound'], '.1%')})")
     return " · ".join(parts)
 
 
@@ -55,13 +54,16 @@ def _blocks_section(blocks: dict) -> list[str]:
             cells.append(_fmt(blocks[k]["all"]["bpb"][p], ".3f"))
             cells.append(_fmt(blocks[k]["word_start"]["bpb"][p], ".3f"))
         lines.append(f"| {p} | " + " | ".join(cells) + " |")
-    share = blocks["total"]["word_start_share"]
+    total = blocks["total"]
+    wb = total["word_blocks"]
     lines += [
         "",
-        f"- Kelime başı baytları, sayılan baytların {share:.1%}'i.",
-        "- Kaba tahmin: kelime başları hep bloğun ilk konumunda / ilk biriminde (0–3) olsaydı toplam",
-        f"  bit şu oranda azalırdı: {block_gain_summary(blocks)}. Kelime sınırlı bloklar için karar",
-        '  kuralı: `docs/kullanim/degerlendirme.md`, "Blok içi konum tanısı".',
+        f"- Kelime başı baytları, sayılan baytların {total['word_start_share']:.1%}'i.",
+        f"- Kelime başlarının {wb['aligned_fixed']:.1%}'i blok başında; kelime sınırlı bloklarda (en az",
+        f"  {wb['min_fill']} bayt, {wb['slot']} baytlık yuva) {wb['aligned_word']:.1%}'i olurdu.",
+        "- Kelime sınırlı blokların tahmini kazancı (toplam bitte azalma; parantezde bütün kelime",
+        f"  başları blok başında olsaydı ulaşılacak üst sınır): {block_gain_summary(blocks)}.",
+        '- Karar kuralı: `docs/kullanim/degerlendirme.md`, "Blok içi konum tanısı".',
         "",
     ]
     return lines

@@ -109,7 +109,7 @@ def main(profile_name: str, argv: list[str] | None = None) -> None:
             from mozaik.eval.report import block_gain_summary
 
             print(
-                "blok tanısı (kelime başları blok başında / ilk birimde olsaydı kazanç): "
+                "blok tanısı (kelime sınırlı blokların tahmini kazancı, parantezde üst sınır): "
                 + block_gain_summary(bpb["blocks"])
             )
 

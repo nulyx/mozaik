@@ -36,30 +36,34 @@ base değerlendirmesinde BPB ile aynı geçişte hesaplanır; ek ileri geçiş g
 - Kelimenin bloğun neresinde başladığı rastgeledir. Bu yüzden kelime başı baytlarının konuma göre
   BPB'si doğal bir deneydir: 0. konumdaki ile 15. konumdaki arasındaki fark, sabit sınırların
   maliyetidir. Her belgenin ilk bloğu sayılmaz (ilk kelime orada hep 1. konumdadır).
-- Rapor: dil bazında, her konum için "tümü" ve "kelime başı" BPB'si, kelime başlarının payı ve iki
-  kaba kazanç tahmini:
-  - **blok başında:** her kelime başı 0. konumdaki kadar kolay tahmin edilseydi toplam bitin
-    azalacağı oran. Bloğu tam kelime başında açan ideal tasarımın üst sınırıdır;
-  - **ilk birimde:** 0–3. konumların ortalaması kadar kolay olsaydı. Daha temkinli tahmindir:
-    kelime başlarını bloğun başına yalnızca yaklaştırabilen tasarımlar için.
-- Blok sınırı nedensel olmalıdır: sınır kararı yalnızca görülmüş baytlara dayanır (örneğin bir
-  boşluk üretildikten sonra blok kapanır). "Önümüzdeki birimde kelime başlıyorsa bloğu orada aç"
-  gibi bir kural geleceği kullanır; eğitimde sızıntı olur, üretimde uygulanamaz.
-- Tahmin yalnızca kelime başı baytlarını sayar; blok sayısının değişmesini ve kelimenin geri kalan
-  baytlarını hesaba katmaz. Yön gösterir, kesin değildir.
-- **İyimserlik notu:** Bir blok 2–3 kelime taşıdığı için kelime sınırlı bloklar kelime başlarının
-  yalnızca ~%30'unu blok başına taşır (bugün ~%6). Gerçek kazanç bu iki tahminden epey küçük olur.
-  Tahminin buna göre düzeltilmesi [PLAN.md](../../PLAN.md)'de ("Kelime sınırlı bloklar") bekliyor.
+- Rapor: dil bazında, her konum için "tümü" ve "kelime başı" BPB'si ve kelime başlarının payı.
+- **Kelime sınırlı blokların tahmini kazancı:** Tanı, [PLAN.md](../../PLAN.md)'deki kelime sınırlı
+  blok kuralını değerlendirme metninin üzerinde çalıştırır: blok 24 baytlık bir yuvadır, en az 16
+  bayt dolduktan sonraki ilk boşlukta kapanır. Her kelime başı bu kuralda düşeceği konuma taşınır ve
+  o konumun ölçülen kelime başı BPB'siyle fiyatlanır. Toplam bitteki azalma tahmini kazançtır.
+  - Bir blok 2–3 kelime taşıdığı için kural kelime başlarının yalnızca ~%30'unu blok başına taşır
+    (sabit bloklarda ~%6). Rapor bu iki oranı da yazar.
+  - Kuralda bazı kelimeler 16. bayttan sonra başlar; sabit bloklarda böyle konum olmadığı için
+    onlara 15. konumun değeri verilir. Bu, tahmini biraz iyimser bırakır.
+- **Üst sınır:** Bütün kelime başları blok başındaki kadar kolay tahmin edilseydi toplam bitin
+  azalacağı oran; yani sabit sınırların kelime başlarına toplam maliyeti. Hiçbir blok tasarımı
+  buna ulaşamaz. Repo metinlerinde, kelime başı maliyeti konumla doğrusal artan yapay bir profille
+  tahmini kazanç üst sınırın ~0,2 katı çıktı.
+- Tahminler yalnızca kelime başı baytlarını sayar; blok sayısının değişmesini, dolgunun hesap
+  maliyetini ve kelimenin geri kalan baytlarını hesaba katmaz. Yön gösterir, kesin değildir.
+- Blok sınırı nedensel olmalıdır: sınır kararı yalnızca görülmüş baytlara dayanır (bir boşluk
+  üretildikten sonra blok kapanır). "Önümüzdeki birimde kelime başlıyorsa bloğu orada aç" gibi bir
+  kural geleceği kullanır; eğitimde sızıntı olur, üretimde uygulanamaz.
 - Değerlendirme betiği özeti ekrana da yazar:
-  `blok tanısı (...): EN 1.2% / 0.9% · TR ... · toplam ...` (blok başında / ilk birimde).
+  `blok tanısı (...): EN 0.9% (4.1%) · TR ... · toplam ...` (tahmini kazanç, parantezde üst sınır).
 
-Karar kuralı (pilot v2'den sonra, "ilk birimde" tahminine göre; eşikler kaba):
+Karar kuralı (pilot v2'den sonra; eşikler kaba):
 
-| Tahmini kazanç | Karar |
+| Tanı | Karar |
 |---|---|
-| ~%2'den az | Sabit 16 bayt kalır |
-| ~%2–5 | Ucuz ara çözüm: encoder'a n-gram hash gömmeleri |
-| ~%5'ten fazla | Mozaik-300M'den önce kelime sınırlı bloklar |
+| Kelime sınırlı blokların tahmini kazancı ~%2'den fazla | Kelime sınırlı bloklar yazılır (`block_mode`), pilotta eşit hesapla sabit bloklarla karşılaştırılır |
+| Tahmini kazanç küçük, ama üst sınır ~%3'ten fazla | Ucuz ara çözüm: encoder'a n-gram hash gömmeleri (her kelime başına yardım eder, yalnızca blok başındakine değil) |
+| İkisi de küçük | Sabit 16 bayt kalır |
 
 ### Multiple-choice benchmarks
 

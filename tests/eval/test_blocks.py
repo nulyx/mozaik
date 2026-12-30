@@ -9,7 +9,7 @@ import torch
 
 from mozaik.data.shards import ShardWriter
 from mozaik.eval import evaluate_bpb, write_report
-from mozaik.eval.blocks import BlockPositionStats, word_starts
+from mozaik.eval.blocks import BlockPositionStats, word_block_positions, word_starts
 from mozaik.model import MozaikModel, get_config
 from mozaik.tokenizer import BOS_ID, PAD_ID
 
@@ -38,6 +38,7 @@ def test_stats_by_position_skip_each_documents_first_block():
     stats.add(ids, nll, ids < 256)
     r = stats.result()
     assert r["all"]["bytes"] == [2] * 16  # blocks 1 and 3 only
+    assert stats.word_pos.sum() == stats.count[1].sum()  # the same word starts, moved
     for p in range(16):
         assert r["all"]["bpb"][p] == pytest.approx((p + 1) / math.log(2))
     ws = word_starts(ids)[0].view(4, 16)[[1, 3]].sum(0).tolist()
@@ -45,17 +46,34 @@ def test_stats_by_position_skip_each_documents_first_block():
     assert r["word_start_share"] == pytest.approx(sum(ws) / 32)
 
 
+def test_word_block_positions():
+    def run(text: bytes, starts=(), lo=4, slot=6):
+        ids = np.frombuffer(text, dtype=np.uint8).astype(np.int64)
+        return word_block_positions(ids, np.array(starts, dtype=np.int64), lo, slot).tolist()
+
+    # Closes after the first whitespace once 4 bytes are in, never past 6 bytes.
+    assert run(b"ab cd efgh ij") == [0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 0, 1]
+    assert run(b"abcdefghij") == [0, 1, 2, 3, 4, 5, 0, 1, 2, 3]
+    assert run(b"abcdefgh", starts=[0, 4]) == [0, 1, 2, 3, 0, 1, 2, 3]  # documents start blocks
+
+
 def test_gain_estimates():
     stats = BlockPositionStats()
     stats.count[:] = 10
-    stats.nats[0] = 10 * 1.5  # all bytes: 1.5 nats each
+    stats.nats[0] = 10 * 1.5  # all bytes: 1.5 nats each -> 240 nats in total
     stats.nats[1] = 10 * 2.0  # word starts: 2 nats ...
-    stats.nats[1, 0] = 10 * 1.0  # ... but 1 nat at the block start
-    r = stats.result()
-    total = stats.nats[0].sum()
-    assert r["gain_at_block_start"] == pytest.approx((stats.nats[1].sum() - 160 * 1.0) / total)
-    assert r["gain_in_first_unit"] == pytest.approx((stats.nats[1].sum() - 160 * 1.75) / total)
-    assert BlockPositionStats().result()["gain_at_block_start"] is None
+    stats.nats[1, 0] = 10 * 1.0  # ... but 1 nat at the block start -> 310 nats
+    stats.word_pos[0], stats.word_pos[5] = 40, 120  # the word rule aligns 40 of 160
+    wb = stats.result()["word_blocks"]
+    assert wb["gain"] == pytest.approx((310 - (40 * 1.0 + 120 * 2.0)) / 240)
+    assert wb["gain_upper_bound"] == pytest.approx((310 - 160 * 1.0) / 240)
+    assert wb["aligned_fixed"] == pytest.approx(10 / 160)
+    assert wb["aligned_word"] == pytest.approx(40 / 160)
+    # Positions past the fixed block cost as much as its last position.
+    stats.word_pos[5], stats.word_pos[20] = 0, 120
+    assert stats.result()["word_blocks"]["gain"] == pytest.approx(wb["gain"])
+    empty = BlockPositionStats().result()["word_blocks"]
+    assert empty["gain"] is None and empty["gain_upper_bound"] is None
 
 
 def test_evaluate_bpb_reports_block_positions(tmp_path):
@@ -73,7 +91,8 @@ def test_evaluate_bpb_reports_block_positions(tmp_path):
     total = [a + b for a, b in zip(*(blocks[k]["all"]["bytes"] for k in ("tr", "en")), strict=True)]
     assert blocks["total"]["all"]["bytes"] == total
     assert 0 < sum(total) < r["total"]["bytes"]  # first blocks are left out
-    assert blocks["total"]["gain_in_first_unit"] is not None
+    wb = blocks["total"]["word_blocks"]
+    assert wb["gain"] is not None and wb["aligned_word"] > wb["aligned_fixed"]
 
     text = write_report(tmp_path / "rapor.md", "mozaik-tiny", "x.pt", r).read_text()
     assert "## Blok içi konum (tanı)" in text and "| 15 |" in text and "TR kelime başı" in text

@@ -614,3 +614,18 @@
 - Bu yüzden v0.8.33 tanısının kazanç tahmini iyimser; kuralın gerçekten hizalayacağı kelime başlarına
   göre düzeltilmesi PLAN'da ilk adım. Karar sırası: tahmin düzeltmesi → pilot v2 → eşik aşılırsa
   özellik → pilotta eşit hesapla karşılaştırma.
+
+### Blok tanısının kazanç tahmini düzeltildi (v0.8.34, 30 Aralık 2026)
+- **Sorun:** v0.8.33'teki tahminler bütün kelime başlarının blok başına (ya da ilk birime)
+  taşınabileceğini varsayıyordu. Kelime sınırlı bloklarda bir blok 2–3 kelime taşıdığı için yalnızca
+  ilk kelime hizalanır; tahmin bu yüzden kabaca dört kat iyimserdi.
+- **Düzeltme:** Tanı, PLAN'daki kelime sınırlı blok kuralını (24 baytlık yuva, en az 16 bayt dolunca
+  ilk boşlukta kapanır) değerlendirme metninde çalıştırıyor (`word_block_positions`). Her kelime başı
+  kuraldaki konumuna taşınıp o konumun ölçülen BPB'siyle fiyatlanıyor; 16. bayttan sonraki konumlara
+  15. konumun değeri veriliyor. Rapor tahmini kazancı, bütün kelime başlarının hizalandığı üst sınırı
+  ve hizalanan kelime başı oranlarını (sabit / kelime sınırlı) yazıyor. "İlk birimde" tahmini kaldırıldı.
+- Repo metinlerinde yapay bir maliyet profiliyle (kelime başı maliyeti konumla doğrusal artıyor):
+  hizalanan kelime başı %6,2 → %29,1; tahmini kazanç üst sınırın 0,21 katı.
+- **Karar kuralı yenilendi:** tahmini kazanç ~%2'den fazlaysa kelime sınırlı bloklar yazılıp pilotta
+  karşılaştırılır; tahmini kazanç küçük ama üst sınır ~%3'ten fazlaysa n-gram hash gömmeleri; ikisi de
+  küçükse 16 bayt kalır.

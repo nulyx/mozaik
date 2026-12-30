@@ -151,7 +151,7 @@ pilotunda 5e-3 (L4, bf16) kararlı çalıştı. Büyük modellerde genelde daha 
 | Kayıp düşüyor ama örnekler gelişmiyor | Veri hattı ve örnekleme kodu incelenir |
 | BPB beklenmedik şekilde çok düşük | Nedensellik testi; sızıntı aranır |
 | Bellek yetmiyor | Bayt düzeyinde gradient checkpointing açılır |
-| Blok tanısında "ilk birimde" kazancı ~%5'ten fazla | 300M'den önce kelime sınırlı bloklar denenir |
+| Blok tanısında kelime sınırlı blokların tahmini kazancı ~%2'den fazla | 300M'den önce kelime sınırlı bloklar yazılır ve pilotta karşılaştırılır |
 
 Sonuçlar (BPB eğrileri, örnek çıktılar, hız, bellek, seçilen öğrenme oranı) `DEVLOG.md`'ye ve
 `reports/pilot.md` dosyasına yazılır.

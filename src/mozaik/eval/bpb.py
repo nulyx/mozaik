@@ -94,7 +94,6 @@ def evaluate_bpb(
     model.eval()
     per_source, per_lang, per_lang_blocks = {}, {}, {}
     block_size = model.cfg.block_size
-    unit_size = model.cfg.unit_size
     shards = list_shards(data_dir / "validation")
     bar = tqdm(total=len(shards), desc="BPB", unit="kaynak", disable=quiet)
     for name, prefix in shards.items():
@@ -111,7 +110,7 @@ def evaluate_bpb(
         lang = langs.get(name, "?")
         stats = None
         if block_positions:
-            stats = per_lang_blocks.setdefault(lang, BlockPositionStats(block_size, unit_size))
+            stats = per_lang_blocks.setdefault(lang, BlockPositionStats(block_size))
         nats, n = 0.0, 0
         steps = range(0, len(seqs), batch_size)
         for i in tqdm(steps, desc=name, unit="batch", leave=False, disable=quiet):
@@ -132,7 +131,7 @@ def evaluate_bpb(
         "total": _result(total_nats, total_n),
     }
     if block_positions and per_lang_blocks:
-        total_stats = BlockPositionStats(block_size, unit_size)
+        total_stats = BlockPositionStats(block_size)
         for stats in per_lang_blocks.values():
             total_stats.merge(stats)
         out["blocks"] = {k: v.result() for k, v in per_lang_blocks.items()}
