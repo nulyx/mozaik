@@ -603,3 +603,14 @@
   olmalı (yalnızca görülmüş baytlara dayanmalı).
 - `pilot.md`: kontrol listesine blok kararı eklendi; "T4 başına" kalıntısı ve rapor yolu
   (`reports/pilot.md`) düzeltildi.
+
+### Kelime sınırlı bloklar plana eklendi (30 Aralık 2026)
+- Kelime sınırlı bloklar, `[model] block_mode = "fixed" | "word"` seçeneği olarak PLAN'a eklendi
+  (varsayılan `"fixed"`). Önerilen uygulama "sabit yuva": blok 24 baytlık bir yuva, en az 16 bayt
+  dolduktan sonraki ilk boşlukta kapanır ve kalanı `<pad>` olur; tensörler dikdörtgen kalır.
+- Repo metinlerinde simülasyon: blok sınırlarının ~%73'ü kelime ortasında. 16 / 24 kuralıyla blok başı
+  ~20 dolu bayt, blok başında başlayan kelime oranı ~%6'dan ~%27–29'a çıkıyor, 300M hesabı kabaca
+  −%5. Bir blok 2–3 kelime taşıdığı için yalnızca ilk kelime hizalanıyor.
+- Bu yüzden v0.8.33 tanısının kazanç tahmini iyimser; kuralın gerçekten hizalayacağı kelime başlarına
+  göre düzeltilmesi PLAN'da ilk adım. Karar sırası: tahmin düzeltmesi → pilot v2 → eşik aşılırsa
+  özellik → pilotta eşit hesapla karşılaştırma.

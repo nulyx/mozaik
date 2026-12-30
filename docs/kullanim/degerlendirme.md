@@ -47,6 +47,9 @@ base değerlendirmesinde BPB ile aynı geçişte hesaplanır; ek ileri geçiş g
   gibi bir kural geleceği kullanır; eğitimde sızıntı olur, üretimde uygulanamaz.
 - Tahmin yalnızca kelime başı baytlarını sayar; blok sayısının değişmesini ve kelimenin geri kalan
   baytlarını hesaba katmaz. Yön gösterir, kesin değildir.
+- **İyimserlik notu:** Bir blok 2–3 kelime taşıdığı için kelime sınırlı bloklar kelime başlarının
+  yalnızca ~%30'unu blok başına taşır (bugün ~%6). Gerçek kazanç bu iki tahminden epey küçük olur.
+  Tahminin buna göre düzeltilmesi [PLAN.md](../../PLAN.md)'de ("Kelime sınırlı bloklar") bekliyor.
 - Değerlendirme betiği özeti ekrana da yazar:
   `blok tanısı (...): EN 1.2% / 0.9% · TR ... · toplam ...` (blok başında / ilk birimde).
 

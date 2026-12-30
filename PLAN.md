@@ -27,6 +27,35 @@ Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md)
 - Her belge ve her sohbet mesajı yeni bir blokla (16 bayt) başlar.
 - Üretimde yarım blok ve birim, yerel decoder tarafından tamamlanır.
 
+### Kelime sınırlı bloklar (planlandı, koşullu)
+Sabit 16 baytlık bloklar kelimeleri bölüyor: repodaki metinlerde blok sınırlarının ~%73'ü bir kelimenin
+ortasına düşüyor. Kelime başı bloğun sonlarına denk gelince büyük model son baytları görmemiş olur ve
+kelimeyi küçük yerel decoder seçer. Kelime sınırlı bloklar bir **seçenek** olarak eklenecek; sabit
+bloklar varsayılan kalacak.
+
+- **Ayar:** `[model] block_mode = "fixed" | "word"` (varsayılan `"fixed"`), yanında en az doluluk ve
+  yuva boyu (ör. 16 / 24 bayt). Mimari ayarıdır: checkpoint'e kaydedilir, farklı ayarla devam edilemez.
+- **Tasarım (sabit yuva):** Her blok sabit uzunlukta bir yuvadır (ör. 24 bayt = 6 birim). En az 16 bayt
+  dolduktan sonraki ilk boşlukta (boşluk, sekme, satır sonu) blok kapanır ve yuvanın kalanı `<pad>`
+  olur; boşluk gelmezse yuva dolunca kapanır. Tensörler dikdörtgen kalır, encoder ve decoder büyük
+  ölçüde aynı kalır. Başlıca değişenler veri düzeni ve üretim döngüsü: kural tetiklenince dolgu
+  kendiliğinden eklenir, tahmin edilmez.
+- **Nedensellik:** Sınır kararı yalnızca görülmüş baytlara dayanır. Belgeler ve mesajlar yine blok
+  başında başlar; belge yalıtımı aynen çalışır.
+- **Beklenti (repo metinlerinde simülasyon, 16 / 24):** blok başına ortalama ~20 dolu bayt; blok
+  başında başlayan kelime oranı ~%6'dan ~%27–29'a çıkar; 300M'de hesap kabaca −%5. Bir blok 2–3
+  kelime taşıdığı için yalnızca ilk kelime hizalanır; kazanç sınırlı olabilir.
+- **Sıra:**
+  - [ ] Blok içi konum tanısının kazanç tahmini, kuralın gerçekten blok başına taşıyacağı kelime
+    başlarına göre düzeltilir (şu anki tahmin, bütün kelime başlarının taşınabildiğini varsaydığı
+    için iyimser).
+  - [ ] Pilot v2 sabit bloklarla eğitilir, tanı okunur
+    ([degerlendirme.md](docs/kullanim/degerlendirme.md#blok-içi-konum-tanısı)).
+  - [ ] Gerçekçi kazanç eşiği aşarsa özellik yazılır: `block_mode`, veri düzeni, üretim, testler
+    (paketli belge eşdeğerliği, önbellekli üretim = önbelleksiz forward), belgeler.
+  - [ ] Pilotta eşit hesapla `fixed` ve `word` karşılaştırılır. Kazanan Mozaik-300M'nin varsayılanı
+    olur; kaybeden yol kaldırılır ya da yalnızca karşılaştırma için tutulur.
+
 ### Eğitim
 - Bütçe: **parametre başına ~90 bayt → ~26,7 milyar bayt** (≈ 40 hece ≈ 20 BPE tokeni, Chinchilla).
 - Pay: **%50 Türkçe (~13,4B bayt), %50 İngilizce (~13,3B bayt).**
@@ -77,7 +106,7 @@ Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md)
 - [x] 1. Kod: bayt girdisi, veri hattı, model, eğitim, değerlendirme
 - [ ] 2. Pilot (Mozaik-20M): yalnızca bayt + 16×, ~2 GB veri, 1 × L4 ile, `scripts/pilot/` betikleriyle ([docs/pilot.md](docs/egitim/pilot.md)).
   v1 eski mimariyle (`v0.8.16`) eğitilip yayınlandı; güncel mimariyle (`v0.8.33`) pilot v2, değerlendirme
-  raporu ve kontrol listesi bekleniyor.
+  raporu, kontrol listesi ve blok kararı ("Kelime sınırlı bloklar") bekleniyor.
 - [ ] 3. Ön eğitim (Mozaik-300M)
 - [ ] 4. SFT: iki dilli sohbet
 - [ ] 5. Karşılaştırma ve rapor: BPB, hız, testler, sohbet kalitesi
@@ -106,9 +135,7 @@ Her aşama kendi testleriyle biter. Sürüm, aşama tamamlanınca yükseltilir.
   v0.8.17–0.8.18).
 
 ## Ertelenen fikirler
-- Hece sınırlı bayt blokları: blokları sabit 16 bayt yerine hece/kelime sınırlarında kesmek. Karar
-  pilot v2'nin blok içi konum tanısına göre verilecek (v0.8.33,
-  [degerlendirme.md](docs/kullanim/degerlendirme.md#blok-içi-konum-tanısı))
+- Hece sınırlı bayt blokları (kelime sınırlı bloklar yukarıda planlandı; hece sınırı ertelendi)
 - MTP: 1 adımlık başlık v0.8.31'den beri kodda; v0.8.33'ten beri varsayılan kapalı (katkısı belirsiz,
   maliyeti ~%6). Pilotta eşit hesapla karşılaştırma ve MTP ile hızlı çıkarım (spekülatif çözme) sonraya
 - MoE (global transformer'ın MLP katmanlarında)
