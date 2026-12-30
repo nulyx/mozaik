@@ -89,14 +89,12 @@ pip install -e ".[demo]"         # + gradio, for the browser demo
 pip install -e ".[dev]"          # + development tools
 ```
 
-> **Compatibility note (v1 pilot):** The existing **v1 pilot** weights on
-> [Hugging Face](https://huggingface.co/bilgicoderteam/Mozaik-20M-Pilot-Base) and
-> [GitHub Releases](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v1) were trained on the
-> legacy architecture (`v0.8.16`) and cannot be loaded with `v0.8.30+`. Check out `37e8e7c`
-> (`v0.8.29`) to run legacy v1; the weights will be updated once the new pilot is trained.
+A ready-made model is available: **pilot v2** (24.12M, word-bounded blocks) on
+[Hugging Face](https://huggingface.co/bilgicoderteam/Mozaik-20M-Pilot-Base) and in [GitHub Releases](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v2). The old v1 pilot does not load with the
+current code; its files remain in the Hugging Face repository's history (they run with
+`v0.8.29` / `37e8e7c`).
 
 ```bash
-git checkout 37e8e7c             # only needed for legacy v1 pilot weights
 pip install -e ".[hf]"
 hf download bilgicoderteam/Mozaik-20M-Pilot-Base mozaik-20m-base.pt --local-dir checkpoints/pilot
 python scripts/pilot/generate.py --prompt "Once upon a time,"
@@ -154,7 +152,7 @@ resumes. Colab notebooks: [`pilot_train`](notebooks/pilot_train.ipynb) ·
 |:-:|:--|:-:|
 | 0 | Design: data, input, architecture, training | Done |
 | 1 | Code: byte input, data pipeline, model, training, inference, evaluation, scripts | Done |
-| 2 | Pilot (Mozaik-20M, bytes + word-bounded blocks; compared with fixed 16-byte blocks, ~2 GB, 1 × L4) | Next: v2 (v1 done with the old architecture) |
+| 2 | Pilot (Mozaik-20M, bytes + word-bounded blocks; compared with fixed 16-byte blocks, ~2 GB, 1 × L4) | Partly: v2 trained and released; evaluation and the fixed-block comparison pending |
 | 3 | Pretraining: Mozaik-300M | Pending |
 | 4 | Chat fine-tuning (SFT) | Pending |
 | 5 | Comparison and report | Pending |

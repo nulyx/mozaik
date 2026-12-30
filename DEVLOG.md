@@ -537,6 +537,16 @@
   `RotaryEmbedding` otomatik olarak YaRN (NTK-by-parts frekans rampası + `mscale`) uygular.
 - **Güncel parametre sayıları:** Mozaik-300M **299,19M**, Mozaik-20M **23,84M**.
 
+### Pilot v2 yayında (30 Aralık 2026)
+- Pilot v2 (`mozaik-20m-base.pt`, kelime sınırlı bloklar, 24,12M, 6.242 adım, `configs/pilot.toml`)
+  v1'in yerine yayınlandı: Hugging Face [bilgicoderteam/Mozaik-20M-Pilot-Base](https://huggingface.co/bilgicoderteam/Mozaik-20M-Pilot-Base)
+  (`.pt`, `model.safetensors` + `config.json`, `samples.json`, İngilizce model kartı) ve GitHub
+  Release `mozaik-20m-v2`. `mozaik-20m-v1` release'i ve etiketi kaldırıldı; v1 dosyaları HF
+  reposunun geçmişinde (`2a16180`) duruyor.
+- Doğrulama: güncel kodla yükleniyor, safetensors kopyası birebir aynı, demo (`--pilot`) metin
+  üretiyor; CPU'da ~370–460 bayt/s. BPB raporu henüz yok (`reports/pilot.md`).
+- README'lerdeki v1 uyumluluk notları ve `git checkout 37e8e7c` adımı kaldırıldı.
+
 **Sonraki adım**: Colab'da `notebooks/pilot_train.ipynb` (ya da `scripts/pilot/train.py`), ardından
 `scripts/pilot/evaluate.py` ve `scripts/pilot/generate.py`.
 

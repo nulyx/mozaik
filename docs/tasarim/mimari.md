@@ -207,7 +207,7 @@ adımlarında yalnızca önceden projekte edilmiş dilim okunur.
   ayarları sabit 16 baytlık bloklarla (`units_per_block = 4`, `max_seq_len = 16384`) yüklenir.
 - **Geriye uyumluluk notu:** `v0.8.30+` ile birleştirilmiş QKV (`wqkv`), birleştirilmiş SwiGLU
   (`w_gate_up`), bağımsız `lm_head`, MTP başlığı ve standart konuma özel decoder projeksiyonlarına
-  geçildiği için `v0.8.29` ve öncesi eski pilot checkpoint'leri (`mozaik-20m-v1`) güncel kodla
+  geçildiği için `v0.8.29` ve öncesi eski pilot checkpoint'leri (v1 pilot; Hugging Face reposunun geçmişinde) güncel kodla
   doğrudan yüklenemez.
 
 ## Nedensellik

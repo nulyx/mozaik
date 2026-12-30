@@ -127,14 +127,11 @@ python scripts/pilot/evaluate.py                 # report → reports/pilot.md
 python scripts/pilot/generate.py                 # type your own prompts
 ```
 
-> **Uyumluluk notu (v1 pilot):** [Hugging Face](https://huggingface.co/bilgicoderteam/Mozaik-20M-Pilot-Base) ve
-> [GitHub Releases](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v1) üzerindeki mevcut
-> **v1 pilot** ağırlıkları eski mimariyle (`v0.8.16`) eğitildiği için `v0.8.30+` güncel kodla
-> çalıştırılamaz. Eski v1'i denemek için `git checkout 37e8e7c` (`v0.8.29`) kullanabilirsiniz; yeni
-> mimariyle pilot v2 eğitilince Hugging Face ve release güncellenecektir.
+Eğitmeden denemek için hazır model: **pilot v2** (24,12M, kelime sınırlı bloklar)
+[Hugging Face](https://huggingface.co/bilgicoderteam/Mozaik-20M-Pilot-Base)'te ve [GitHub Releases](https://github.com/nulyx/mozaik/releases/tag/mozaik-20m-v2)'ta. Eski v1 pilot güncel kodla açılmaz;
+dosyaları Hugging Face reposunun geçmişinde duruyor (`v0.8.29` / `37e8e7c` ile çalışır).
 
 ```bash
-git checkout 37e8e7c             # only needed for legacy v1 pilot weights
 pip install -e ".[hf]"
 hf download bilgicoderteam/Mozaik-20M-Pilot-Base mozaik-20m-base.pt --local-dir checkpoints/pilot
 ```
@@ -261,7 +258,7 @@ KV önbelleği yalnızca bloklar için tutulduğundan tam bağlamda bile ~25 MB'
 |:-:|:--|:-:|
 | 0 | Tasarım: veri, girdi, mimari, eğitim | Tamamlandı |
 | 1 | Kod: bayt girdisi, veri hattı, model, eğitim, çıkarım, değerlendirme, betikler | Tamamlandı |
-| 2 | [Pilot](docs/egitim/pilot.md) (Mozaik-20M, bayt + kelime sınırlı bloklar; sabit 16 baytlık bloklarla karşılaştırma, ~2 GB, 1 × L4) | Sıradaki: v2 (v1 eski mimariyle tamamlandı) |
+| 2 | [Pilot](docs/egitim/pilot.md) (Mozaik-20M, bayt + kelime sınırlı bloklar; sabit 16 baytlık bloklarla karşılaştırma, ~2 GB, 1 × L4) | Kısmen: v2 eğitildi ve yayınlandı; değerlendirme ve sabit bloklu karşılaştırma bekleniyor |
 | 3 | Ön eğitim: Mozaik-300M | Bekliyor |
 | 4 | Sohbet eğitimi (SFT) | Bekliyor |
 | 5 | Karşılaştırma ve rapor | Bekliyor |
