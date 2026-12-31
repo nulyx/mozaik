@@ -117,7 +117,7 @@ mozaik/
 │   ├── egitim/      # ön eğitim, SFT, pilot
 │   ├── kullanim/    # betikler, çıkarım, değerlendirme
 │   ├── gelistirme/  # bu belge
-│   └── assets/      # logo ve görseller
+│   └── assets/      # logo ve görseller (diyagramların İngilizcesi: *.en.svg)
 ├── PLAN.md          # plan ve aşamalar
 └── DEVLOG.md        # geliştirme günlüğü
 ```

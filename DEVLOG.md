@@ -743,3 +743,9 @@
   toplam 2,077.
 - Sabit bloklu karşılaştırma pilotu 2. aşamanın parçası değil; "Kelime sınırlı bloklar" bölümünde
   açık iş olarak kalıyor ve sonraya bırakıldı.
+
+### İngilizce mimari diyagramı (31 Aralık 2026)
+
+- `docs/assets/mimari.en.svg` eklendi: `mimari.svg`'nin etiketleri İngilizceye çevrilmiş hali (düzen,
+  renkler ve sayılar aynı). `README.en.md` artık bunu gösteriyor; `README.md` Türkçe diyagramda kaldı.
+- Türkçe diyagram değişirse İngilizcesi de aynı şekilde güncellenmeli.

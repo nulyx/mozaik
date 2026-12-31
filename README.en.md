@@ -47,7 +47,7 @@ bytes (about 20 bytes on average, so words start at block starts). The optional 
 ## Architecture
 
 <p align="center">
-<img src="docs/assets/mimari.svg" alt="Mozaik architecture: a word-bounded slot of at most 24 bytes (closed at a space, the rest is padding) is compressed into one block in two stages; in fixed mode a block is 16 bytes. A global transformer works on blocks, the decoder expands them back into bytes" width="100%">
+<img src="docs/assets/mimari.en.svg" alt="Mozaik architecture: a word-bounded slot of at most 24 bytes (closed at a space, the rest is padding) is compressed into one block in two stages; in fixed mode a block is 16 bytes. A global transformer works on blocks, the decoder expands them back into bytes" width="100%">
 </p>
 
 **Word-bounded blocks (default, `block_mode = "word"`):**
