@@ -199,3 +199,45 @@ def test_resume_replacement_with_previous_manifest(tmp_path):
     assert [row["text"] for row in read_raw(tmp_path, "wiki_en")] == ["updated", "more"]
     (tmp_path / "download.json").unlink()
     assert run(lambda _: pytest.fail("no network needed")) == stats
+
+
+def test_zstandard_fallback_wraps_raw_reader_for_line_iteration(tmp_path, monkeypatch):
+    import builtins
+    import io
+    import types
+    from pathlib import Path
+
+    from mozaik.data.parts import _open
+
+    path = tmp_path / "sample.zst"
+    path.write_bytes(b'{"text": "a"}\n{"text": "b"}\n')
+
+    class RawOnlyReader(io.RawIOBase):
+        def __init__(self, data: bytes):
+            self._buf = io.BytesIO(data)
+
+        def readable(self):
+            return True
+
+        def readinto(self, b):
+            return self._buf.readinto(b)
+
+        def readline(self, size=-1):
+            raise io.UnsupportedOperation("readline")
+
+    fake_zstd = types.SimpleNamespace(
+        open=lambda p, mode="rb", **kw: RawOnlyReader(Path(p).read_bytes()),
+        ZstdCompressor=lambda level=1: level,
+    )
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if name == "compression":
+            raise ImportError("no stdlib compression")
+        if name == "zstandard":
+            return fake_zstd
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    with _open(path, "rb", "zstd") as f:
+        assert list(f) == [b'{"text": "a"}\n', b'{"text": "b"}\n']

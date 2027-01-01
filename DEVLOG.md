@@ -878,3 +878,13 @@ checkpoint'ler (`fixed` yükleniyor), tanımlanıp kullanılmayan seçenek yok, 
 - Küçük CPU testleri ve iki süreçli Gloo denemesi yapıldı. GPU'da uzun eğitim, gerçek veri
   indirme ve karşılaştırmalı performans ölçümü yapılmadı. Kullanım ve eski kayıtlardan geçiş
   [optimizasyon kılavuzunda](docs/egitim/optimizasyon.md).
+
+### Python 3.11 / 3.12 `zstandard` okuma düzeltmesi (v0.9.1, 1 Ocak 2027)
+
+- **Sorun:** Python 3.14'te `compression.zstd.open(..., "rb")` satır yinelemesini desteklerken,
+  Python 3.11 ve 3.12'de kullanılan `zstandard.open(..., "rb")` ham `ZstdDecompressionReader`
+  döndürdüğü için `read_parts` içindeki satır okuma (`for i, line in enumerate(f)`) CI'da
+  `io.UnsupportedOperation` ile başarısız oluyordu.
+- **Düzeltme:** `mozaik.data.parts._open`, `zstandard` yedeğinde ikili okuma akışını
+  `io.BufferedReader` ile sarar. `tests/data/test_streaming.py`'ye yedek yolu Python 3.14'te de
+  sınayan regresyon testi eklendi.

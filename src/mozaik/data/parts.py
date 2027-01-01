@@ -2,6 +2,7 @@
 
 import gzip
 import hashlib
+import io
 import json
 import os
 import time
@@ -42,9 +43,12 @@ def _open(path, mode, codec, level=1):
     except ImportError:
         import zstandard
 
-        return zstandard.open(
+        stream = zstandard.open(
             path, mode, **({"cctx": zstandard.ZstdCompressor(level=level)} if "w" in mode else {})
         )
+        # python-zstandard returns a raw ZstdDecompressionReader in binary read mode, which lacks
+        # readline()/line iteration; wrap it so binary line reads work on Python <3.14.
+        return io.BufferedReader(stream) if "r" in mode and "b" in mode else stream
 
 
 def metadata(path):
