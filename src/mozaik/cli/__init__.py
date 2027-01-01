@@ -7,7 +7,10 @@ the base model and the chat model share one implementation.
 from __future__ import annotations
 
 import argparse
+import functools
+import gc
 import random
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -135,6 +138,45 @@ def sampling_kwargs(args: argparse.Namespace) -> dict:
         "top_k": args.top_k,
         "repetition_penalty": args.repetition_penalty,
     }
+
+
+INTERRUPTED = 130  # exit status of a program stopped with Ctrl+C (128 + SIGINT)
+RESUME_NOTE = "aynı komutla kaldığı yerden devam eder"
+
+
+def release_memory() -> None:
+    """Free unreachable objects and give PyTorch's cached GPU memory back to the driver."""
+    gc.collect()
+    torch.cuda.empty_cache()  # no-op when CUDA was never used
+
+
+def stop_cleanly(note: str | None = None):
+    """Decorate a script ``main``: on Ctrl+C (Colab: ■) exit with status 130 and free memory.
+
+    Notebooks run scripts with ``%run`` inside the kernel. IPython keeps an uncaught exception with
+    its traceback, and the traceback keeps every variable of the interrupted functions (the model,
+    deduplication keys, buffers) in memory until the kernel restarts. The interrupt is handled
+    here, so those frames go away; ``SystemExit`` is raised after the handler, so it does not carry
+    the interrupt as its context. The non-zero status still stops shell scripts (``set -e``).
+    Memory is released after a normal end too (PyTorch keeps freed GPU memory cached otherwise).
+    """
+
+    def decorate(main):
+        @functools.wraps(main)
+        def wrapper(*args, **kwargs):
+            try:
+                return main(*args, **kwargs)
+            except KeyboardInterrupt:
+                pass  # handled: the interrupted frames are freed when this block ends
+            finally:
+                release_memory()
+            # Reached only after an interrupt.
+            print(f"\ndurduruldu{': ' + note if note else ''}", file=sys.stderr)
+            raise SystemExit(INTERRUPTED)
+
+        return wrapper
+
+    return decorate
 
 
 def seed_everything(seed: int) -> None:

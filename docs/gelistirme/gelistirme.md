@@ -70,6 +70,9 @@ Kurallar:
 - Alt süreç açan kod bağlamını `mozaik.data.parallel.process_context()` ile alır. `%run` aynı
   betiği ikinci kez çalıştırınca `__main__` modülünün `__spec__`'i silinir; bu yardımcı onu geri
   koyar, yoksa süreç başlatmak `AttributeError` verir.
+- Notebook'ların `%run` ile çalıştırdığı betiklerin `main`'i `mozaik.cli.stop_cleanly` ile sarılır:
+  Ctrl+C / ■ yakalanır, bellek bırakılır (GPU önbelleği dahil) ve betik 130 koduyla çıkar.
+  Yakalanmayan bir durdurmanın hata kaydı, kesilen fonksiyonların değişkenlerini çekirdekte tutar.
 - Notebook'ların markdown hücrelerinde "yaklaşık" işareti `\~` olarak yazılır: Colab iki `~` arasındaki
   metni üstü çizili gösterir ("~2 GB … (~4 GB)"). Satır içi kod (`` `~` ``) etkilenmez;
   `tests/test_notebooks.py` bunu denetler.

@@ -17,6 +17,7 @@ from mozaik.cli import (
     resolve_checkpoint,
     sampling_kwargs,
     seed_everything,
+    stop_cleanly,
 )
 
 
@@ -35,6 +36,7 @@ def _complete(gen, prompt: str, args) -> None:
     print(f"[{n} bayt, {n / max(time.perf_counter() - t0, 1e-9):.0f} bayt/s]", file=sys.stderr)
 
 
+@stop_cleanly()
 def main(profile_name: str, argv: list[str] | None = None) -> None:
     profile = PROFILES[profile_name]
     parser = argparse.ArgumentParser(

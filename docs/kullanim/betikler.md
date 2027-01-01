@@ -177,6 +177,20 @@ yazılmaz; `evaluate.py` ve `generate.py` `--checkpoint-dir` ile çağrılırsa 
 Çok GPU'lu eğitimde `q` isteği bütün süreçlere iletilir. Notebook çekirdeğinde (`%run`) klavye
 betiğe ulaşmadığı için orada `q` yerine ■ kullanılır.
 
+**Durdurunca bellek:** Terminalde her betik ayrı bir süreçtir; nasıl biterse bitsin (normal, `q`,
+Ctrl+C, hata) işletim sistemi bütün RAM'i ve GPU belleğini geri alır. Colab'da betikler `%run` ile
+notebook'un kendi sürecinde çalışır. Orada notebook'un çalıştırdığı betikler (indirme, işleme,
+eğitim, değerlendirme, üretim, sohbet) ■'i kendileri yakalar:
+
+- Betiğin tuttuğu veri (model, tekrar ayıklama anahtarları, tamponlar) bırakılır ve PyTorch'un
+  önbellekte tuttuğu GPU belleği boşaltılır; normal bitişte de GPU önbelleği boşaltılır.
+- Betik `durduruldu` yazıp 130 koduyla çıkar. Notebook `SystemExit: 130` gösterir; bash
+  betikleri (`set -e`) sonraki adıma geçmez.
+
+Yakalanmayan bir durdurmada IPython hatanın kaydını saklar ve kayıt, kesilen fonksiyonların
+bütün değişkenlerini bellekte tutar. RAM'in tamamen sıfırlanması için **Çalışma zamanı → Oturumu
+yeniden başlat** yine en kesin yoldur; Drive'daki dosyalar yerinde kalır.
+
 **Yanlış checkpoint'ten devam etmeye karşı:**
 
 - Her checkpoint hem mimari yapılandırmasını (`model_config`) ve ağırlık yapısını hem de

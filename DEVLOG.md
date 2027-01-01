@@ -775,3 +775,21 @@
   olan `None` ile geri koyup forkserver (yoksa spawn) bağlamını döndürüyor. İndirmenin alt süreci ve
   işlemenin işçi havuzu bunu kullanıyor. IPython'da üç kez art arda `%run` ile denendi; test, IPython'un
   bıraktığı `__main__`'i taklit ediyor.
+
+### Colab'da durdurulan betikler belleği bırakıyor (v0.8.39, 1 Ocak 2027)
+
+- **Sorun:** Colab'da betikler `%run` ile notebook çekirdeğinin içinde çalışıyor. ■ ile durdurulan
+  bir betikte yakalanmayan `KeyboardInterrupt`'ı IPython hata kaydı olarak saklıyor. Kayıt, kesilen
+  fonksiyonların bütün değişkenlerini bellekte tutuyor; `gc.collect()` işe yaramıyor. IPython 9.19'da
+  ölçüldü: ~840 MB veri tutan bir betik durdurulunca RAM bu kadar yüksek kaldı, normal bitişte geri
+  verildi. Veri işlemede tekrar ayıklama anahtarları, üretim ve sohbette model böyle kalıyordu;
+  aynı oturumda yeniden çalıştırmak eski ve yeni veriyi birlikte tutup RAM'i doldurabilirdi. Eğitim
+  ■'i döngü içinde zaten yakalıyordu, ama PyTorch'un önbelleğindeki GPU belleği boşaltılmıyordu.
+- **Düzeltme:** `mozaik.cli.stop_cleanly` notebook'ların çalıştırdığı betiklerin `main`'ini sarar
+  (indirme, işleme, eğitim, değerlendirme, üretim, sohbet). Durdurma yakalanır, `gc.collect()` ve
+  `torch.cuda.empty_cache()` çağrılır (normal bitişte de), betik `durduruldu` yazıp 130 koduyla çıkar.
+  `SystemExit` yakalama bloğundan sonra fırlatıldığı için kesintiyi bağlam olarak taşımaz. Aynı
+  ölçümde RAM, PyTorch'un kendi yükü olan taban düzeyine döndü (~535 MB; sarmalayıcısız 1.376 MB).
+- **Neden 130:** Sıfırdan farklı kod `set -e` kullanan bash betiklerini durdurur; sıfırla çıkılsaydı
+  indirme durdurulunca işlemeye geçilirdi.
+- **Terminalde** sorun yoktu: her betik ayrı süreç, bittiğinde işletim sistemi bütün belleği alır.

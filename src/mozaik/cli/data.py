@@ -10,7 +10,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from mozaik.cli import add_common_args, seed_everything
+from mozaik.cli import RESUME_NOTE, add_common_args, seed_everything, stop_cleanly
 
 TARGETS = {
     "pilot": "pilot: ~2 GB, 50% TR / 50% EN (pilot model)",
@@ -48,6 +48,7 @@ def _gb(n: float) -> str:
     return f"{n / 1e9:.2f} GB"
 
 
+@stop_cleanly(RESUME_NOTE)
 def download_main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="1. adım: kaynakları Hugging Face'ten akışla indirir ve ham dosyalara yazar. "
@@ -129,6 +130,7 @@ def download_main(argv: list[str] | None = None) -> None:
     )
 
 
+@stop_cleanly(RESUME_NOTE)
 def process_main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="2. adım: ham dosyaları temizler, tekrarları ayıklar, train/val ayırır ve "

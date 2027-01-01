@@ -16,6 +16,7 @@ from mozaik.cli import (
     load_generator,
     resolve_checkpoint,
     seed_everything,
+    stop_cleanly,
 )
 
 
@@ -81,6 +82,7 @@ def model_device(model):
     return next(model.parameters()).device
 
 
+@stop_cleanly()
 def main(profile_name: str, argv: list[str] | None = None) -> None:
     from mozaik.eval import evaluate_tasks, measure_speed, run_chat_eval, write_report
     from mozaik.progress import tqdm

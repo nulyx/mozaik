@@ -13,6 +13,7 @@ from mozaik.cli import (
     resolve_checkpoint,
     sampling_kwargs,
     seed_everything,
+    stop_cleanly,
 )
 
 HELP = """Komutlar:
@@ -33,6 +34,7 @@ def _parse_setting(raw: str):
     return float(raw) if any(c in raw for c in ".eE") else int(raw)
 
 
+@stop_cleanly()
 def main(profile_name: str = "sft", argv: list[str] | None = None) -> None:
     from mozaik.inference import ChatSession, stop_mark
 

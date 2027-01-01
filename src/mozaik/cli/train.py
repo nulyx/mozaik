@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from mozaik.cli import PROFILES, Profile, resolve_config
+from mozaik.cli import PROFILES, RESUME_NOTE, Profile, resolve_config, stop_cleanly
 
 
 def _parser(profile: Profile) -> argparse.ArgumentParser:
@@ -150,6 +150,7 @@ def _run(cfg, plot: bool) -> dict:
             dist.destroy_process_group()
 
 
+@stop_cleanly(RESUME_NOTE)
 def main(profile_name: str, argv: list[str] | None = None) -> None:
     profile = PROFILES[profile_name]
     args = _parser(profile).parse_args(argv)
