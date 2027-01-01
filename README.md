@@ -13,7 +13,7 @@
 <br>
 
 ![Durum](https://img.shields.io/badge/durum-geliştirme-orange?style=for-the-badge)
-![Sürüm](https://img.shields.io/badge/sürüm-0.8.42-blue?style=for-the-badge)
+![Sürüm](https://img.shields.io/badge/sürüm-0.9.0-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=testler&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -30,6 +30,10 @@
 </div>
 
 ---
+
+**0.9.0** · Kaynaklar bayt bütçesine göre örneklenir. Eğitim, süreç başına belge
+konumlarını kaydeder. İndirme parçalıdır ve eski ham dosyalar okunabilir.
+[Geçiş, düşük RAM ayarları ve deneysel seçenekler](docs/egitim/optimizasyon.md)
 
 ## <img src="docs/assets/ikonlar/nedir.svg" width="26" height="26" alt=""> Mozaik nedir?
 
@@ -195,7 +199,7 @@ Hazır Colab notebook'ları: [`pilot_train`](notebooks/pilot_train.ipynb) ·
 Eğitim sırasında **`q`**'ya basın (Colab'da hücrenin ■ düğmesi, terminalde Ctrl+C da olur): son
 tamamlanan adımın checkpoint'i kaydedilir ve eğitim düzgünce kapanır. Aynı komutu yeniden
 çalıştırınca kaldığı yerden devam eder. Eğitim bitmeden de `evaluate.py` ve `generate.py`
-`--checkpoint-dir` ile çalışır; final model yoksa son checkpoint (`last.pt`) kullanılır.
+`--checkpoint-dir` ile çalışır; final model yoksa son checkpoint (`last.pt` veya `latest.json` ile gösterilen dosya) kullanılır.
 
 Eğitimde ilerleme çubuğu kalan süreyi ve canlı BPB'yi gösterir.
 

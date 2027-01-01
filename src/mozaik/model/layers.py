@@ -101,8 +101,8 @@ class CausalDWConv(nn.Module):
         if state is None:
             xs = F.pad(x.transpose(1, 2), (k - 1, 0))  # (B, D, k-1+T)
             y = F.conv1d(xs, self.weight, self.bias, groups=d).transpose(1, 2)
-            if bounds is not None:
-                y = y - self._leak(x, bounds).to(y.dtype)
+            if bounds is not None and k > 1:
+                y = self._reset_prefixes(x, y, bounds)
             tail = xs[:, :, xs.shape[2] - (k - 1) :].transpose(1, 2).contiguous()
             return y, tail
         if bounds is not None:
@@ -111,30 +111,18 @@ class CausalDWConv(nn.Module):
         y = F.conv1d(xs.transpose(1, 2), self.weight, self.bias, groups=d).transpose(1, 2)
         return y, xs[:, xs.shape[1] - (k - 1) :]
 
-    def _leak(self, x: Tensor, bounds: Boundaries) -> Tensor:
-        """What the first ``kernel - 1`` positions of each new document read from the
-        previous one; subtracting it starts every document with zero history.
-
-        Only those positions are computed: (kernel - 1)^2 / 2 multiply-adds per block
-        boundary, no full-length convolution and no host synchronization.
-        """
-        k, p = self.kernel, bounds.period
-        n = k - 1
-        if n > p:
-            raise ValueError("the kernel reaches past the previous block (kernel - 1 > period)")
+    def _reset_prefixes(self, x, y, bounds):
+        """Replace boundary outputs with zero-history convolutions, avoiding cancellation in AMP."""
         b, t, d = x.shape
+        p, n = bounds.period, self.kernel - 1
         nb = -(-t // p)
-        xb = F.pad(x, (0, 0, 0, nb * p - t)).reshape(b, nb, p, d)
-        tail = xb[:, :-1, p - n :]  # last n positions before every block boundary
-        w = self.weight[:, 0].to(x.dtype)  # (D, k); tap i reads position t - (k - 1) + i
-        rows = []
-        for i in range(n):  # position i of the new block reads lags i+1..k-1 across the boundary
-            terms = [w[:, k - 1 - lag] * tail[:, :, n + i - lag] for lag in range(i + 1, k)]
-            rows.append(torch.stack(terms).sum(0))
-        starts = bounds.starts[:, 1:nb, None, None].to(x.dtype)
-        leak = torch.stack(rows, dim=2) * starts  # (B, nb-1, n, D)
-        leak = F.pad(leak, (0, 0, 0, p - n, 1, 0))  # (B, nb, p, D)
-        return leak.reshape(b, nb * p, d)[:, :t]
+        pad = nb * p - t
+        prefixes = F.pad(x, (0, 0, 0, pad)).reshape(b, nb, p, d)[:, :, :n]
+        xs = F.pad(prefixes.reshape(b * nb, n, d).transpose(1, 2), (n, 0))
+        reset = F.conv1d(xs, self.weight, self.bias, groups=d).transpose(1, 2).reshape(b, nb, n, d)
+        full = F.pad(y, (0, 0, 0, pad)).reshape(b, nb, p, d)
+        first = torch.where(bounds.starts[:, :nb, None, None], reset, full[:, :, :n])
+        return torch.cat((first, full[:, :, n:]), 2).reshape(b, nb * p, d)[:, :t]
 
 
 class ConvBlock(nn.Module):

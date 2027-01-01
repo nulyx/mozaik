@@ -94,7 +94,14 @@ def evaluate_bpb(
     model.eval()
     per_source, per_lang, per_lang_blocks = {}, {}, {}
     layout = model.cfg.layout
-    shards = list_shards(data_dir / "validation")
+    from mozaik.data.integrity import manifest
+
+    active = manifest(data_dir)
+    shards = {
+        name: p
+        for name, p in list_shards(data_dir / "validation").items()
+        if active is None or name in active
+    }
     bar = tqdm(total=len(shards), desc="BPB", unit="kaynak", disable=quiet)
     for name, prefix in shards.items():
         bar.set_postfix_str(name)

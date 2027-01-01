@@ -1,4 +1,4 @@
-"""Download step: stream sources from the Hugging Face Hub into raw, gzipped JSONL files.
+"""Download step: stream sources from the Hugging Face Hub into compressed JSONL parts.
 
 Downloading and processing are separate steps (``scripts/data/download.py`` and
 ``scripts/data/process.py``). The raw files keep the text as it came from the source
@@ -7,7 +7,7 @@ deduplication settings without downloading again.
 
 Layout of a raw directory::
 
-    <raw_dir>/<source>.jsonl.gz    one {"text": ...} (or {"messages": [...]}) per line
+    <raw_dir>/<source>/*.jsonl.*    one {"text": ...} (or {"messages": [...]}) per line
     <raw_dir>/download.json        per source: documents, bytes, goal, exhausted
 """
 
@@ -15,10 +15,11 @@ from __future__ import annotations
 
 import gzip
 import json
-import os
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 
+from mozaik.data.integrity import atomic_json
+from mozaik.data.parts import DownloadOptions, download_parts, metadata, read_parts
 from mozaik.data.sft import SFT_SOURCES, Conversation, SftSource, stream_conversations
 from mozaik.data.sources import MB, Source, get_sources, stream_texts
 from mozaik.progress import tqdm
@@ -37,68 +38,203 @@ def _load(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"sources": {}}
 
 
-def _save(path: Path, report: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-
-
-def _write_rows(path: Path, rows: Iterator[dict]) -> None:
-    """Write to ``<path>.part`` and rename at the end, so a file is either complete or absent."""
-    part = path.with_name(path.name + ".part")
-    with gzip.open(part, "wt", encoding="utf-8", compresslevel=5) as f:
-        for row in rows:
-            f.write(json.dumps(row, ensure_ascii=False) + "\n")
-    os.replace(part, path)
-
-
 def download_pretraining(
-    raw_dir: str | Path,
-    target: str = "pilot",
-    source_names: list[str] | None = None,
-    text_streams: TextStreams | None = None,
-    validation_bytes: int = 1 * MB,
-    overfetch: float = DEFAULT_OVERFETCH,
-    force: bool = False,
-    quiet: bool = False,
-    isolate: bool | None = None,
-) -> dict:
-    """Stream ``(target bytes + validation bytes) x overfetch`` of raw text per source.
+    raw_dir,
+    target="pilot",
+    source_names=None,
+    text_streams=None,
+    validation_bytes=MB,
+    overfetch=DEFAULT_OVERFETCH,
+    force=False,
+    quiet=False,
+    isolate=None,
+    options=None,
+    on_ready=None,
+):
+    opts = options or DownloadOptions(retries=0 if text_streams else 3)
+    return _download(
+        raw_dir,
+        target,
+        get_sources(source_names, target),
+        text_streams or stream_texts,
+        overfetch,
+        force,
+        quiet,
+        text_streams is None if isolate is None else isolate,
+        opts,
+        validation_bytes,
+        on_ready,
+    )
 
-    Sources whose raw file already exists are skipped (unless ``force``), so an
-    interrupted download can be restarted. With ``isolate`` (the default for the real
-    Hugging Face streams) every source is downloaded in a process of its own: the memory the
-    streaming libraries keep is given back when the source ends, instead of piling up.
-    ``text_streams`` must then be picklable (a module-level function).
-    """
+
+def download_sft(
+    raw_dir,
+    source_names=None,
+    conversation_streams=None,
+    overfetch=1.2,
+    force=False,
+    quiet=False,
+    options=None,
+):
+    sources = [s for s in SFT_SOURCES if not source_names or s.name in source_names]
+    return _download(
+        raw_dir,
+        "sft",
+        sources,
+        conversation_streams or stream_conversations,
+        overfetch,
+        force,
+        quiet,
+        False,
+        options or DownloadOptions(),
+        0,
+        None,
+    )
+
+
+def _download(
+    raw_dir,
+    target,
+    sources,
+    streams,
+    overfetch,
+    force,
+    quiet,
+    isolate,
+    opts,
+    validation_bytes,
+    on_ready,
+):
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import nullcontext
+    from threading import Event
+
+    from mozaik.data.parallel import available_memory
+
     raw_dir = Path(raw_dir)
     raw_dir.mkdir(parents=True, exist_ok=True)
-    report_path = raw_dir / "download.json"
-    report = _load(report_path)
+    path = raw_dir / "download.json"
+    report = _load(path)
+    if len({s.name for s in sources}) != len(sources) or not sources or overfetch <= 0:
+        raise ValueError("Expected distinct sources and positive overfetch")
+    stop = Event()
     report.update(target=target, overfetch=overfetch)
-    streams = text_streams or stream_texts
-    if isolate is None:
-        isolate = text_streams is None
+    chat = target == "sft"
+    budget = min(
+        available_memory(), int(opts.ram_gb * 2**30) if opts.ram_gb else available_memory()
+    )
+    workers = max(1, min(opts.workers, budget // (1024**3)))
 
-    outer = tqdm(get_sources(source_names, target), desc="indirme", unit="kaynak", disable=quiet)
-    for source in outer:
-        outer.set_postfix_str(source.name)
-        path = raw_path(raw_dir, source.name)
-        if path.exists() and not force:
-            continue
-        goal = int((source.target_bytes(target) + validation_bytes) * overfetch)
-        args = (path, source.name, goal, streams, quiet)
-        if isolate:
-            stats = _in_own_process(
-                _download_text_source, args, source.name, source.lang, goal, path, quiet
+    def download(source):
+        if stop.is_set():
+            return None
+        name = source.name
+        root = raw_dir / name
+        if not force and not (root / "progress.json").exists():
+            cached = report["sources"].get(name)
+            if (root / "manifest.json").exists():
+                # The parent may have stopped after the child published its manifest.
+                state = metadata(root / "manifest.json")
+                if state.get("complete"):
+                    if (
+                        cached
+                        and "error" not in cached
+                        and cached.get("generation") == state["generation"]
+                    ):
+                        return cached
+                    return _completed_stats(source, state, chat)
+            elif raw_path(raw_dir, name).exists():
+                return cached
+        goal = (
+            int(source.take * overfetch)
+            if chat
+            else int(
+                (source.target_bytes(target) + validation_bytes)
+                * (1 if opts.adaptive else overfetch)
             )
-            if "error" in stats:  # the child does not print: a notebook may not show its output
-                tqdm.write(f"HATA {source.name}: {stats['error']}")
-        else:
-            stats = _download_text_source(*args)
-        report["sources"][source.name] = stats
-        _save(report_path, report)
-    _save(report_path, report)
+        )
+        args = (root, name, goal, streams, quiet, opts, force, chat)
+        if isolate:
+            return _in_own_process(
+                _download_source,
+                args,
+                name,
+                source.lang,
+                goal,
+                raw_path(raw_dir, name),
+                quiet,
+                stop,
+            )
+        return _download_source(*args)
+
+    # Consume in registry order even if later sources finish first.
+    with ThreadPoolExecutor(workers) if workers > 1 or on_ready else nullcontext() as pool:
+        jobs = [pool.submit(download, s) for s in sources] if pool else []
+        try:
+            outer = tqdm(sources, desc="indirme", unit="kaynak", disable=quiet)
+            for i, source in enumerate(outer):
+                name = source.name
+                outer.set_postfix_str(name)
+                stats = jobs[i].result() if jobs else download(source)
+                if stats:
+                    report["sources"][name] = stats
+                    if "error" in stats:
+                        tqdm.write(f"HATA {name}: {stats['error']}")
+                atomic_json(path, report)
+                if on_ready and (not stats or "error" not in stats):
+                    on_ready(name)
+        finally:
+            stop.set()
+            for job in jobs:
+                job.cancel()
     return report
+
+
+def _completed_stats(source, state, chat):
+    stats = dict(
+        lang=source.lang,
+        bytes=state["size"],
+        exhausted=state["exhausted"],
+        revision=state["revision"],
+        generation=state["generation"],
+    )
+    stats["conversations" if chat else "docs"] = state["count"]
+    stats["goal" if chat else "goal_bytes"] = state["limit"]
+    return stats
+
+
+def _download_source(root, name, goal, streams, quiet, opts, force, chat):
+    import time
+
+    source = next(s for s in SFT_SOURCES if s.name == name) if chat else get_sources([name])[0]
+    stats = dict(lang=source.lang, exhausted=True, bytes=0)
+    if chat:
+        stats.update(conversations=0, goal=goal)
+    else:
+        stats.update(docs=0, goal_bytes=goal)
+    bar = (
+        _CountingBar(_shared_progress)
+        if _shared_progress is not None
+        else tqdm(
+            total=goal,
+            desc=name,
+            unit="konuşma" if chat else "B",
+            unit_scale=True,
+            leave=False,
+            disable=quiet,
+        )
+    )
+    try:
+        start = time.monotonic()
+        state = download_parts(root, source, goal, streams, bar, opts, force, chat)
+        stats = _completed_stats(source, state, chat)
+        if state["revision"]:
+            stats["bytes_per_s"] = state["size"] / max(0.001, time.monotonic() - start)
+    except Exception as exc:
+        stats["error"] = f"{type(exc).__name__}: {exc}"[:500]
+    finally:
+        bar.close()
+    return stats
 
 
 # In a download process of its own: the byte counter its parent draws the progress bar from.
@@ -112,6 +248,10 @@ def _report_progress_to(counter) -> None:
 
 
 class _CountingBar:
+    @property
+    def n(self):
+        return self.counter.value
+
     """Stands in for a progress bar in a child process: it only counts, the parent draws."""
 
     def __init__(self, counter) -> None:
@@ -124,37 +264,11 @@ class _CountingBar:
         pass
 
 
-def _download_text_source(
-    path: Path, name: str, goal: int, streams: TextStreams, quiet: bool
-) -> dict:
-    """Download one source into ``path``; returns its stats (runs in a child process too)."""
-    source = get_sources([name])[0]
-    stats = {"lang": source.lang, "docs": 0, "bytes": 0, "goal_bytes": goal, "exhausted": True}
-    if _shared_progress is not None:
-        bar = _CountingBar(_shared_progress)
-    else:
-        bar = tqdm(total=goal, desc=name, unit="B", unit_scale=True, leave=False, disable=quiet)
-
-    def rows() -> Iterator[dict]:
-        for text in streams(source):
-            n = len(text.encode("utf-8"))
-            stats["docs"] += 1
-            stats["bytes"] += n
-            bar.update(n)
-            yield {"text": text}
-            if stats["bytes"] >= goal:
-                stats["exhausted"] = False
-                return
-
-    _download_one(path, rows, stats, bar, name)
-    return stats
-
-
 PROGRESS_POLL = 0.5  # seconds between progress bar updates from a download process
 
 
 def _in_own_process(
-    fn, args: tuple, name: str, lang: str, goal: int, path: Path, quiet: bool = False
+    fn, args: tuple, name: str, lang: str, goal: int, path: Path, quiet: bool = False, stop=None
 ) -> dict:
     """Run ``fn(*args)`` in a new process, which gives all its memory back when it ends.
 
@@ -180,6 +294,8 @@ def _in_own_process(
     try:
         future = pool.submit(fn, *args)
         while not future.done():
+            if stop is not None and stop.is_set():
+                raise KeyboardInterrupt
             wait([future], timeout=PROGRESS_POLL)
             bar.update(counter.value - bar.n)
         return future.result()
@@ -214,63 +330,10 @@ def _end_workers(pool) -> None:
             process.join()
 
 
-def _download_one(path: Path, rows, stats: dict, bar, name: str) -> None:
-    """Write one source; on any error keep going with the next source and record why."""
-    try:
-        _write_rows(path, rows())
-    except Exception as exc:  # network, missing config, bad file: one source must not stop the rest
-        path.with_name(path.name + ".part").unlink(missing_ok=True)
-        stats["error"] = f"{type(exc).__name__}: {exc}"[:500]
-        if _shared_progress is None:  # in a download process of its own the parent reports it
-            tqdm.write(f"HATA {name}: {stats['error']}")
-    finally:
-        bar.close()
-
-
-def download_sft(
-    raw_dir: str | Path,
-    source_names: list[str] | None = None,
-    conversation_streams: ConversationStreams | None = None,
-    overfetch: float = 1.2,
-    force: bool = False,
-    quiet: bool = False,
-) -> dict:
-    """Stream ``take x overfetch`` conversations per SFT source into raw files."""
-    raw_dir = Path(raw_dir)
-    raw_dir.mkdir(parents=True, exist_ok=True)
-    report_path = raw_dir / "download.json"
-    report = _load(report_path)
-    report.update(target="sft", overfetch=overfetch)
-    streams = conversation_streams or stream_conversations
-    sources = [s for s in SFT_SOURCES if not source_names or s.name in source_names]
-
-    outer = tqdm(sources, desc="indirme", unit="kaynak", disable=quiet)
-    for source in outer:
-        outer.set_postfix_str(source.name)
-        path = raw_path(raw_dir, source.name)
-        if path.exists() and not force:
-            continue
-        goal = int(source.take * overfetch)
-        stats = {"lang": source.lang, "conversations": 0, "goal": goal, "exhausted": True}
-        bar = tqdm(total=goal, desc=source.name, unit="konuşma", leave=False, disable=quiet)
-
-        def rows(source=source, stats=stats, bar=bar, goal=goal) -> Iterator[dict]:
-            for conv in streams(source):
-                stats["conversations"] += 1
-                bar.update(1)
-                yield {"messages": conv}
-                if stats["conversations"] >= goal:
-                    stats["exhausted"] = False
-                    return
-
-        _download_one(path, rows, stats, bar, source.name)
-        report["sources"][source.name] = stats
-        _save(report_path, report)
-    _save(report_path, report)
-    return report
-
-
 def read_raw(raw_dir: str | Path, name: str) -> Iterator[dict]:
+    if (Path(raw_dir) / name / "manifest.json").exists():
+        yield from read_parts(Path(raw_dir) / name)
+        return
     path = raw_path(raw_dir, name)
     if not path.exists():
         raise FileNotFoundError(f"{path} yok: önce scripts/data/download.py çalıştırın")
@@ -282,17 +345,30 @@ def read_raw(raw_dir: str | Path, name: str) -> Iterator[dict]:
 
 def raw_texts(raw_dir: str | Path) -> TextStreams:
     """A ``text_streams`` callable for :func:`~mozaik.data.prepare.prepare_pretraining`."""
-    return lambda source: (row["text"] for row in read_raw(raw_dir, source.name))
+
+    def stream(source):
+        return (row["text"] for row in read_raw(raw_dir, source.name))
+
+    stream.raw_dir = Path(raw_dir)
+    return stream
 
 
 def raw_conversations(raw_dir: str | Path) -> ConversationStreams:
     """A ``conversation_streams`` callable for :func:`~mozaik.data.prepare.prepare_sft`."""
-    return lambda source: (row["messages"] for row in read_raw(raw_dir, source.name))
+
+    def stream(source):
+        return (row["messages"] for row in read_raw(raw_dir, source.name))
+
+    stream.raw_dir = Path(raw_dir)
+    return stream
 
 
 def available_sources(raw_dir: str | Path) -> list[str]:
     """Names of sources with a complete raw file."""
-    return sorted(p.name.removesuffix(".jsonl.gz") for p in Path(raw_dir).glob("*.jsonl.gz"))
+    return sorted(
+        {p.name.removesuffix(".jsonl.gz") for p in Path(raw_dir).glob("*.jsonl.gz")}
+        | {p.parent.name for p in Path(raw_dir).glob("*/manifest.json")}
+    )
 
 
 def expected_sources(target: str) -> list[str]:

@@ -13,7 +13,7 @@
 <br>
 
 ![Status](https://img.shields.io/badge/status-in_development-orange?style=for-the-badge)
-![Version](https://img.shields.io/badge/version-0.8.42-blue?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.9.0-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -25,6 +25,10 @@
 > comments and docstrings, and all script options are in English.
 
 ---
+
+**0.9.0** · The sampler tracks text bytes per source and saves document offsets per process.
+Downloads use resumable parts. Legacy raw files remain readable.
+[Migration, low-memory settings and experimental options (in Turkish)](docs/egitim/optimizasyon.md)
 
 ## What is Mozaik?
 

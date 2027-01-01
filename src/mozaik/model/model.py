@@ -106,7 +106,12 @@ class MozaikModel(nn.Module):
         return self.lm_head(y)
 
     def forward(
-        self, ids: Tensor, return_mtp: bool = False
+        self,
+        ids: Tensor,
+        return_mtp: bool = False,
+        *,
+        packed: bool | None = None,
+        segments: list[int] | None = None,
     ) -> Tensor | tuple[Tensor, list[Tensor]]:
         """``ids``: (B, T) with T a multiple of the block size -> logits (B, T, vocab).
 
@@ -121,12 +126,22 @@ class MozaikModel(nn.Module):
         x = self.embed(ids)
         starts = document_starts(ids, self.cfg.block_size)
         doc_mask = doc_starts = None
-        if _has_later_starts(starts):
-            doc_mask = _mask_from_starts(starts)
+        if packed is None:
+            packed = _has_later_starts(starts)
+        if packed:
+            if segments is None:
+                doc_mask = _mask_from_starts(starts)
             doc_starts = starts.clone()
             doc_starts[:, 0] = False  # position 0 already starts from scratch
         u_enc, blocks = self.encoder(x, doc_starts)
-        h = self.global_model(blocks, attn_mask=doc_mask)
+        if segments is not None:
+            # Each contiguous document runs causal SDPA independently. RoPE restarts at zero.
+            chunks = blocks.flatten(0, 1).split(segments)
+            h = torch.cat([self.global_model(chunk[None]) for chunk in chunks], 1).reshape_as(
+                blocks
+            )
+        else:
+            h = self.global_model(blocks, attn_mask=doc_mask)
         y = self.decoder(h, u_enc, x, doc_starts)
         logits = self.logits_from_features(y)
         if not return_mtp:
@@ -169,16 +184,22 @@ def training_loss(
     z_loss_weight: float = 0.0,
     mtp_logits: list[Tensor] | None = None,
     mtp_weight: float = 0.0,
-) -> tuple[Tensor, Tensor, Tensor]:
+    return_byte_stats: bool = False,
+) -> tuple[Tensor, Tensor, Tensor] | tuple[Tensor, Tensor, Tensor, Tensor, Tensor]:
     """Training objective combining cross-entropy, optional z-loss, and optional MTP loss.
 
     Returns ``(total_loss, ce_loss, num_targets)`` so callers backpropagate ``total_loss``
-    while logging pure ``ce_loss`` (for exact BPB comparability).
+    while logging pure ``ce_loss``. With return_byte_stats append text NLL and byte count.
     """
     base_mask = default_loss_mask(targets) if mask is None else mask.bool()
     logits_f = logits.float()
     flat_logits = logits_f.reshape(-1, logits_f.shape[-1])
-    flat_ce = F.cross_entropy(flat_logits, targets.reshape(-1).long(), reduction="none")
+    target = targets.reshape(-1).long()
+    if z_loss_weight > 0:
+        log_z = torch.logsumexp(flat_logits, dim=-1)
+        flat_ce = log_z - flat_logits.gather(1, target[:, None]).squeeze(1)
+    else:
+        flat_ce = F.cross_entropy(flat_logits, target, reduction="none")
     flat_mask = base_mask.reshape(-1).to(flat_ce.dtype)
     n = flat_mask.sum()
     denom = n.clamp(min=1)
@@ -186,7 +207,6 @@ def training_loss(
     total = ce_loss
 
     if z_loss_weight > 0.0:
-        log_z = torch.logsumexp(flat_logits, dim=-1)
         z_loss = (log_z.pow(2) * flat_mask).sum() / denom
         total = total + z_loss_weight * z_loss
 
@@ -208,6 +228,9 @@ def training_loss(
             mtp_count = mtp_count + (m_n > 0).to(mtp_count.dtype)
         total = total + mtp_weight * mtp_sum / mtp_count.clamp(min=1.0)
 
+    if return_byte_stats:
+        real = base_mask.flatten() & (target < 256)
+        return total, ce_loss, n, (flat_ce.detach() * real).sum(), real.sum()
     return total, ce_loss, n
 
 

@@ -73,9 +73,10 @@ python scripts/data/process.py  --target sft       # → data/sft
 ### 1. `download.py`: indirme
 
 Kaynakları Hugging Face'ten **akışla** okur (veri setinin tamamını indirmez), yalnızca metin
-alanlarını alır ve `<raw-dir>/<kaynak>.jsonl.gz` dosyalarına yazar. Temizlik ve tekrar ayıklama veriyi
-azaltacağı için hedefin `--overfetch` katı kadar indirir. Dosyası tamamlanmış kaynaklar atlanır;
-yarım kalan dosya `.part` olarak kalır ve bir sonraki çalıştırmada baştan yazılır.
+alanlarını alır ve `<raw-dir>/<kaynak>/` altında sıkıştırılmış JSONL parçalarına yazar.
+Tamamlanan kaynaklar atlanır. Yarım kalan indirme son doğrulanmış parçadan sürer.
+Önceden okunmuş satırlar sıralı akışlarda tekrar okunabilir. [Optimizasyon kılavuzu](../egitim/optimizasyon.md)
+sıkıştırma, kaynak sürümü, zaman aşımı ve düşük RAM ayarlarını açıklar.
 
 | Seçenek | Anlamı |
 |---|---|
@@ -83,6 +84,9 @@ yarım kalan dosya `.part` olarak kalır ve bir sonraki çalıştırmada baştan
 | `--raw-dir` | **Ham verinin yazılacağı klasör** (varsayılan `data/raw/<target>`); ör. Drive |
 | `--sources` | Virgülle ayrılmış kaynak adları; boşsa hepsi |
 | `--overfetch` | Hedefin kaç katı indirileceği (varsayılan 1,4; SFT 1,2) |
+| `--download-workers`, `--max-ram-gb` | Eşzamanlı kaynak sayısı ve işçi seçimi için RAM bütçesi |
+| `--part-mib`, `--compression`, `--compression-level` | Varsayılanlar 64 MiB, gzip ve 1. Zstd de desteklenir. |
+| `--adaptive-overfetch`, `--process-to` | Ön eğitimde kabul oranından hedef hesapla veya biten kaynakları verilen dizine işle |
 | `--force` | Ham dosyası olan kaynakları yeniden indir |
 
 İlerleme: dış çubuk biten kaynakları sayar ve o an inen kaynağın adını gösterir. İç çubuk o
@@ -90,15 +94,14 @@ kaynağın inen baytını hedefe karşı (SFT'de konuşma sayısını) hız ve k
 Ön eğitim verisinde her kaynak ayrı bir süreçte iner, ama iç çubuk da notebook'un (ya da
 terminalin) kendi sürecinde çizilir; Colab'da `%run` ile yerinde ve canlı güncellenir.
 Bir kaynak hata verirse `HATA <kaynak>: …` satırı anında yazılır, diğer kaynaklar inmeye devam
-eder. Ctrl+C / ■ indirmeyi hemen durdurur; yarım kalan kaynak bir sonraki çalıştırmada baştan
-iner, bitmiş kaynaklar atlanır.
+eder. Ctrl+C / ■ sonrasında tamamlanan parçalar korunur.
 
 ### 2. `process.py`: işleme
 
 İnternet gerekmez; yalnızca `--raw-dir`'deki ham dosyaları okur. Ön eğitim verisinde metni
 temizler, birebir tekrarları ayıklar, her kaynaktan ~1 MB'ı doğrulamaya ayırır ve
 `uint8` bayt + `uint64` dizin dosyalarına yazar. SFT'de konuşmaları denetler, tekrarları ve 24.576
-baytı aşanları ayıklar, kimlik setini ekler ve %2'sini doğrulamaya ayırır. Eğitimde blok düzenine
+baytı aşanları ayıklar, %2'sini doğrulamaya ayırır ve kimlik setini yalnızca eğitime ekler. Eğitimde blok düzenine
 dizilince bağlama sığmayan konuşmalar ayrıca elenir (kelime sınırlı bloklarda 24.576, sabit
 bloklarda 16.384 konum).
 
@@ -109,7 +112,7 @@ bloklarda 16.384 konum).
 | `--data-dir` | **Eğitim verisinin yazılacağı klasör** (varsayılan `data/<target>`); ör. Drive |
 | `--sources` | Virgülle ayrılmış kaynak adları; boşsa indirilmiş olanların hepsi |
 | `--validation-bytes` | Kaynak başına ayrılan doğrulama metni (varsayılan 1 MB) |
-| `--workers` | Temizleme ve tekrar ayıklama için süreç sayısı. Varsayılan: bütün çekirdekler. `--workers N` N çekirdekle sınırlar (ör. başka işlerin de çalıştığı bir sunucuda); çekirdek sayısından büyükse uyarı verip çekirdek sayısını kullanır. Çıktı süreç sayısından bağımsız, birebir aynı. Yalnızca ön eğitim verisi. |
+| `--workers` | Temizleme ve tekrar ayıklama için süreç sayısı. İşçi sayısı çekirdek sayısına ve kullanılabilir RAM'e göre sınırlanır. Çıktı süreç sayısından bağımsız, birebir aynı. Yalnızca ön eğitim verisi. |
 | `--identity-count` | SFT için kimlik konuşması sayısı (varsayılan 1.500) |
 | `--force` | Tamamlanmış kaynakları yeniden işle |
 
@@ -118,18 +121,19 @@ işlemek için gereken iki komutu yazar (`download.py --force --overfetch 2.0`, 
 
 ```
 data/raw/pilot/
-├── fineweb2_hq_tr.jsonl.gz     # ham metin, satır başına bir belge
+├── fineweb2_hq_tr/             # manifest.json ve sıkıştırılmış JSONL parçaları
 ├── ...
 └── download.json               # kaynak başına indirilen belge ve bayt, kaynak bitti mi
 
 data/pilot/
-├── fineweb2_hq_tr.bin / .idx   # train: baytlar ve belge sınırları
+├── fineweb2_hq_tr.bin / .idx   # eğitim baytları ve belge sınırları
+├── fineweb2_hq_tr.blocks / .bidx / .hash
 ├── ...
 ├── validation/                 # val: her kaynaktan ~1 MB
 └── report.json                 # kaynak başına dil, belge, bayt, görülecek bayt
 ```
 
-SFT'de: `train.jsonl`, `validation.jsonl`, `report.json`.
+SFT'de `train.jsonl` ve `validation.jsonl` yanında `.ids`, `.mask`, `.offsets` ve `report.json` üretilir.
 
 ## Eğitim: `pilot/train.py`, `base/train.py`, `sft/train.py`
 
@@ -174,12 +178,12 @@ doğrulama BPB (adım 3000): TR 1.398 · EN 1.412 · toplam 1.405
 
 | Nerede | Nasıl | Ne olur |
 |---|---|---|
-| Terminal | **`q`** (Enter gerekmez) | O adım biter, `last.pt` ve `step_XXXXXX.pt` kaydedilir, eğitim kapanır |
+| Terminal | **`q`** (Enter gerekmez) | O adım biter, `step_XXXXXX.pt` kaydedilir ve son kayıt işaretçisi yenilenir, eğitim kapanır |
 | Colab (`%run`) | Hücrenin **■** düğmesi | Son tamamlanan adımın checkpoint'i kaydedilir |
 | Terminal | **Ctrl+C** | Aynı: son tamamlanan adım kaydedilir |
 
 Aynı komut yeniden çalıştırılınca son checkpoint'ten devam eder. Durdurulan eğitimde final model
-yazılmaz; `evaluate.py` ve `generate.py` `--checkpoint-dir` ile çağrılırsa `last.pt`'yi kullanır.
+yazılmaz; `evaluate.py` ve `generate.py` `--checkpoint-dir` ile çağrılırsa `last.pt` veya `latest.json` ile son kaydı bulur.
 Çok GPU'lu eğitimde `q` isteği bütün süreçlere iletilir. Notebook çekirdeğinde (`%run`) klavye
 betiğe ulaşmadığı için orada `q` yerine ■ kullanılır.
 
@@ -218,7 +222,7 @@ yeniden başlat** yine en kesin yoldur; Drive'daki dosyalar yerinde kalır.
 ```
 checkpoints/pilot/
 ├── mozaik-20m-base.pt     # final model (SFT: mozaik-150m-chat.pt)
-├── last.pt                # en son tam checkpoint (devam için)
+├── last.pt                # sabit bağlantı, desteklenmezse latest.json
 ├── step_XXXXXX.pt         # son 3 adım checkpoint'i
 ├── log.jsonl              # 10 adımda bir: ortalama kayıp ve bpb, her adımın kaybı, gradyan normu, lr, hız;
 │                          # doğrulama BPB'si (kaynak ve dil)

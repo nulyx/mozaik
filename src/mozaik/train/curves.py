@@ -96,7 +96,9 @@ def plot_curves(out_dir: str | Path, path: str | Path | None = None) -> Path | N
     path = Path(path or Path(out_dir) / "curves.png")
     fig, axes = plt.subplots(1, 2, figsize=(14, 4))
     if train_rows:
-        steps, values, raw = step_losses(train_rows)
+        steps, values, raw = step_losses(
+            [{**r, "losses": r["text_losses"]} if "text_losses" in r else r for r in train_rows]
+        )
         bpb = [v / LN2 for v in values]
         if any(raw):  # a gap (nan) where older rows logged no single steps
             raw_bpb = [b if is_raw else math.nan for b, is_raw in zip(bpb, raw, strict=True)]
@@ -112,7 +114,7 @@ def plot_curves(out_dir: str | Path, path: str | Path | None = None) -> Path | N
         )
         axes[0].plot(
             [r["step"] for r in train_rows],
-            [r.get("bpb", r["loss"] / LN2) for r in train_rows],
+            [r.get("text_bpb", r.get("bpb", r["loss"] / LN2)) for r in train_rows],
             color="tab:blue",
             linewidth=0.9,
             alpha=0.75,  # lets the moving average below show through

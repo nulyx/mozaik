@@ -35,9 +35,32 @@ def available_cores() -> int:
         return os.cpu_count() or 1
 
 
-def resolve_workers(requested: int | None) -> int:
+def available_memory():
+    from pathlib import Path
+
+    try:
+        mem = next(
+            line
+            for line in Path("/proc/meminfo").read_text().splitlines()
+            if line.startswith("MemAvailable:")
+        )
+        free = int(mem.split()[1]) * 1024
+        root = Path("/sys/fs/cgroup")
+        if (root / "memory.max").is_file() and (root / "memory.max").read_text().strip() != "max":
+            free = min(
+                free,
+                int((root / "memory.max").read_text()) - int((root / "memory.current").read_text()),
+            )
+        return max(0, free)
+    except (OSError, ValueError, StopIteration):
+        return 1024**3
+
+
+def resolve_workers(requested: int | None, ram_bytes=None) -> int:
     """``None``: every available core. More than available: warn and use every core."""
     cores = available_cores()
+    if ram_bytes is not None:
+        cores = min(cores, max(1, ram_bytes // (1024 * 2**20)))
     if requested is None:
         return cores
     if requested < 1:
@@ -97,7 +120,7 @@ def _batches(texts: Iterable[str]) -> Iterator[tuple[list[str], int]]:
     size = 0
     for t in texts:
         batch.append(t)
-        size += len(t)
+        size += max(sys.getsizeof(t), len(t.encode("utf-8")))
         if len(batch) >= BATCH_DOCS or size >= BATCH_BYTES:
             yield batch, size
             batch, size = [], 0
@@ -125,11 +148,12 @@ def prepared_stream(
         return
     pending: deque = deque()
     queued = 0
+    limit = min(IN_FLIGHT_BYTES, max(8 * 2**20, available_memory() // 32))
     try:
         for batch, size in _batches(texts):
             pending.append((executor.submit(prepare_batch, batch, gutenberg, synthetic), size))
             queued += size
-            while len(pending) > workers and queued >= IN_FLIGHT_BYTES:
+            while pending and (len(pending) >= 2 * workers or queued >= limit):
                 future, done = pending.popleft()
                 queued -= done
                 yield from future.result()

@@ -10,13 +10,13 @@ boundary. The loader is numpy-only; the trainer converts batches to tensors.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
+from mozaik.data.integrity import manifest
 from mozaik.data.shards import ShardReader, list_shards
 from mozaik.tokenizer.constants import PAD_ID
 from mozaik.tokenizer.layout import DEFAULT_LAYOUT, BlockLayout
@@ -32,6 +32,7 @@ class MixtureEntry:
     name: str
     reader: ShardReader
     weight: float
+    lang: str = "?"
 
 
 def load_mixture(
@@ -46,11 +47,17 @@ def load_mixture(
     shards = list_shards(directory)
     if not shards:
         raise FileNotFoundError(f"no shards (*.idx) in {directory}")
-    if weights is None:
-        report = directory / "report.json"
-        if report.exists():
-            info = json.loads(report.read_text(encoding="utf-8")).get("sources", {})
-            weights = {k: float(v.get("seen_bytes", v.get("bytes", 0))) for k, v in info.items()}
+    info = manifest(directory)
+    if info is not None:
+        missing = set(info) - set(shards)
+        if missing:
+            raise FileNotFoundError(f"Missing shards: {sorted(missing)}")
+        shards = {k: v for k, v in shards.items() if k in info}
+        if weights is None:
+            weights = {
+                k: float(v.get("weight", v.get("seen_bytes", v.get("bytes", 0))))
+                for k, v in info.items()
+            }
     entries = []
     for name, prefix in shards.items():
         reader = ShardReader(prefix)
@@ -58,7 +65,9 @@ def load_mixture(
             continue
         w = (weights or {}).get(name, float(reader.num_bytes))
         if w > 0:
-            entries.append(MixtureEntry(name, reader, w))
+            entries.append(
+                MixtureEntry(name, reader, w, (info or {}).get(name, {}).get("lang", "?"))
+            )
     return entries
 
 
@@ -76,7 +85,12 @@ def measure_expansion(
         used, pos = 0, 0
         for i in range(len(e.reader)):
             doc = e.reader[i]
-            pos += layout.document_length(doc, len(doc))
+            lengths = e.reader.lengths(i, layout)
+            pos += (
+                len(lengths) * layout.size
+                if lengths is not None
+                else layout.document_length(doc, len(doc))
+            )
             used += len(doc)
             if used >= max_bytes:
                 break
@@ -105,83 +119,111 @@ class PretrainStream:
         seed: int = 0,
         rank: int = 0,
         layout: BlockLayout = DEFAULT_LAYOUT,
+        world_size: int = 1,
     ):
-        if seq_len % layout.size:
-            raise ValueError("seq_len must be a multiple of the block size")
-        self.layout = layout
-        self.entries = entries
-        self.seq_len = seq_len
-        self.rng = np.random.default_rng([seed, rank])
-        w = np.asarray([e.weight for e in entries], dtype=np.float64)
-        self.probs = w / w.sum()
-        self._orders = [self.rng.permutation(len(e.reader)) for e in entries]
-        self._positions = [0] * len(entries)
-        self._buffer = np.zeros(0, dtype=np.uint16)
+        if seq_len <= 0 or seq_len % layout.size:
+            raise ValueError("seq_len must be a positive multiple of the block size")
+        if not entries or any(len(e.reader) < world_size for e in entries):
+            raise ValueError("Need at least one document per rank in each active source")
+        self.layout, self.entries, self.seq_len = layout, entries, seq_len
+        self.seed, self.rank, self.world = seed, rank, world_size
         self.docs_per_source = [0] * len(entries)
+        self.bytes_per_source = [0] * len(entries)
+        self._orders = {}
+        self._doc = None
+        self._buffer = np.empty(0, np.uint16)
+        self.set_weights({})
 
-    def set_weights(self, weights: dict[str, float]) -> None:
-        """Update source sampling probabilities in place (e.g. for WSD cooldown)."""
-        w = np.asarray(
-            [max(float(weights.get(e.name, e.weight)), 0.0) for e in self.entries], dtype=np.float64
-        )
-        if w.sum() <= 0:
-            raise ValueError("cooldown weights must have a positive sum")
+    def set_weights(self, weights):
+        w = np.array([max(0.0, weights.get(e.name, e.weight)) for e in self.entries])
+        if not w.sum():
+            raise ValueError("weights must have a positive sum")
         self.probs = w / w.sum()
+        self._cost = np.divide(1.0, self.probs, out=np.full(len(w), np.inf), where=self.probs > 0)
+        self._clock = np.where(w > 0, 0.0, np.inf)
 
-    def _next_index(self) -> tuple[int, int]:
-        k = int(self.rng.choice(len(self.entries), p=self.probs))
-        if self._positions[k] >= len(self._orders[k]):
-            self._orders[k] = self.rng.permutation(len(self.entries[k].reader))
-            self._positions[k] = 0
-        i = int(self._orders[k][self._positions[k]])
-        self._positions[k] += 1
+    def _next_index(self):
+        # Weighted fair queuing in raw bytes. Each source has a reproducible epoch permutation.
+        k = int(self._clock.argmin())
+        n = len(self.entries[k].reader)
+        epoch, pos = divmod(
+            self.docs_per_source[k], len(range(self.rank % self.world, n, self.world))
+        )
+        if k not in self._orders or self._orders[k][0] != epoch:
+            rng = np.random.default_rng([self.seed, k, epoch, self.rank if self.world == 1 else 0])
+            order = np.arange(n, dtype=np.int32 if n < 2**31 else np.int64)
+            rng.shuffle(order)
+            self._orders[k] = (
+                epoch,
+                order[self.rank :: self.world].copy() if self.world > 1 else order,
+            )
+        i = int(self._orders[k][1][pos])
         self.docs_per_source[k] += 1
+        offsets = self.entries[k].reader.offsets
+        self._clock[k] += int(offsets[i + 1] - offsets[i]) * self._cost[k]
         return k, i
 
-    def _next_doc(self) -> np.ndarray:
-        k, i = self._next_index()
-        return self.entries[k].reader[i]
+    def _open(self, k, i, offset=0):
+        reader = self.entries[k].reader
+        self._doc = (k, i, offset)
+        self._buffer = self.layout.document(reader[i], reader.lengths(i, self.layout))[offset:]
 
-    def skip(self, n: int) -> None:
-        """Advance by ``n`` sequences without building them (to resume training).
+    def state_dict(self):
+        return dict(
+            docs=self.docs_per_source.copy(),
+            counts=self.bytes_per_source.copy(),
+            clock=self._clock.tolist(),
+            weights=self.probs.tolist(),
+            doc=self._doc,
+            rank=self.rank,
+            world=self.world,
+            seed=self.seed,
+        )
 
-        Fixed blocks need only document lengths from the index; word-bounded blocks read each
-        document to find its block ends (~40 MB/s). Afterwards the stream yields exactly what
-        it would have yielded after ``n`` sequences.
-        """
-        remaining = n * self.seq_len
-        while remaining > 0:
-            if len(self._buffer):
-                take = min(len(self._buffer), remaining)
-                self._buffer = self._buffer[take:]
-                remaining -= take
-                continue
-            k, i = self._next_index()
-            reader = self.entries[k].reader
-            num_bytes = int(reader.offsets[i + 1] - reader.offsets[i])
-            data = reader[i] if self.layout.is_word else None
-            length = self.layout.document_length(data, num_bytes)
-            if length <= remaining:
-                remaining -= length
-            else:
-                doc = data if data is not None else reader[i]
-                self._buffer = document_ids(doc, self.layout)[remaining:]
-                remaining = 0
+    def load_state_dict(self, state):
+        if (state["seed"], state["rank"], state["world"]) != (self.seed, self.rank, self.world):
+            raise ValueError("Sampler seed or distributed topology changed")
+        self._orders.clear()
+        self.set_weights(dict(zip((e.name for e in self.entries), state["weights"], strict=True)))
+        self.probs = np.array(state["weights"])
+        self._cost = np.divide(
+            1.0, self.probs, out=np.full(len(self.entries), np.inf), where=self.probs > 0
+        )
+        self._clock = np.array(state["clock"])
+        self.docs_per_source = state["docs"].copy()
+        self.bytes_per_source = state["counts"].copy()
+        self._doc = None
+        self._buffer = np.empty(0, np.uint16)
+        if state["doc"] is not None:
+            self._open(*state["doc"])
 
-    def __iter__(self) -> Iterator[np.ndarray]:
+    def _fill(self, out):
+        pos = 0
+        while pos < len(out):
+            if not len(self._buffer):
+                self._open(*self._next_index())
+            n = min(len(out) - pos, len(self._buffer))
+            k, i, start = self._doc
+            out[pos : pos + n] = self._buffer[:n]
+            self.bytes_per_source[k] += int(np.count_nonzero(self._buffer[:n] < 256))
+            self._buffer = self._buffer[n:]
+            self._doc = (k, i, start + n) if len(self._buffer) else None
+            pos += n
+
+    def skip(self, n):
+        row = np.empty(self.seq_len, np.uint16)
+        for _ in range(n):
+            self._fill(row)
+
+    def __iter__(self):
+        for batch in self.batches(1):
+            yield batch[0]
+
+    def batches(self, batch_size):
         while True:
-            while len(self._buffer) < self.seq_len:
-                doc = document_ids(self._next_doc(), self.layout)
-                self._buffer = np.concatenate([self._buffer, doc])
-            out = self._buffer[: self.seq_len]
-            self._buffer = self._buffer[self.seq_len :]
-            yield out
-
-    def batches(self, batch_size: int) -> Iterator[np.ndarray]:
-        """Yield ``(batch_size, seq_len)`` arrays."""
-        it = iter(self)
-        while True:
-            yield np.stack([next(it) for _ in range(batch_size)])
+            batch = np.empty((batch_size, self.seq_len), np.uint16)
+            self._fill(batch.ravel())
+            yield batch
 
 
 def validation_sequences(
@@ -190,19 +232,24 @@ def validation_sequences(
     max_bytes: int | None = None,
     layout: BlockLayout = DEFAULT_LAYOUT,
 ) -> Iterator[np.ndarray]:
-    """Deterministic packed sequences from one validation shard (last one is padded)."""
-    buffer = np.zeros(0, dtype=np.uint16)
-    used = 0
+    """Stream validation rows with only the last row padded."""
+    out = np.empty(seq_len, np.uint16)
+    used = pos = 0
     for i in range(len(reader)):
-        doc = reader[i]
         if max_bytes is not None and used >= max_bytes:
             break
-        used += len(doc)
-        buffer = np.concatenate([buffer, document_ids(doc, layout)])
-        while len(buffer) >= seq_len:
-            yield buffer[:seq_len]
-            buffer = buffer[seq_len:]
-    if len(buffer):
-        out = np.full(seq_len, PAD_ID, dtype=np.uint16)
-        out[: len(buffer)] = buffer
+        data = reader[i]
+        used += len(data)
+        doc = layout.document(data, reader.lengths(i, layout))
+        while len(doc):
+            n = min(seq_len - pos, len(doc))
+            out[pos : pos + n] = doc[:n]
+            pos += n
+            doc = doc[n:]
+            if pos == seq_len:
+                yield out
+                out = np.empty(seq_len, np.uint16)
+                pos = 0
+    if pos:
+        out[pos:] = PAD_ID
         yield out

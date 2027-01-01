@@ -45,3 +45,22 @@ class Deduplicator:
 
     def __len__(self) -> int:
         return len(self._seen)
+
+
+class DiskDeduplicator:
+    """Temporary exact index with a bounded page cache and no per-key Python objects."""
+
+    def __init__(self):
+        import sqlite3
+
+        self.loaded = set()
+        self.db = sqlite3.connect("")
+        self.db.execute("pragma cache_size=-16384")
+        self.db.execute("pragma journal_mode=off")
+        self.db.execute("create table seen (key blob primary key) without rowid")
+
+    def is_duplicate_key(self, key):
+        return self.db.execute("insert or ignore into seen values (?)", (key,)).rowcount == 0
+
+    def close(self):
+        self.db.close()

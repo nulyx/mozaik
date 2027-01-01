@@ -199,8 +199,9 @@ adımlarında yalnızca önceden projekte edilmiş dilim okunur.
 - Her konvolüsyon bloğu bir **durum** (son `k−1` girdi) alır ve döndürür. Eğitimde durum yoktur
   (`F.pad` ile sıfır sol dolgu); üretimde aynı kod tek bir yeni pozisyonu işler. Attention katmanı
   KV önbelleğini destekler.
-- Gradient checkpointing yalnızca bayt düzeyindeki konvolüsyon yığınlarında açılır
-  (`set_gradient_checkpointing`).
+- Geri geçişte yeniden hesaplama bayt yığınları (`gradient_checkpointing`), birim
+  yığınları (`checkpoint_unit`) ve her N'inci global katman (`checkpoint_global_every`)
+  için ayrı ayrı ayarlanır.
 - Gerçek parametre sayıları: kelime sınırlı bloklarla (varsayılan) Mozaik-150M **153,646M**,
   Mozaik-20M **24,121M**; sabit bloklarla **151,678M** ve **23,465M** (`count_parameters`, bellek
   ayırmadan hesaplar; MTP kapalı).
@@ -262,10 +263,11 @@ SFT'de birkaç konuşma arka arkaya durur. Her belge `<bos>`, her konuşma `<|sy
 sınırında başlar ve eğitimde tek başına işlenmiş gibi hesaplanır; yani üretimdeki temiz
 başlangıçla aynıdır:
 
-- Global transformer: belge-içi dikkat maskesi.
+- Global transformer varsayılan olarak belge içi dikkat maskesi kullanır. Deneysel
+  `variable_attention` her belgeye ayrı nedensel dikkat uygular.
 - Encoder ve decoder konvolüsyonları: yeni belgenin ilk `kernel − 1` konumu önceki belgeyi okumaz
-  (`layers.Boundaries`). Düzeltme yalnızca blok sınırlarında hesaplanır; Mozaik-20M'de CPU'da ölçülen
-  ek maliyet ~%2.
+  (`layers.Boundaries`). Bu konumlar sıfır sol dolguyla yeniden hesaplanır. Böylece düşük
+  hassasiyette önceki belgenin etkisi çıkarma işlemindeki yuvarlamadan dolayı kalmaz.
 - Decoder'da belgenin ilk bloğu, birimi ve baytı önceki belgenin çıktıları yerine `block_start`,
   `unit_start` ve `byte_start` vektörlerini alır. MTP başlığı da aynı sınırları kullanır.
 - Tek istisna sınır konumunun kendisidir: hedefi (`<bos>` / `<|system|>`) hiçbir kayıpta öğrenilmez.

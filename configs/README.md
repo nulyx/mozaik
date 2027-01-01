@@ -25,3 +25,7 @@ Varsayılan blok modu kelime sınırlı bloklardır (`block_mode = "word"`, `uni
 `max_seq_len` / `seq_len` 16'nın katı (`pilot-fixed.toml`).
 
 Ayrıntılar: [docs/egitim/yapilandirma.md](../docs/egitim/yapilandirma.md)
+
+0.9.0 ile ön eğitim 60 dizilik global batch, SFT ise adım başına yaklaşık 65.536 asistan
+baytı hedefler. Yeni alanlar ile isteğe bağlı ölçüm, EMA ve yeniden hesaplama ayarları
+[optimizasyon kılavuzunda](../docs/egitim/optimizasyon.md) açıklanır.

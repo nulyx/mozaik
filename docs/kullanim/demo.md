@@ -17,7 +17,7 @@ Her sekmede yalnızca **mevcut (dosyası bulunan)** modeller seçilebilir; dosya
 verilmeyen modeller seçilemez.
 
 - **`--checkpoint-dir DIR`** verildiğinde klasör altındaki `pilot/`, `base/` ve `sft/` model
-  dosyaları (`.safetensors` veya `.pt`, final yoksa `last.pt`) kendiliğinden taranır; yalnızca
+  dosyaları (`.safetensors` veya `.pt`, final yoksa `last.pt` veya `latest.json` ile gösterilen dosya) kendiliğinden taranır; yalnızca
   bulunan modeller etkinleşir.
 - **`--checkpoint-dir` verilmezse** sayfanın üstünde **Model dosyaları (Pilot / Base / SFT)**
   dosya seçicisi açılır; tarayıcıdan işletim sisteminin dosya penceresiyle `.pt` veya

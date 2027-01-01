@@ -12,6 +12,7 @@ class GlobalTransformer(nn.Module):
     def __init__(self, cfg: MozaikConfig) -> None:
         super().__init__()
         self.cfg = cfg
+        self.checkpoint_every = 0
         self.layers = nn.ModuleList(
             TransformerBlock(
                 cfg.d_global, cfg.global_heads, cfg.global_kv_heads, cfg.global_mlp, cfg.norm_eps
@@ -46,5 +47,15 @@ class GlobalTransformer(nn.Module):
         rope = self.rope(start, blocks.shape[1], blocks.device)
         x = blocks
         for i, layer in enumerate(self.layers):
-            x = layer(x, rope, None if caches is None else caches[i], cache_indices, attn_mask)
+            if (
+                self.training
+                and self.checkpoint_every
+                and caches is None
+                and (i + 1) % self.checkpoint_every == 0
+            ):
+                from torch.utils.checkpoint import checkpoint
+
+                x = checkpoint(layer, x, rope, None, None, attn_mask, use_reentrant=False)
+            else:
+                x = layer(x, rope, None if caches is None else caches[i], cache_indices, attn_mask)
         return self.norm(x)

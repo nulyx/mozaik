@@ -41,16 +41,16 @@ Modele dili öğreten ana eğitim. Girdi, [veri.md](../tasarim/veri.md)'deki kar
 | Blok modu | Kelime sınırlı bloklar (`block_mode = "word"`, 24 konumluk yuva, en az 16 dolu); sabit 16 baytlık bloklar için `block_mode = "fixed"`, `units_per_block = 4`, `max_seq_len = seq_len = 16384` |
 | Bağlam | 24.576 konum = 1.024 blok ≈ 20.500 metin baytı (tüm eğitim boyunca); sabit bloklarda 16.384 bayt = 1.024 blok |
 | Mikro batch / GPU | 2 dizi (49.152 konum; sabit bloklarda 32.768 bayt) |
-| Gradyan biriktirme | 2 adım (15 GPU için; başka GPU sayısında `--grad-accum` elle verilir) |
-| Global batch | Hedef ~60 dizi (~61 bin blok) ≈ **~1,2M metin baytı** (sabit bloklarda ~1M bayt); ayardaki GPU başına 4 dizi buna 15 GPU'da ulaşır (`notebooks/base_train.ipynb` biriktirmeyi kendisi hesaplar) |
+| Gradyan biriktirme | `auto`, mikro batch ve GPU sayısına göre ayarlanır (15 GPU için 2 adım) |
+| Global batch | Hedef ~60 dizi (~61 bin blok) ≈ **~1,2M metin baytı** (sabit bloklarda ~1M bayt); 15 GPU'da süreç başına 4 dizi |
 | Toplam | ~13,5 milyar bayt (parametre başına ~88; %50 TR, %50 EN) |
-| Adım sayısı | ~11 bin (sabit bloklarda ~14 bin); `steps = "auto"` dolgu oranını eğitim verisinden ölçer |
+| Adım sayısı | ~11 bin (sabit bloklarda ~14 bin); `steps = "auto"` dolgu oranını kullanarak tahmin yapar. Asıl sınır metin baytı bütçesidir |
 | Optimizer | Hibrit **Muon + AdamW** (`optimizer = "muon"`: 2B gizli matrislerde 5 adımlık Newton-Schulz Muon, birleştirilmiş matrislerin her parçası ayrı; diğer parametrelerde AdamW β₁ 0,9, β₂ 0,95), ağırlık azaltma 0,1 |
 | Öğrenme oranı | Tepe 4e-4 |
-| Program | WSD: 1.000 adım ısınma → sabit → son %10'da doğrusal azalma |
+| Program | WSD: yaklaşık 1.000 adımlık bayt ısınması → sabit → son %10'da doğrusal azalma |
 | Yardımcı kayıp ve maske | `z_loss_weight = 1e-4`, MTP kapalı (`mtp_depth = 0`), `<bos>` sınırlarında belge yalıtımı (dikkat maskesi ve yerel katmanlar; [mimari.md](../tasarim/mimari.md)) |
 | Gradyan kırpma | 1,0 |
-| Checkpoint | 30 dakikada bir + her aşama sonunda |
+| Checkpoint | 30 dakikada veya 1.000 adımda bir ve aşama sonunda |
 
 ### Çalıştırma
 
@@ -59,8 +59,8 @@ Modele dili öğreten ana eğitim. Girdi, [veri.md](../tasarim/veri.md)'deki kar
 torchrun --nproc_per_node=<GPUs> \
     scripts/base/train.py --data-dir data/base --checkpoint-dir checkpoints/base
 
-# Resume from a specific checkpoint (by default the latest one in --checkpoint-dir is used)
-torchrun ... scripts/base/train.py --resume checkpoints/base/last.pt
+# Resume from the latest checkpoint in --checkpoint-dir
+torchrun ... scripts/base/train.py --resume auto
 
 # Evaluate and try it
 python scripts/base/evaluate.py
@@ -93,7 +93,7 @@ Base modeli soru-cevap ve sohbet formatına alıştırır. Girdi, [veri.md](../t
 | Optimizer | AdamW (`optimizer = "adamw"`, ağırlık azaltma 0,0) |
 | Tur | 2–3 |
 | Öğrenme oranı | Tepe 2e-5, 100 adım ısınma, kosinüs azalma |
-| Global batch | ~64 konuşma |
+| Global batch | Güncelleme başına yaklaşık 65.536 asistan metni baytı |
 | Dizi | Blok düzenine dizilince bağlama (kelime sınırlı bloklarda 24.576, sabit bloklarda 16.384 konum) sığmayan konuşmalar elenir. Uzunluğa göre gruplama (bucketing) varsayılan açıktır; `pack_sft = true` kısa konuşmaları blok sınırlarında arka arkaya paketler ve `<\|system\|>` sınırında konuşmaları birbirinden yalıtır (dikkat maskesi ve yerel katmanlar). |
 
 ### Çalıştırma
@@ -147,7 +147,7 @@ sft:   "Fotosentez nedir? Kısaca anlat."  "What is the capital of France?"
 ## 4. Durdurmak ve devam etmek
 
 Üç eğitimde de terminalde **`q`** (Colab'da ■, terminalde Ctrl+C) o ana kadarki son tamamlanan adımın
-checkpoint'ini (`last.pt`, `step_XXXXXX.pt`) kaydedip eğitimi kapatır. Aynı komut yeniden
+checkpoint'ini (`step_XXXXXX.pt` ve `last.pt` veya `latest.json`) kaydedip eğitimi kapatır. Aynı komut yeniden
 çalıştırılınca kaldığı yerden devam eder (`resume = "auto"`). Checkpoint başka bir veriyle eğitildiyse
 devam edilmez; `--no-resume` ile sıfırdan başlanınca eski eğitim `previous-<tarih>/` klasörüne taşınır. Çok GPU'da `q` isteği her adımda bütün
 süreçlerle paylaşılır, böylece hepsi aynı adımda durur. Kod: `src/mozaik/train/stop.py`.
@@ -196,6 +196,8 @@ src/mozaik/train/
 ├── samples.py      # sabit TR/EN istemler ve örnek üretimi
 ├── run_config.py   # configs/*.toml okuma
 ├── autoconf.py     # "auto" batch ve adım sayısı
+├── runtime.py      # ön yükleme, performans ölçümleri ve EMA
+├── search.py       # sıralı öğrenme oranı denemeleri
 ├── curves.py       # log.jsonl okuma, curves.png
 └── stop.py         # q ile durdurma (terminal)
 
@@ -205,8 +207,9 @@ src/mozaik/cli/     # scripts/{data,pilot,base,sft} betiklerinin ortak kodu
 - Ayarlar `configs/*.toml` dosyalarından `load_run_config` ile okunur; komut satırından gelenler üstüne yazılır ([yapilandirma.md](yapilandirma.md)).
 - Hassasiyet `auto`: CUDA'da Ampere ve sonrası (L4, A100) bf16, T4 fp16 + GradScaler, CPU fp32.
 - Ağırlık azaltma 2B gizli matrislere ve 3B `CausalDWConv` ağırlıklarına uygulanır (normlar, bias'lar, gömmeler, `lm_head`, konum gömmeleri ve başlangıç vektörleri hariç).
-- `resume="auto"`, çıktı klasöründeki `last.pt`'den devam eder. Veri akışı da kaydedilen
-  konumdan (`data_position`) devam eder; önceki diziler atlanır.
+- `resume="auto"`, `last.pt` veya `latest.json` ile son kaydı bulur. Ön eğitimde her sürecin
+  kaynak ve belge konumu geri yüklenir. SFT'de tur ve tur içindeki konum hesaplanır.
+  Geçiş ve profil seçenekleri için [optimizasyon kılavuzuna](optimizasyon.md) bakın.
 - CPU testinde (`tests/train/test_trainer.py`) küçük model kaybı belirgin düşürüyor, kaldığı yerden
   devam ediyor ve SFT base modelin üzerinden çalışıyor.
 
@@ -224,8 +227,7 @@ src/mozaik/cli/     # scripts/{data,pilot,base,sft} betiklerinin ortak kodu
 ## İzleme
 
 - Çubukta: kalan süre her adımda; kayıp, BPB, son doğrulama BPB'si ve öğrenme oranı 10 adımda bir.
-  Kayıp ve BPB son 10 adımın ortalamasıdır. Eğitim döngüsü adım içinde GPU'yu beklemez; kayıplar ve
-  gradyan normları GPU'dan 10 adımda bir, tek seferde okunur.
+  Sonlu kayıp ve gradyan kontrolü her güncellemeden önce bütün süreçlerde yapılır.
 - `log.jsonl`'da 10 adımda bir satır (`log_every`):
 
   | Alan | İçerik |
@@ -234,7 +236,8 @@ src/mozaik/cli/     # scripts/{data,pilot,base,sft} betiklerinin ortak kodu
   | `losses` | Aynı adımların tek tek kayıpları |
   | `grad_norm` | Gradyan normlarının ortalaması; fp16'da taşan (`inf`, GradScaler'ın atladığı) adımlar hariç |
   | `grad_norm_max` | En büyük gradyan normu; tek adımlık sıçramaları gösterir |
-  | `lr`, `bytes_per_s`, `scale` | Öğrenme oranı, saniyedeki bayt (dolgular dahil), GradScaler ölçeği |
+  | `lr`, `bytes_per_s`, `scale` | Öğrenme oranı, saniyedeki metin baytı, GradScaler ölçeği |
+  | `text_bpb`, `text_bytes_per_s`, `positions_per_s`, `padding_ratio` | Gerçek metin BPB'si, metin baytı/s, konum/s ve dolgu oranı |
 
   Her checkpoint kaydından (süreye ya da adıma bağlı, `q`, kesme, eğitim sonu) önce de o ana kadarki
   adımlar kısa bir satır olarak yazılır. Devam ederken checkpoint'ten sonraki satırlar silindiği için

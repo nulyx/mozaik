@@ -115,6 +115,10 @@ def discover_checkpoints(checkpoint_dir: str | Path) -> dict[str, Path]:
     for key, candidates in CHECKPOINT_CANDIDATES.items():
         for rel in candidates:
             candidate = root / rel
+            if candidate.name == "last.pt" and (candidate.parent / "latest.json").exists():
+                from mozaik.train.checkpoint import latest_checkpoint
+
+                candidate = latest_checkpoint(candidate.parent) or candidate
             if candidate.is_file():
                 found[key] = candidate
                 break

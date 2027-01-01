@@ -139,7 +139,8 @@ yüksek kaliteli olduğu için hepsi kaldı, yalnızca miktarları küçüldü.
 
 ### Karışım ve soğuma
 
-- Eğitim boyunca her batch ~%50 Türkçe, ~%50 İngilizce bayt içerecek şekilde örneklenir.
+- Örnekleyici iki dil de mevcutsa uzun vadede %50 Türkçe ve %50 İngilizce metin baytı hedefler.
+  Tek batch içindeki oranlar değişebilir.
 - **Soğuma (cooldown):** WSD programının son ~%10'unda yüksek kaliteli kaynakların payı artırılır
   (Vikipedi, FinePDFs-Edu, popüler bilim, matematik, Cosmopedia), dil oranı korunur.
 
@@ -196,18 +197,21 @@ src/mozaik/data/
 ├── loader.py     # ağırlıklı kaynak karışımı, <bos>…<eos> + blok düzenine paketleme (kelime sınırlı / sabit)
 ├── sft.py        # SFT kaynak uyarlayıcıları, konuşma doğrulama, SftDataset
 ├── identity.py   # Mozaik kimlik ve dil değiştirme konuşmaları (çekirdek set, elle genişletilecek)
-├── raw.py        # 1. adım, indirme: akış → ham .jsonl.gz + download.json
+├── integrity.py  # dosya özetleri ve boş alan denetimi
+├── parts.py      # sıkıştırılmış parçalar, manifest ve kesintiden devam
+├── raw.py        # kaynakların indirilmesi ve download.json
 └── prepare.py    # 2. adım, işleme: ham → temizlik → tekrar ayıklama → bayt dosyaları + report.json
 ```
 
-İşleme varsayılan olarak bütün çekirdekleri kullanır (`--workers N` ile sınırlanır). Temizlik ve
-tekrar anahtarı işçi süreçlerde hesaplanır; tekrar kararları ve yazma ana süreçte, belge sırasıyla
-yapılır. Bu yüzden çıktı süreç sayısından bağımsız olarak birebir aynıdır. İşçilere sırada bekleyen
-metin ~256 MB ile sınırlıdır; kitap ve PDF gibi uzun belgelerde de bellek büyümez.
+İşleme, çekirdek sayısını ve kullanılabilir belleği dikkate alır. `--workers N` ile işçi sayısı
+sınırlanabilir. Temizlik ve tekrar anahtarı işçilere dağıtılır. Ana süreç belge sırasına göre
+tekrarlara karar verir ve sonuçları yazar. Bekleyen görevlerin sayısı ve metin boyutu sınırlıdır.
+Kuyruk hedefi 8–256 MiB arasında değişir. Tek bir uzun belge bu hedefi aşabilir.
+[Düşük RAM ayarları ve yeni dosya düzeni](../egitim/optimizasyon.md) bu sınırları açıklar.
 
 ### Bellek
 
-- **İndirme:** Her kaynak ayrı bir alt süreçte iner. Akışla okuyan kütüphaneler (`datasets`,
+- **İndirme:** Her ön eğitim kaynağı ayrı bir alt süreçte iner. Akışla okuyan kütüphaneler (`datasets`,
   pyarrow) kullandıkları belleği işletim sistemine geri vermediği için tek süreçte bellek
   kaynaktan kaynağa birikiyordu; ilk tam veri denemesi Colab'ın 12 GB'ında ikinci kaynakta çöktü.
   Alt süreç bitince belleğin tamamı geri döner. Bir alt süreç ölürse (ör. bellek yetmezse)
@@ -262,9 +266,10 @@ kaynakta geldiği gibi (yalnızca metin alanları seçilmiş) saklanır; böylec
 ayıklama ayarı değişince yeniden indirmeden tekrar işlenebilir. Temizlik ve ayıklama metnin bir
 kısmını eleyeceği için indirme hedefin 1,4 katını alır (`--overfetch`).
 
-- Her kaynağın örnekleme ağırlığı `report.json`'daki `seen_bytes` (benzersiz bayt × tur) değeridir.
+- `report.json` içindeki `seen_bytes` bütçesi benzersiz bayt ve tur sayısından türetilir.
+  Her iki dil varsa toplam bütçe diller arasında eşit, dil içinde kaynak hacimleriyle orantılı dağılır.
 - İndirmede ham dosyası tamamlanmış, işlemede `<ad>.done` ile işaretlenmiş kaynaklar atlanır; yarıda kalan adım yeniden çalıştırılınca devam eder.
-  (Tekrar ayıklama hafızası yeniden başlatmada sıfırlanır.)
+  Yeniden başlatmada tamamlanan kaynakların `.hash` anahtarları geçici SQLite tablosuna yüklenir.
 - Colab'da indirildi: FineWeb2-HQ (`columns=["text"]` ile), BILGE-Wiki, FinePDFs-Edu, Havadis.
 - Hub sayfalarından kontrol edildi (27 Aralık 2026): ForumSohbetleri ve OzenliDerlem alt kümeleri
   config adıyla yüklenir (ForumSohbetleri'nde 11 forum; OzenliDerlem'de `PopulerBilim`), diğer

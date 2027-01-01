@@ -15,7 +15,7 @@ DATA="$ROOT/data/sft"
 CKPT="$ROOT/checkpoints/sft"
 BASE_MODEL="${BASE_MODEL:-$ROOT/checkpoints/base/mozaik-150m-base.pt}"
 
-if [[ ! -f "$BASE_MODEL" && ! -f "$CKPT/last.pt" ]]; then
+if [[ ! -f "$BASE_MODEL" && ! -f "$CKPT/last.pt" && ! -f "$CKPT/latest.json" ]]; then
     printf 'Base model bulunamadı: %s\nÖnce: bash scripts/bash/base.sh (ya da BASE_MODEL=... verin)\n' \
         "$BASE_MODEL" >&2
     exit 1

@@ -146,18 +146,46 @@ class BlockLayout:
             out_mask[index] = m
         return ids, out_mask, index
 
-    def document(self, data: np.ndarray | Sequence[int]) -> np.ndarray:
-        """Pretraining layout of one document: ``<bos> bytes <eos>``, cut into blocks (uint16)."""
-        data = np.asarray(data)
-        tokens = np.empty(len(data) + 2, dtype=np.uint16)
-        tokens[0] = BOS_ID
-        tokens[1:-1] = data
-        tokens[-1] = EOS_ID
-        if not self.is_word:  # fast path: only <eos> closes a block early
-            out = np.full(len(tokens) + padding_needed(len(tokens), self.size), PAD_ID, np.uint16)
-            out[: len(tokens)] = tokens
+    def block_lengths(self, data: np.ndarray):
+        """Yield bounded chunks of block lengths including BOS/EOS, with no internal cuts."""
+        carry = np.array([BOS_ID], dtype=np.uint16)
+        for i in range(0, len(data), 65536):
+            chunk = np.concatenate((carry, data[i : i + 65536]))
+            starts = self.block_starts(chunk)
+            if len(starts) > 1:
+                yield np.diff(starts).astype(np.uint8)
+            carry = chunk[starts[-1] :].copy()
+        last = np.concatenate((carry, np.array([EOS_ID], dtype=np.uint16)))
+        yield np.diff(np.append(self.block_starts(last), len(last))).astype(np.uint8)
+
+    def document(self, data: np.ndarray | Sequence[int], lengths=None) -> np.ndarray:
+        """Place one document, limiting temporary index arrays to 64K input bytes."""
+        data = np.asarray(data, dtype=np.uint8)
+        if not self.is_word:
+            n = len(data) + 2
+            out = np.full(n + padding_needed(n, self.size), PAD_ID, np.uint16)
+            out[0], out[1 : n - 1], out[n - 1] = BOS_ID, data, EOS_ID
             return out
-        return self.arrange(tokens)[0]
+        if self.size > 255:
+            return self.arrange(np.concatenate(([BOS_ID], data, [EOS_ID])))[0]
+        if lengths is None:
+            lengths = np.concatenate(list(self.block_lengths(data)))
+        out = np.full((len(lengths), self.size), PAD_ID, np.uint16)
+        offset = 0
+        columns = np.arange(self.size)
+        for i in range(0, len(lengths), 4096):
+            part = lengths[i : i + 4096]
+            end = offset + int(part.sum())
+            chunk = data[max(0, offset - 1) : end - 1]
+            if offset == 0:
+                chunk = np.concatenate(([BOS_ID], chunk))
+            if end == len(data) + 2:
+                chunk = np.concatenate((chunk, [EOS_ID]))
+            out[i : i + len(part)][columns < part[:, None]] = chunk
+            offset = end
+        if offset != len(data) + 2:
+            raise ValueError("Invalid block index")
+        return out.ravel()
 
     def document_length(self, data: np.ndarray | None, num_bytes: int) -> int:
         """Positions :meth:`document` takes for a document of ``num_bytes`` bytes.
@@ -167,6 +195,8 @@ class BlockLayout:
         if not self.is_word:
             n = num_bytes + 2
             return n + padding_needed(n, self.size)
+        if self.size <= 255:
+            return sum(map(len, self.block_lengths(data))) * self.size
         tokens = np.empty(num_bytes + 2, dtype=np.uint16)
         tokens[0], tokens[-1] = BOS_ID, EOS_ID
         tokens[1:-1] = data

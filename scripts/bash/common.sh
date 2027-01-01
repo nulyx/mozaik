@@ -93,6 +93,6 @@ finished() {
 }
 
 stopped_message() {
-    printf '\nEğitim bitmeden durdu. Checkpoint: %s/last.pt\n' "$1"
+    printf '\nEğitim bitmeden durdu. Checkpoint: %s/\n' "$1"
     printf 'Kaldığı yerden devam etmek için aynı komutu yeniden çalıştırın.\n'
 }

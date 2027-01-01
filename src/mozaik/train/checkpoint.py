@@ -122,11 +122,13 @@ def _load_safetensors(path: Path) -> tuple[dict[str, Tensor], dict[str, str]]:
 
 
 def _safe_torch_load(path: str | Path, map_location="cpu") -> dict:
-    """Try ``weights_only=True`` first, falling back for full training checkpoints."""
+    """Map tensor storage lazily when supported and always restrict loading to weights."""
     try:
+        return torch.load(path, map_location=map_location, weights_only=True, mmap=True)
+    except (RuntimeError, OSError) as exc:
+        if "mmap" not in str(exc).lower() and not isinstance(exc, OSError):
+            raise
         return torch.load(path, map_location=map_location, weights_only=True)
-    except Exception:
-        return torch.load(path, map_location=map_location, weights_only=False)
 
 
 def save_checkpoint(
@@ -137,6 +139,9 @@ def save_checkpoint(
     step: int = 0,
     train_config: dict | None = None,
     extra: dict | None = None,
+    *,
+    writer=None,
+    keep=3,
 ) -> Path:
     """Full training state: weights, optimizer, scaler, step, configs and RNG states."""
     path = Path(path)
@@ -154,7 +159,10 @@ def save_checkpoint(
         },
         "extra": extra or {},
     }
-    _atomic_save(state, path)
+    if writer is None:
+        _atomic_save(state, path)
+    else:
+        writer.write(state, path, keep)
     return path
 
 
@@ -283,8 +291,74 @@ def prune_checkpoints(directory: str | Path, keep: int) -> None:
 
 def latest_checkpoint(directory: str | Path) -> Path | None:
     directory = Path(directory)
+    pointer = directory / "latest.json"
+    if pointer.exists():
+        path = directory / json.loads(pointer.read_text())["file"]
+        if path.exists():
+            return path
     last = directory / "last.pt"
     if last.exists():
         return last
     steps = step_checkpoints(directory)
     return steps[-1] if steps else None
+
+
+def _cpu_copy(obj):
+    if isinstance(obj, Tensor):
+        return obj.detach().to("cpu", copy=True)
+    if isinstance(obj, dict):
+        return {k: _cpu_copy(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return type(obj)(_cpu_copy(v) for v in obj)
+    return obj
+
+
+def _publish(state, path, keep):
+    from mozaik.data.integrity import atomic_json, check_space
+
+    def size(obj):
+        if isinstance(obj, Tensor):
+            return obj.numel() * obj.element_size()
+        if isinstance(obj, dict):
+            return sum(map(size, obj.values()))
+        return 0
+
+    check_space(path.parent, size(state))
+    _atomic_save(state, path)
+    last = path.parent / "last.pt"
+    tmp = last.with_suffix(".link")
+    tmp.unlink(missing_ok=True)
+    try:
+        os.link(path, tmp)
+        os.replace(tmp, last)
+        (path.parent / "latest.json").unlink(missing_ok=True)
+    except OSError:
+        atomic_json(path.parent / "latest.json", {"file": path.name})
+    prune_checkpoints(path.parent, keep)
+
+
+class CheckpointWriter:
+    """One atomic writer with at most one immutable CPU snapshot in flight."""
+
+    def __init__(self, asynchronous):
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.pool = ThreadPoolExecutor(1) if asynchronous else None
+        self.job = None
+
+    def wait(self):
+        if self.job:
+            self.job.result()
+            self.job = None
+
+    def write(self, state, path, keep):
+        self.wait()
+        if self.pool:
+            self.job = self.pool.submit(_publish, _cpu_copy(state), path, keep)
+        else:
+            _publish(state, path, keep)
+
+    def close(self):
+        if self.pool:
+            self.pool.shutdown()
+        self.wait()

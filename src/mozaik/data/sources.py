@@ -320,7 +320,7 @@ SHUFFLE_BYTES = 64 * 2**20  # text held for shuffling while streaming one source
 
 def _value_bytes(value) -> int:
     if isinstance(value, str):
-        return len(value)
+        return len(value.encode("utf-8"))
     if isinstance(value, (list, tuple)):
         return sum(_value_bytes(item) for item in value)
     if isinstance(value, dict):
@@ -329,7 +329,7 @@ def _value_bytes(value) -> int:
 
 
 def _row_bytes(row: dict) -> int:
-    return _value_bytes(row)
+    return max(1, _value_bytes(row))
 
 
 def byte_shuffle(rows: Iterable[dict], max_bytes: int, seed: int = 42) -> Iterator[dict]:
@@ -372,18 +372,24 @@ def jsonl_rows(
                     yield json.loads(line)
 
 
-def _hub_jsonl_rows(source: Source, folder: str, seed: int) -> Iterator[dict]:  # pragma: no cover
+def _hub_jsonl_rows(
+    source: Source, folder: str, seed: int, revision=None
+) -> Iterator[dict]:  # pragma: no cover
     from huggingface_hub import HfApi, HfFileSystem
 
-    files = HfApi().list_repo_files(source.hf_id, repo_type="dataset")
+    files = HfApi().list_repo_files(source.hf_id, repo_type="dataset", revision=revision)
     paths = [f for f in files if f.startswith(f"{folder}/") and f.endswith(".jsonl")]
     if not paths:
         raise FileNotFoundError(f"{source.hf_id}: {folder}/*.jsonl yok")
     fs = HfFileSystem()
-    yield from jsonl_rows(lambda p: fs.open(f"datasets/{source.hf_id}/{p}", "rb"), paths, seed)
+    yield from jsonl_rows(
+        lambda p: fs.open(f"datasets/{source.hf_id}@{revision or 'main'}/{p}", "rb"), paths, seed
+    )
 
 
-def stream_rows(source: Source, seed: int = 42) -> Iterator[dict]:  # pragma: no cover - network
+def stream_rows(
+    source: Source, seed: int = 42, revision=None
+) -> Iterator[dict]:  # pragma: no cover - network
     """Stream rows of a source from the Hugging Face Hub, shuffled.
 
     ``datasets`` shuffles the file order (with a 256-row buffer); rows are shuffled further with
@@ -395,10 +401,10 @@ def stream_rows(source: Source, seed: int = 42) -> Iterator[dict]:  # pragma: no
     streams = []
     for config in configs:
         if source.extra.get("raw_jsonl"):  # config = folder of .jsonl files on the Hub
-            rows = _hub_jsonl_rows(source, config, seed)
+            rows = _hub_jsonl_rows(source, config, seed, revision)
             streams.append(byte_shuffle(rows, SHUFFLE_BYTES // len(configs), seed))
             continue
-        kwargs = {"split": source.split, "streaming": True}
+        kwargs = {"split": source.split, "streaming": True, "revision": revision}
         if source.data_dir:
             kwargs["data_dir"] = source.data_dir
         if source.columns:
@@ -420,8 +426,10 @@ def stream_rows(source: Source, seed: int = 42) -> Iterator[dict]:  # pragma: no
                 streams.remove(it)
 
 
-def stream_texts(source: Source, seed: int = 42) -> Iterator[str]:  # pragma: no cover - network
-    for row in stream_rows(source, seed):
+def stream_texts(
+    source: Source, seed: int = 42, revision=None
+) -> Iterator[str]:  # pragma: no cover - network
+    for row in stream_rows(source, seed, revision):
         if source.min_quality is not None and row.get("quality_score", 1.0) < source.min_quality:
             continue
         text = source.formatter(row)

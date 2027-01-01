@@ -10,7 +10,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from mozaik.cli import RESUME_NOTE, add_common_args, seed_everything, stop_cleanly
+from mozaik.cli import RESUME_NOTE, add_common_args, stop_cleanly
 
 TARGETS = {
     "pilot": "pilot: ~2 GB, 50% TR / 50% EN (pilot model)",
@@ -52,7 +52,7 @@ def _gb(n: float) -> str:
 def download_main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="1. adım: kaynakları Hugging Face'ten akışla indirir ve ham dosyalara yazar. "
-        "Temizlik ve tekrar ayıklama yapılmaz; onlar process.py'de."
+        "Ön eğitimde --process-to ile tamamlanan kaynaklar işlenebilir."
     )
     _target_arg(parser)
     _raw_dir_arg(parser, "where to write the raw files, e.g. a mounted Google Drive folder")
@@ -69,10 +69,52 @@ def download_main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--force", action="store_true", help="download again even if a raw file exists"
     )
+    parser.add_argument("--download-workers", type=int, default=1)
+    parser.add_argument("--max-ram-gb", type=float)
+    parser.add_argument("--part-mib", type=int, default=64)
+    parser.add_argument("--compression", choices=["gzip", "zstd"], default="gzip")
+    parser.add_argument("--compression-level", type=int, default=1)
+    parser.add_argument("--retries", type=int, default=3)
+    parser.add_argument("--timeout", type=int, default=60)
+    parser.add_argument("--adaptive-overfetch", action="store_true")
+    parser.add_argument(
+        "--process-to", help="process completed pretraining sources while downloading"
+    )
     add_common_args(parser)
     args = _parse(parser, argv)
-    seed_everything(args.seed)
     raw_dir = args.raw_dir or f"data/raw/{args.target}"
+    from mozaik.data.parts import DownloadOptions
+
+    options = DownloadOptions(
+        args.part_mib << 20,
+        args.compression,
+        args.compression_level,
+        args.retries,
+        args.seed,
+        args.timeout,
+        args.adaptive_overfetch,
+        args.download_workers,
+        args.max_ram_gb,
+    )
+    if args.target == "sft" and (args.process_to or args.adaptive_overfetch):
+        parser.error("--process-to and --adaptive-overfetch are pretraining options")
+
+    def ready(name):
+        from mozaik.data.prepare import prepare_pretraining
+        from mozaik.data.raw import raw_texts
+
+        if args.force:
+            (Path(args.process_to) / f"{name}.done").unlink(missing_ok=True)
+        prepare_pretraining(
+            args.process_to,
+            args.target,
+            [name],
+            raw_texts(raw_dir),
+            args.validation_bytes,
+            quiet=args.quiet,
+            session=session,
+        )
+
     print(f"indirme: {TARGETS[args.target]} → {raw_dir}")
 
     from mozaik.data.raw import DEFAULT_OVERFETCH, download_pretraining, download_sft
@@ -82,21 +124,34 @@ def download_main(argv: list[str] | None = None) -> None:
             raw_dir,
             _names(args.sources),
             overfetch=args.overfetch or 1.2,
+            options=options,
             force=args.force,
             quiet=args.quiet,
         )
         total = sum(s["conversations"] for s in report["sources"].values())
         print(f"bitti: {total:,} konuşma, {len(report['sources'])} kaynak")
     else:
-        report = download_pretraining(
-            raw_dir,
-            args.target,
-            _names(args.sources),
-            validation_bytes=args.validation_bytes,
-            overfetch=args.overfetch or DEFAULT_OVERFETCH,
-            force=args.force,
-            quiet=args.quiet,
-        )
+        from contextlib import closing, nullcontext
+
+        from mozaik.data.dedup import DiskDeduplicator
+
+        # A forced rebuild must exclude each replaced source's old keys.
+        with (
+            closing(DiskDeduplicator())
+            if args.process_to and not args.force
+            else nullcontext() as session
+        ):
+            report = download_pretraining(
+                raw_dir,
+                args.target,
+                _names(args.sources),
+                validation_bytes=args.validation_bytes,
+                overfetch=args.overfetch or DEFAULT_OVERFETCH,
+                options=options,
+                on_ready=ready if args.process_to else None,
+                force=args.force,
+                quiet=args.quiet,
+            )
         by_lang: dict[str, int] = {}
         for s in report["sources"].values():
             by_lang[s["lang"]] = by_lang.get(s["lang"], 0) + s.get("bytes", 0)
@@ -118,13 +173,23 @@ def download_main(argv: list[str] | None = None) -> None:
     missing = missing_sources(raw_dir, args.target)
     if wanted:
         missing = [n for n in missing if n in wanted]
-    problems = sorted(set(missing) | {k for k in failed if k in missing or args.force})
+    problems = sorted(
+        set(missing)
+        | {
+            k
+            for k in failed
+            if k in missing or args.force or (Path(raw_dir) / k / "progress.json").exists()
+        }
+    )
     if problems:
         print(f"\nHATA: {len(problems)} kaynak inmedi:", file=sys.stderr)
         for name in problems:
             print(f"  {name}: {failed.get(name, 'indirilmedi')}", file=sys.stderr)
         print("Aynı komutu yeniden çalıştırın: inen kaynaklar atlanır.", file=sys.stderr)
         raise SystemExit(1)
+    if args.process_to:
+        print(f"işlenmiş veri: {args.process_to}")
+        return
     print(
         f"sonraki adım: python scripts/data/process.py --target {args.target} --raw-dir {raw_dir}"
     )
@@ -169,7 +234,6 @@ def process_main(argv: list[str] | None = None) -> None:
     )
     add_common_args(parser)
     args = _parse(parser, argv)
-    seed_everything(args.seed)
     raw_dir = args.raw_dir or f"data/raw/{args.target}"
     out = args.data_dir or f"data/{args.target}"
 
@@ -202,10 +266,10 @@ def process_main(argv: list[str] | None = None) -> None:
         raise SystemExit(
             f"{raw_dir} içinde ham dosya yok: önce scripts/data/download.py --target {args.target}"
         )
-    from mozaik.data.parallel import resolve_workers
+    from mozaik.data.parallel import available_memory, resolve_workers
 
     try:  # SFT data is small and processed in one process
-        workers = 1 if args.target == "sft" else resolve_workers(args.workers)
+        workers = 1 if args.target == "sft" else resolve_workers(args.workers, available_memory())
     except ValueError as exc:
         raise SystemExit(f"HATA: {exc}") from None
     note = "" if args.target == "sft" else f" · {workers} işçi"

@@ -195,16 +195,18 @@ SFT_SOURCES: tuple[SftSource, ...] = (
 
 
 def stream_conversations(
-    source: SftSource, seed: int = 42
+    source: SftSource, seed: int = 42, revision=None
 ) -> Iterator[Conversation]:  # pragma: no cover
     """Stream conversations of an SFT source from the Hugging Face Hub."""
     from datasets import load_dataset
 
     if source.adapter is None:  # OpenAssistant trees need all rows of a split
-        rows = load_dataset(source.hf_id, split=source.split)
+        rows = load_dataset(source.hf_id, split=source.split, revision=revision)
         yield from oasst_conversations(rows, source.lang)
         return
-    ds = load_dataset(source.hf_id, source.config, split=source.split, streaming=True)
+    ds = load_dataset(
+        source.hf_id, source.config, split=source.split, revision=revision, streaming=True
+    )
     for row in ds.shuffle(seed=seed, buffer_size=10_000):
         yield from source.adapter(row)
 
@@ -226,6 +228,65 @@ def write_jsonl(path: str | Path, rows: Iterable[dict]) -> int:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
             n += 1
     return n
+
+
+class EncodedWriter:
+    """Write aligned assistant masks and IDs once during preparation."""
+
+    def __init__(self, prefix):
+        self.ids = prefix.with_suffix(".ids").open("wb")
+        self.mask = prefix.with_suffix(".mask").open("wb")
+        self.index = prefix.with_suffix(".offsets").open("wb")
+        self.index.write(bytes(8))
+
+    def append(self, ids, mask):
+        self.ids.write(ids)
+        self.mask.write(mask)
+        self.index.write(self.mask.tell().to_bytes(8, "little"))
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        for f in (self.ids, self.mask, self.index):
+            f.close()
+
+
+class MappedItems:
+    """Store only packing plans, materializing one packed row at a time."""
+
+    def __init__(self, path, seq_len, pack):
+        self.offsets = np.memmap(path.with_suffix(".offsets"), dtype="<u8", mode="r")
+        if self.offsets[-1]:
+            self.ids = np.memmap(path.with_suffix(".ids"), dtype=np.uint16, mode="r")
+            self.mask = np.memmap(path.with_suffix(".mask"), dtype=bool, mode="r")
+            if len(self.ids) != len(self.mask) or len(self.mask) != self.offsets[-1]:
+                raise ValueError("Invalid SFT cache")
+        lengths = np.diff(self.offsets)
+        valid = np.flatnonzero(lengths <= seq_len)
+        self.dropped = len(lengths) - len(valid)
+        self.groups = []
+        self.sizes = []
+        if pack:
+            valid = valid[np.argsort(-lengths[valid], kind="stable")]
+        for i in valid:
+            n = int(lengths[i])
+            if not pack or not self.sizes or self.sizes[-1] + n > seq_len:
+                self.groups.append([])
+                self.sizes.append(0)
+            self.groups[-1].append(i)
+            self.sizes[-1] += n
+
+    def __len__(self):
+        return len(self.groups)
+
+    def __getitem__(self, i):
+        spans = [slice(int(self.offsets[k]), int(self.offsets[k + 1])) for k in self.groups[i]]
+
+        def read(arr):
+            return arr[spans[0]] if len(spans) == 1 else np.concatenate([arr[s] for s in spans])
+
+        return read(self.ids), read(self.mask)
 
 
 class SftDataset:
@@ -270,6 +331,17 @@ class SftDataset:
         pack: bool = False,
         layout: BlockLayout = DEFAULT_LAYOUT,
     ) -> SftDataset:
+        path = Path(path)
+        if (
+            layout == DEFAULT_LAYOUT
+            and system_prompt is None
+            and path.with_suffix(".offsets").exists()
+        ):
+            ds = cls([], seq_len, system_prompt, pack, layout)
+            ds.items = MappedItems(path, seq_len, pack)
+            ds.dropped = ds.items.dropped
+            ds.num_conversations = len(ds.items.offsets) - 1 - ds.dropped
+            return ds
         rows = read_jsonl(path)
         return cls([row["messages"] for row in rows], seq_len, system_prompt, pack, layout)
 
@@ -300,7 +372,17 @@ class SftDataset:
             groups: list[np.ndarray] = []
             for start in range(0, len(order), mega):
                 block = order[start : start + mega]
-                block = block[np.argsort([len(self.items[i][0]) for i in block], kind="stable")]
+                block = block[
+                    np.argsort(
+                        [
+                            self.items.sizes[i]
+                            if isinstance(self.items, MappedItems)
+                            else len(self.items[i][0])
+                            for i in block
+                        ],
+                        kind="stable",
+                    )
+                ]
                 for b_start in range(0, len(block), batch_size):
                     groups.append(block[b_start : b_start + batch_size])
             for idx in rng.permutation(len(groups)):

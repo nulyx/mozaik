@@ -12,6 +12,7 @@
 
 | Belge | İçerik |
 |---|---|
+| [optimizasyon.md](egitim/optimizasyon.md) | Sürüm geçişi, düşük RAM ile hazırlık, eğitim profilleri ve veri bütünlüğü |
 | [pilot.md](egitim/pilot.md) | Mozaik-20M pilotu: amaç, veri, ayarlar, betikler, kontrol listesi |
 | [egitim.md](egitim/egitim.md) | Donanım, ön eğitim ve SFT, ara örnek çıktılar, süre |
 | [yapilandirma.md](egitim/yapilandirma.md) | `configs/*.toml`: model ve eğitim ayarları, `extends`, `"auto"` değerler |

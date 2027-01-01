@@ -34,7 +34,11 @@ resume = "auto"
 
 seq_len = 24576
 micro_batch = 2          # per GPU
-grad_accum = 2           # aim for ~60 sequences (~1.2M text bytes) per step: micro x accum x GPUs
+grad_accum = "auto"
+target_global_sequences = 60
+schedule_by_bytes = true
+prefetch_batches = 1
+max_consecutive_skips = 3
 steps = "auto"           # from data/base/report.json, the measured pads and the GPU count (~11k)
 gradient_checkpointing = true
 

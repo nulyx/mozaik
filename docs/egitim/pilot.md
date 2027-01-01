@@ -1,5 +1,9 @@
 # Pilot: Mozaik-20M
 
+> Pilot v2, 0.9.0 öncesindeki örnekleyiciyle eğitildi. Yeni bir blok modu karşılaştırmasında
+> iki pilotu da aynı işlenmiş veri ve kod sürümüyle yeniden çalıştırın. Öğrenme oranı denemeleri
+> ve geçiş adımları [optimizasyon kılavuzunda](optimizasyon.md).
+
 Mozaik-150M'yi eğitmeden önce, aynı mimarinin **küçük bir kopyası** uçtan uca eğitilir.
 Pilot başka modellerle karşılaştırılmaz; iki sorusu vardır: **bayt + kelime sınırlı blok tasarımı
 çalışıyor mu, ve 150M için her şey hazır mı?** Ayrıca aynı pilot sabit 16 baytlık bloklarla da

@@ -15,7 +15,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-import torch
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -101,8 +100,10 @@ def resolve_checkpoint(args: argparse.Namespace) -> tuple[object, Path]:
                 path = candidate
                 break
     if not path.exists() and not args.checkpoint:
-        last = Path(cfg.out) / "last.pt"  # training was stopped or is still running
-        if last.exists():
+        from mozaik.train.checkpoint import latest_checkpoint
+
+        last = latest_checkpoint(cfg.out)
+        if last is not None:
             print(f"final model yok, eğitimin son checkpoint'i kullanılıyor: {last}")
             path = last
     if not path.exists():
@@ -147,7 +148,8 @@ RESUME_NOTE = "aynı komutla kaldığı yerden devam eder"
 def release_memory() -> None:
     """Free unreachable objects and give PyTorch's cached GPU memory back to the driver."""
     gc.collect()
-    torch.cuda.empty_cache()  # no-op when CUDA was never used
+    if "torch" in sys.modules:
+        sys.modules["torch"].cuda.empty_cache()
 
 
 def stop_cleanly(note: str | None = None):
@@ -182,6 +184,8 @@ def stop_cleanly(note: str | None = None):
 def seed_everything(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
+    import torch
+
     torch.manual_seed(seed)
 
 
@@ -192,6 +196,8 @@ def load_generator(
     compile: bool = False,
 ):
     """Load a :class:`~mozaik.inference.Generator`, optionally quantized (int8/int4) or compiled."""
+    import torch
+
     from mozaik.inference import Generator, resolve_precision
     from mozaik.inference.quantization import dynamic_int8, quantize_int4
     from mozaik.train.checkpoint import load_model

@@ -74,8 +74,13 @@ steps = "auto"
 | Alan | `"auto"` ne yapar |
 |---|---|
 | `micro_batch` | GPU'ya göre: L4 / A100 8, T4 4, CPU 2 dizi |
-| `grad_accum` | GPU ve adım başına ~16 bin blok olacak şekilde (1.024 blokluk dizilerle 16 dizi: kelime sınırlı bloklarda ~330 KB metin, sabit bloklarda 256 KB) |
+| `grad_accum` | `target_global_sequences` pozitifse hedef dizi sayısı mikro batch ve süreç sayısına bölünür. Diğer durumda GPU ve adım başına ~16 bin blok olacak şekilde (1.024 blokluk dizilerle 16 dizi: kelime sınırlı bloklarda ~330 KB metin, sabit bloklarda 256 KB) |
 | `steps` | Base: `<data>/report.json`'daki `seen_bytes` × metin baytı başına konum ÷ (dizi uzunluğu × mikro batch × biriktirme × GPU sayısı). Konum oranı sabit bloklarda 1; kelime sınırlı bloklarda eğitim verisinden ölçülür (~1,2, veri yoksa 1,2 kabul edilir). SFT: turdan hesaplanır |
+
+Otomatik adım sayısı bir tahmindir. `schedule_by_bytes` açıkken base eğitimi gerçek metin
+baytı bütçesine göre ilerler. SFT'de `target_assistant_bytes` etkinse paketlerin ortalaması
+biriktirme sayısını belirler. [Optimizasyon kılavuzu](optimizasyon.md) yeni alanları,
+`micro_batch = "benchmark"` seçeneğini ve öncelik sırasını açıklar.
 
 Çözülen değerler eğitim başında ekrana yazılır ve checkpoint'e kaydedilir.
 

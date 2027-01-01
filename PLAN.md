@@ -110,22 +110,22 @@ karşılaştırma için seçenek olarak kalır (`configs/pilot-fixed.toml`).
 - Donanım: pilot **1 × L4**; base ve SFT için henüz belli değil. Birden fazla GPU'da veri paralelliği (DDP).
 - GPU'ya göre bf16 ya da fp16 + GradScaler, torch.compile, hibrit Muon + AdamW (SFT'de AdamW), WSD öğrenme oranı programı, `z_loss`; 1 adımlık MTP kodda var ama varsayılan kapalı (v0.8.33).
 - Global batch hedefi ~60 dizi (~1,2M bayt metin; sabit bloklarla ~1M bayt), ~11 bin adım (sabit
-  bloklarla ~14 bin). `mozaik-150m-base.toml`'daki GPU başına
-  2 × 2 = 4 dizi bu hedefe ancak 15 GPU'da ulaşır; başka GPU sayısında `--grad-accum` elle verilir
-  (`notebooks/base_train.ipynb` kendisi hesaplar). Adım sayısı (`steps = "auto"`) gerçek batch'e göre
-  hesaplanır. Checkpoint 30 dakikada bir.
+  bloklarla ~14 bin). `mozaik-150m-base.toml` biriktirme sayısını GPU sayısından hesaplar.
+  `steps = "auto"` tahmin üretir ve eğitim gerçek metin baytı bütçesine göre ilerler.
+  Ara kayıtlar 30 dakikada veya 1.000 adımda bir yazılır.
 - Ayrıntılar: [docs/egitim.md](docs/egitim/egitim.md) · Değerlendirme: [docs/degerlendirme.md](docs/kullanim/degerlendirme.md)
 
 ### Hassasiyet ve kayıt biçimi
 - **Eğitim:** karışık hassasiyet. Hesaplama bf16 (Ampere ve sonrası: A100, L4, H100); bf16
   desteklemeyen kartlarda (T4) fp16 + GradScaler. Ağırlıkların asıl kopyası ve optimizer durumu
   her zaman **fp32**; tamamen bf16 eğitim yok.
-- **Eğitim checkpoint'leri** (`last.pt`, `step_*.pt`): fp32, optimizer durumuyla; yayınlanmaz.
+- **Eğitim checkpoint'leri** (`step_*.pt`) fp32 ağırlıkları ve optimizer durumunu içerir.
+  Son kayıt `last.pt` veya `latest.json` üzerinden bulunur. Eğitim kayıtları yayımlanmaz.
 - **Yayın:**
 
 | Model | Yayınlanan | Not |
 |---|---|---|
-| Pilot (20M) | fp32 `.pt` + safetensors (91 MB) | v1 yayında (eski mimari, güncel kodla çalışmaz); ayrı bf16 kopya gerekmez |
+| Pilot (20M) | fp32 `.pt` + safetensors (91 MB) | v2 yayında. Eski v1 güncel kodla çalışmaz. |
 | Base (150M) | **bf16 safetensors** (~307 MB) + **fp32** (~615 MB) | bf16 çıkarım için, fp32 ince ayar için |
 | SFT (150M) | **bf16 safetensors** (~307 MB) | fp32 kopya arşivde kalır |
 
@@ -171,14 +171,25 @@ Her aşama kendi testleriyle biter. Sürüm, aşama tamamlanınca yükseltilir.
 | 5 | Çıkarım: KV ve konvolüsyon önbelleği, örnekleme, akışlı UTF-8, sohbet | `src/mozaik/inference/`, `scripts/{pilot,base}/generate.py`, `scripts/sft/chat.py` | 0.6.0 | Önbellekli üretim = önbelleksiz forward; pilot model metin üretir | Kısmen: eşdeğerlik doğrulandı; pilot v2 güncel mimaride metin üretiyor; pilot raporu bekleniyor |
 | 6 | Değerlendirme: dil ve kaynak bazında BPB, TR/EN testler, sohbet seti | `src/mozaik/eval/`, `scripts/{pilot,base,sft}/evaluate.py` | 0.7.0 | Pilot modeli uçtan uca değerlendirilir | Kısmen: kod hazır; pilot raporu (`reports/pilot.md`) henüz üretilmedi |
 | 7 | Pilot (Mozaik-20M, bayt + kelime sınırlı bloklar): uçtan uca deneme, ara örnek çıktılar | `configs/pilot.toml`, `configs/pilot-fixed.toml`, `notebooks/pilot_train.ipynb`, `scripts/pilot/` (1 × L4) | 0.8.0 | [docs/pilot.md](docs/egitim/pilot.md) kontrol listesi tamam | Kısmen: v1 (eski mimari) ve v2 (kelime sınırlı bloklar, 6.242 adım) eğitildi, v2 yayında; v2 değerlendirme raporu ve kontrol listesi bekleniyor |
-| 8 | Tam veri ve ön eğitim (Mozaik-150M, ~13,5B bayt) | `configs/mozaik-150m-base.toml`, `scripts/base/`, `scripts/bash/base.sh`, `notebooks/base_train.ipynb` | 0.9.0 | Eğitim biter, BPB raporlanır | Bekliyor |
-| 9 | SFT: sohbet verisi, kimlik seti, sohbet eğitimi | `configs/mozaik-150m-sft.toml`, `scripts/sft/`, `scripts/bash/sft.sh`, `notebooks/sft_train.ipynb` | 0.10.0 | İki dilde sohbet örnekleri | Bekliyor |
+| 7a | Eğitim ve veri akışı iyileştirmeleri | [Optimizasyon kılavuzu](docs/egitim/optimizasyon.md) | 0.9.0 | CPU ve kesintiden devam testleri geçer | Tamam |
+| 8 | Tam veri ve ön eğitim (Mozaik-150M, ~13,5B bayt) | `configs/mozaik-150m-base.toml`, `scripts/base/`, `scripts/bash/base.sh`, `notebooks/base_train.ipynb` | 0.10.0 | Eğitim biter, BPB raporlanır | Bekliyor |
+| 9 | SFT: sohbet verisi, kimlik seti, sohbet eğitimi | `configs/mozaik-150m-sft.toml`, `scripts/sft/`, `scripts/bash/sft.sh`, `notebooks/sft_train.ipynb` | 0.11.0 | İki dilde sohbet örnekleri | Bekliyor |
 | 10 | Yayın: model kartı, `ATTRIBUTION.md`, Hugging Face, demo | kök dizin | 1.0.0 | Model yayında | Bekliyor |
 
 - 3. ve 4. aşamalar 2. aşamayla paralel yürüyebilir (model sahte veriyle test edilir).
 - 2. aşamanın pilot verisi 7. aşamadan önce hazır olmalı.
 - Tüm verinin (8. aşama) indirilmesine v1 pilotundan sonra başlandı (bellek ve okuma düzeltmeleri
   v0.8.17–0.8.18).
+
+### 0.9.0 doğrulaması
+
+- [x] Bayt bütçesi, toplu Muon işlemleri, kayıp hesaplama ve eğitim profili.
+- [x] AMP belge yalıtımı, sonlu gradyan kontrolü ve reddedilen güncellemeler.
+- [x] Sınırlı kuyruk, disk tabanlı tekrar denetimi, bellek eşlemeli dizinler ve SFT.
+- [x] Parçalı indirme, yeniden deneme, veri bütünlüğü ve aşamaların örtüşmesi.
+- [x] CPU üzerinde iki süreçli dağıtık doğrulama ve kesintiden devam.
+- [ ] Eğitim donanımında bellek, hız ve doğrulama BPB'sini aynı veriyle ölç.
+- [ ] Gerçek Hub kaynaklarıyla indirme hızını ve bağlantı kesintisinden devamı ölç.
 
 ## Ertelenen fikirler
 - Hece sınırlı bayt blokları (kelime sınırlı bloklar v0.8.35'te yazıldı; hece sınırı ertelendi)
@@ -193,5 +204,5 @@ Her aşama kendi testleriyle biter. Sürüm, aşama tamamlanınca yükseltilir.
 - Bayt düzeyinde aktivasyon belleği seçilecek GPU'ya sığıyor mu (gradient checkpointing hazır, base
   ayarında açık)
 - Vikipedi, FinePDFs-Edu ve Wikisource'un gerçek Türkçe boyutları
-- İşlenmiş veri (~11,65 GB) Drive'ın ücretsiz 15 GB'ına sığıyor; ham veri ve checkpoint'lerle birlikte
-  (~23 GB) sığmıyor: ham veri Colab diskinde mi tutulacak
+- ~11,65 GB benzersiz metne dizinler, geçici dosyalar, ham veri ve ara kayıtlar ekleniyor.
+  Eğitim ortamındaki disk ihtiyacı ilk hazırlıktan sonra ölçülecek.

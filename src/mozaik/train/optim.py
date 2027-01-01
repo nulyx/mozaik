@@ -24,31 +24,22 @@ def zeropower_via_newtonschulz5(g: Tensor, steps: int = 5) -> Tensor:
     """Approximate the orthogonal polar factor of 2D matrix ``g`` via 5-step Newton-Schulz."""
     if g.ndim != 2:
         raise ValueError(f"Newton-Schulz expects a 2D tensor, got shape {tuple(g.shape)}")
+    return _polar(g[None], steps)[0]
+
+
+def _polar(g, steps):
     a, b, c = 3.4445, -4.7750, 2.0315
-    use_bf16 = g.device.type == "cuda"
+    use_bf16 = g.is_cuda and torch.cuda.get_device_capability(g.device)[0] >= 8
     x = g.bfloat16() if use_bf16 else g.float()
-    transposed = x.shape[0] > x.shape[1]
+    transposed = x.shape[-2] > x.shape[-1]
     if transposed:
-        x = x.T
-    x = x / (x.norm() + 1e-7)
+        x = x.mT
+    x = x / (torch.linalg.vector_norm(x, dim=(-2, -1), keepdim=True) + 1e-7)
     for _ in range(steps):
-        aa = x @ x.T
-        bb = b * aa + c * (aa @ aa)
-        x = a * x + bb @ x
-    if transposed:
-        x = x.T
-    return x
-
-
-def _muon_update(update: Tensor, ns_steps: int, splits: tuple[int, ...] | None) -> Tensor:
-    """Orthogonalized, RMS-matched update; row blocks in ``splits`` are handled separately."""
-    parts = update.split(list(splits), dim=0) if splits else (update,)
-    out = []
-    for part in parts:
-        # Moonlight / Kimi K2 RMS scaling so Muon shares AdamW's learning-rate scale.
-        scale = 0.2 * math.sqrt(max(part.shape[0], part.shape[1]))
-        out.append(zeropower_via_newtonschulz5(part, steps=ns_steps) * scale)
-    return out[0] if len(out) == 1 else torch.cat(out, dim=0)
+        aa = torch.bmm(x, x.mT)
+        bb = b * aa + c * torch.bmm(aa, aa)
+        x = a * x + torch.bmm(bb, x)
+    return x.mT if transposed else x
 
 
 def fused_row_splits(model: nn.Module) -> dict[Tensor, tuple[int, ...]]:
@@ -91,6 +82,7 @@ class MuonAdamW(Optimizer):
         eps: float = 1e-8,
         row_splits: dict[Tensor, tuple[int, ...]] | None = None,
     ) -> None:
+        self.batch_matrices = 4
         self.row_splits = dict(row_splits or {})
         defaults = {
             "lr": lr,
@@ -118,20 +110,34 @@ class MuonAdamW(Optimizer):
                 beta = group["momentum"]
                 nesterov = group["nesterov"]
                 ns_steps = group["ns_steps"]
+                groups = {}
                 for p in group["params"]:
                     if p.grad is None:
                         continue
-                    g = p.grad
                     state = self.state[p]
                     if "momentum_buffer" not in state:
                         state["momentum_buffer"] = torch.zeros_like(p)
                     buf = state["momentum_buffer"]
-                    buf.lerp_(g, 1.0 - beta)
-                    update = g.lerp(buf, beta) if nesterov else buf
-                    ortho = _muon_update(update, ns_steps, self.row_splits.get(p)).to(p.dtype)
-                    if wd:
-                        p.mul_(1.0 - lr * wd)
-                    p.add_(ortho, alpha=-lr)
+                    splits = self.row_splits.get(p, (p.shape[0],))
+                    for part, g, m in zip(
+                        p.split(splits), p.grad.split(splits), buf.split(splits), strict=True
+                    ):
+                        groups.setdefault((part.device, part.dtype, part.shape), []).append(
+                            (part, g, m)
+                        )
+                for parts in groups.values():
+                    # Bound peak work space even for the widest MLP matrices.
+                    for i in range(0, len(parts), self.batch_matrices):
+                        weights, grads, buffers = zip(
+                            *parts[i : i + self.batch_matrices], strict=True
+                        )
+                        torch._foreach_lerp_(buffers, grads, 1 - beta)
+                        updates = torch._foreach_lerp(grads, buffers, beta) if nesterov else buffers
+                        scale = 0.2 * math.sqrt(max(weights[0].shape))
+                        ortho = _polar(torch.stack(updates), ns_steps).to(weights[0].dtype)
+                        if wd:
+                            torch._foreach_mul_(weights, 1 - lr * wd)
+                        torch._foreach_add_(weights, ortho.unbind(), alpha=-lr * scale)
             else:
                 beta1, beta2 = group["betas"]
                 eps = group["eps"]

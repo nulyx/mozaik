@@ -852,3 +852,29 @@ checkpoint'ler (`fixed` yükleniyor), tanımlanıp kullanılmayan seçenek yok, 
   eski, daha büyük base indirmesindeki kullanılmayan ham dosyaları not düşüp atlar.
 - Kimlik setinde "yaklaşık 300 milyon parametre" → 150 milyon.
 - Adım sayısı ~22 bin → ~11 bin (sabit ~14 bin); KV önbelleği ~25 → ~21 MB; bf16 dosya ~307 MB.
+
+## 2027-01-01 — Eğitim ve veri akışı (v0.9.0)
+
+- Uzun belgelerin eğitim karışımını kaydırmasını önlemek için örnekleyici her kaynaktan
+  tüketilen metin baytlarını izliyor. Tur sırası süreçler arasında paylaşılıyor.
+  Kaynak, tur, belge içi konum ve soğuma durumu artık eğitim kaydında saklanıyor.
+- Base eğitiminde global hedef 60 dizi. SFT için ilk hedef güncelleme başına 65.536 asistan
+  baytı. Otomatik adım tahmini ile gerçek bayt bütçesi ayrı tutuluyor. Doğrulama BPB'si
+  süreçler arasında toplanıyor. Metin, hedef ve dolgu hızları ayrı izleniyor.
+- AMP altında belge sınırlarında geçmişi sıfırdan hesapladık. Kayıp ve gradyan
+  denetimini güncellemeden önce tüm süreçlerde yapıyoruz. Sonlu olmayan veya boş hedefli
+  güncellemeler ilerleme sayacına katılmıyor. Varsayılan durma eşiği art arda üç ret.
+- Eş boyutlu Muon matrisleri birlikte işleniyor. CE ve z kaybı normalizasyonu paylaşıyor.
+  Ön yükleme birikim içinde sınırlı. EMA, kademeli bağlam, belge bazlı dikkat, ek aktivasyon
+  hesaplama, profil, mikro batch ölçümü, öğrenme oranı taraması ve asenkron kayıt isteğe bağlı.
+- Tek dosya üzerinden son kaydı yayımlamak için sabit bağlantı veya JSON işaretçisi kullanılıyor.
+  Model yüklenirken bellek eşleme tercih ediliyor. Kısıtsız pickle yükleme yedeği kaldırıldı.
+- Ham veride sürüm ve tohum sabitleme, sıkıştırılmış parçalar, SHA-256 kontrolü, yeniden deneme
+  ve paralel indirme eklendi. Sıralı kaynaklarda önceki kayıtların sırası yeniden okunarak
+  doğrulanıyor. Ön eğitimde tamamlanan kaynakların işlenmesi indirmeyle örtüşebiliyor.
+- Hazırlamada SQLite tekrar dizini ve bellek bütçeli kuyruk kullanılıyor. Sözcük sınırları
+  önceden hesaplanıyor. Belge ve blok dizinleri ile SFT örnekleri diskten eşleniyor.
+  Kısmi yenileme diğer kaynakları koruyor. Kimlik örnekleri yalnızca eğitim kümesinde.
+- Küçük CPU testleri ve iki süreçli Gloo denemesi yapıldı. GPU'da uzun eğitim, gerçek veri
+  indirme ve karşılaştırmalı performans ölçümü yapılmadı. Kullanım ve eski kayıtlardan geçiş
+  [optimizasyon kılavuzunda](docs/egitim/optimizasyon.md).

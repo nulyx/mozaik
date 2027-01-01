@@ -43,10 +43,34 @@ def _parser(profile: Profile) -> argparse.ArgumentParser:
     parser.add_argument("--lr", type=float)
     parser.add_argument("--warmup", type=int)
     parser.add_argument("--seq-len", type=int)
-    parser.add_argument("--micro-batch", type=int)
+    parser.add_argument("--micro-batch", type=lambda x: x if x in ("benchmark", "auto") else int(x))
+    parser.add_argument("--lr-candidates", type=float, nargs="+")
+    for name in (
+        "prefetch-batches",
+        "target-global-sequences",
+        "target-assistant-bytes",
+        "lr-trial-steps",
+        "checkpoint-global-every",
+        "warmup-bytes",
+        "max-consecutive-skips",
+        "muon-batch",
+    ):
+        parser.add_argument("--" + name, type=int)
+    for name in ("ema-decay", "target-vram-usage", "spike-factor"):
+        parser.add_argument("--" + name, type=float)
+    for name in (
+        "profile",
+        "async-checkpoint",
+        "checkpoint-unit",
+        "variable-attention",
+        "progressive-context",
+        "schedule-by-bytes",
+    ):
+        parser.add_argument("--" + name, action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--grad-accum", type=int)
     parser.add_argument("--sample-every", type=int, help="steps between sample outputs")
     parser.add_argument("--eval-every", type=int, help="steps between validation BPB")
+    parser.add_argument("--eval-bytes", type=int)
     parser.add_argument(
         "--ckpt-minutes", type=float, dest="ckpt_every_minutes", help="minutes between checkpoints"
     )
@@ -72,6 +96,25 @@ OVERRIDES = (
     "warmup",
     "seq_len",
     "micro_batch",
+    "lr_candidates",
+    "eval_bytes",
+    "prefetch_batches",
+    "target_global_sequences",
+    "target_assistant_bytes",
+    "lr_trial_steps",
+    "checkpoint_global_every",
+    "warmup_bytes",
+    "max_consecutive_skips",
+    "muon_batch",
+    "ema_decay",
+    "target_vram_usage",
+    "spike_factor",
+    "profile",
+    "async_checkpoint",
+    "checkpoint_unit",
+    "variable_attention",
+    "progressive_context",
+    "schedule_by_bytes",
     "grad_accum",
     "sample_every",
     "eval_every",
@@ -92,6 +135,8 @@ def _load(args: argparse.Namespace, profile: Profile, **extra):
     values = {k: getattr(args, k, None) for k in (*OVERRIDES, "epochs")}
     values.update(extra)
     cfg = load_run_config(resolve_config(args.config), **values)
+    if args.grad_accum is not None and args.target_assistant_bytes is None:
+        cfg.target_assistant_bytes = 0
     if args.no_resume:
         cfg.resume = None
     if cfg.stage != profile.stage:
@@ -113,7 +158,11 @@ def _run(cfg, plot: bool) -> dict:
         raise SystemExit(f"base model bulunamadı: {cfg.init} (--base ile verin)")
 
     try:
+        from mozaik.train.search import select_lr
+
+        select_lr(cfg)
         trainer = Trainer(cfg)
+        cfg = trainer.cfg
     except ResumeError as exc:
         raise SystemExit(f"HATA: {exc}") from None
     try:
