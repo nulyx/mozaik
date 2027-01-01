@@ -122,12 +122,12 @@ def _download_text_source(
 
 def _in_own_process(fn, args: tuple, lang: str, goal: int, path: Path) -> dict:
     """Run ``fn(*args)`` in a new process, which gives all its memory back when it ends."""
-    import multiprocessing as mp
     from concurrent.futures import ProcessPoolExecutor
     from concurrent.futures.process import BrokenProcessPool
 
-    method = "forkserver" if "forkserver" in mp.get_all_start_methods() else "spawn"
-    with ProcessPoolExecutor(max_workers=1, mp_context=mp.get_context(method)) as pool:
+    from mozaik.data.parallel import process_context
+
+    with ProcessPoolExecutor(max_workers=1, mp_context=process_context()) as pool:
         try:
             return pool.submit(fn, *args).result()
         except BrokenProcessPool:  # killed, e.g. by the out-of-memory killer

@@ -52,6 +52,22 @@ def resolve_workers(requested: int | None) -> int:
     return requested
 
 
+def process_context():
+    """Multiprocessing context for new processes: forkserver where it exists, else spawn.
+
+    Forking a process that already runs threads (tqdm, torch) can deadlock, so processes are not
+    forked. IPython's ``%run`` clears the ``__main__`` module when it runs a script a second time
+    in the same kernel (Colab: running a cell again), which removes ``__spec__``; starting a
+    process then fails with ``AttributeError: module '__main__' has no attribute '__spec__'``.
+    A missing ``__spec__`` is put back as ``None``, the value it has on the first ``%run``.
+    """
+    main = sys.modules.get("__main__")
+    if main is not None and not hasattr(main, "__spec__"):
+        main.__spec__ = None
+    method = "forkserver" if "forkserver" in mp.get_all_start_methods() else "spawn"
+    return mp.get_context(method)
+
+
 def _init_worker() -> None:
     with contextlib.suppress(OSError):
         os.nice(10)  # leave the machine responsive (SSH, other jobs)
@@ -70,10 +86,8 @@ def make_executor(workers: int) -> Executor | None:
     """A process pool for ``workers`` > 1; ``None`` means process inline."""
     if workers <= 1:
         return None
-    # forkserver: forking a process that already runs threads (tqdm, torch) can deadlock.
-    method = "forkserver" if "forkserver" in mp.get_all_start_methods() else "spawn"
     return ProcessPoolExecutor(
-        max_workers=workers, mp_context=mp.get_context(method), initializer=_init_worker
+        max_workers=workers, mp_context=process_context(), initializer=_init_worker
     )
 
 

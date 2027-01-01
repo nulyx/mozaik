@@ -761,3 +761,17 @@
 - **Eski sayılar:** `base_train.ipynb` hâlâ sabit blokların değerlerini yazıyordu (adım başına
   "~1 M bayt", "~27 bin" adım). Ayarlarla uyumlu hale getirildi: adım başına 60 dizi (~1,2 M metin
   baytı), ~22 bin adım.
+
+### Colab'da veri hücresi ikinci kez çalışınca indirme çöküyordu (v0.8.38, 1 Ocak 2027)
+
+- **Sorun:** Base notebook'unda veri hücresi, bütün kaynaklar için `AttributeError: module '__main__'
+  has no attribute '__spec__'` verip durdu. IPython `%run` aynı betiği aynı çekirdekte ikinci kez
+  çalıştırınca `__main__` modülünün içini temizliyor ve `__spec__` kayboluyor. `multiprocessing`
+  yeni süreç başlatırken (forkserver / spawn) bu özniteliği okuyor. İndirme her kaynağı ayrı bir
+  alt süreçte, işleme de işçi süreçlerde yaptığı için hücreyi yeniden çalıştırmak (hata mesajının
+  önerdiği gibi) aynı oturumda hep bu hataya düşüyordu. IPython 9.19 ile yeniden üretildi: ilk
+  `%run` çalışıyor, ikincisi çöküyor.
+- **Düzeltme:** `mozaik.data.parallel.process_context()` eksik `__spec__`'i ilk `%run`'daki değeri
+  olan `None` ile geri koyup forkserver (yoksa spawn) bağlamını döndürüyor. İndirmenin alt süreci ve
+  işlemenin işçi havuzu bunu kullanıyor. IPython'da üç kez art arda `%run` ile denendi; test, IPython'un
+  bıraktığı `__main__`'i taklit ediyor.
