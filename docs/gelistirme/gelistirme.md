@@ -67,6 +67,9 @@ Kurallar:
   30 saniyede bir yazılır. `--quiet` çubukları tamamen kapatır.
 - `set_postfix` her adımda çağrılıyorsa `refresh=False` verilir; yoksa aralık ayarı atlanır.
 - Colab notebook'larında betikler `!python` ile değil `%run` ile çalıştırılır.
+- Notebook'ların markdown hücrelerinde "yaklaşık" işareti `\~` olarak yazılır: Colab iki `~` arasındaki
+  metni üstü çizili gösterir ("~2 GB … (~4 GB)"). Satır içi kod (`` `~` ``) etkilenmez;
+  `tests/test_notebooks.py` bunu denetler.
 
 ## Sürümleme
 

@@ -1,6 +1,7 @@
 """Static checks for the Colab notebooks: valid format, cleared outputs, compilable code."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -38,6 +39,18 @@ def test_notebook(path):
             for line in "".join(cell["source"]).splitlines()
         )
         compile(src, f"{path.name}:cell{i}", "exec")
+
+
+@pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda p: p.name)
+def test_markdown_tildes_are_escaped(path):
+    """Colab's markdown strikes text between two ``~`` through ("~2 GB ... (~4 GB)"): write ``\\~``."""
+    nb = json.loads(path.read_text(encoding="utf-8"))
+    for i, cell in enumerate(nb["cells"]):
+        if cell["cell_type"] != "markdown":
+            continue
+        for line in "".join(cell["source"]).splitlines():
+            plain = re.sub(r"`[^`]*`", "", line)  # inline code shows ~ as it is
+            assert not re.search(r"(?<!\\)~", plain), f"{path.name}:cell{i}: {line.strip()}"
 
 
 @pytest.mark.parametrize(("name", "target", "script"), [(k, *v) for k, v in TRAIN.items()])

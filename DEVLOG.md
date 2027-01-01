@@ -749,3 +749,15 @@
 - `docs/assets/mimari.en.svg` eklendi: `mimari.svg`'nin etiketleri İngilizceye çevrilmiş hali (düzen,
   renkler ve sayılar aynı). `README.en.md` artık bunu gösteriyor; `README.md` Türkçe diyagramda kaldı.
 - Türkçe diyagram değişirse İngilizcesi de aynı şekilde güncellenmeli.
+
+### Colab'da üstü çizili notebook yazıları (1 Ocak 2027)
+
+- **Sorun:** Colab'ın markdown işleyicisi iki `~` arasındaki metni üstü çizili gösteriyor. "Yaklaşık"
+  anlamındaki `~` aynı paragrafta ikinci bir `~` ile eşleşince (ör. "~1 M bayt … (~27 bin)") aradaki
+  metin çiziliyordu. GitHub'ın işleyicisi daha katı eşleştirdiği için `.md` belgeleri etkilenmiyor
+  (18 dosyada denendi, çizili metin yok).
+- **Düzeltme:** Notebook'ların markdown hücrelerindeki `~` işaretleri `\~` olarak yazıldı; Colab'da ve
+  GitHub'da yine `~` görünür. `tests/test_notebooks.py` kaçırılmamış `~` kalmadığını denetler.
+- **Eski sayılar:** `base_train.ipynb` hâlâ sabit blokların değerlerini yazıyordu (adım başına
+  "~1 M bayt", "~27 bin" adım). Ayarlarla uyumlu hale getirildi: adım başına 60 dizi (~1,2 M metin
+  baytı), ~22 bin adım.
