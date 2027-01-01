@@ -217,6 +217,21 @@ def test_the_parent_draws_the_download_bar_while_the_child_downloads(tmp_path, m
     assert bar.n == report["sources"]["havadis"]["bytes"]  # and ends at what was downloaded
 
 
+def _broken_texts(source):
+    """A source whose download fails after a few documents."""
+    yield from list(_texts(source))[:3]
+    raise ConnectionError("bağlantı koptu")
+
+
+def test_errors_of_a_download_process_are_printed_by_the_parent(tmp_path, monkeypatch, capfd):
+    """The child's output may not reach a notebook, so the parent prints the error, once."""
+    monkeypatch.setattr("mozaik.data.sources.PILOT_TOTAL_BYTES", 100_000)
+    report = download_pretraining(tmp_path, "pilot", ["havadis"], _broken_texts, isolate=True)
+    assert "bağlantı koptu" in report["sources"]["havadis"]["error"]
+    out = capfd.readouterr()
+    assert (out.out + out.err).count("HATA havadis: ConnectionError: bağlantı koptu") == 1
+
+
 def test_a_killed_download_process_only_loses_its_source(tmp_path, monkeypatch):
     monkeypatch.setattr("mozaik.data.sources.PILOT_TOTAL_BYTES", 400_000)
     report = download_pretraining(

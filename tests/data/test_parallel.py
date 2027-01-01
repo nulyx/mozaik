@@ -1,5 +1,10 @@
+import _thread
 import sys
+import threading
+import time
 import types
+
+import pytest
 
 from mozaik.data.parallel import make_executor, process_context
 from mozaik.data.raw import _in_own_process
@@ -31,3 +36,15 @@ def test_process_context_keeps_an_existing_spec(monkeypatch):
     monkeypatch.setitem(sys.modules, "__main__", main)
     assert process_context().get_start_method() in ("forkserver", "spawn")
     assert main.__spec__ is spec
+
+
+def test_stopping_ends_the_download_process_at_once(tmp_path):
+    """A notebook may interrupt its kernel only: the child must not be waited for."""
+    part = tmp_path / "x.gz.part"
+    part.write_text("half a source")
+    threading.Timer(1.0, _thread.interrupt_main).start()  # like Ctrl+C reaching this process only
+    start = time.monotonic()
+    with pytest.raises(KeyboardInterrupt):
+        _in_own_process(time.sleep, (60,), "x", "tr", 0, tmp_path / "x.gz", quiet=True)
+    assert time.monotonic() - start < 15  # not the 60 s the child would still take
+    assert not part.exists()

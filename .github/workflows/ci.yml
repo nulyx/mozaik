@@ -38,5 +38,6 @@ jobs:
           cache: pip
       # CPU-only PyTorch keeps the install small; the tests never need a GPU or the network.
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - run: pip install -e ".[dev,data]"
+      # demo: without gradio the demo tests would be skipped and the demo left untested.
+      - run: pip install -e ".[dev,data,demo]"
       - run: pytest -q

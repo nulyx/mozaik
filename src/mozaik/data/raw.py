@@ -91,6 +91,8 @@ def download_pretraining(
             stats = _in_own_process(
                 _download_text_source, args, source.name, source.lang, goal, path, quiet
             )
+            if "error" in stats:  # the child does not print: a notebook may not show its output
+                tqdm.write(f"HATA {source.name}: {stats['error']}")
         else:
             stats = _download_text_source(*args)
         report["sources"][source.name] = stats
@@ -159,6 +161,10 @@ def _in_own_process(
     The child only counts the bytes it downloads in shared memory; this process draws the bar
     from that count. A bar drawn in the child could not redraw itself in a notebook (its output
     is a plain stream there, refreshed every 30 seconds, if the notebook shows it at all).
+
+    Stopping (Ctrl+C, a notebook's stop button) ends the child at once. It may not get the
+    interrupt itself (a notebook can signal its kernel only); waiting for it would mean waiting
+    until the whole source is downloaded.
     """
     from concurrent.futures import ProcessPoolExecutor, wait
     from concurrent.futures.process import BrokenProcessPool
@@ -168,32 +174,44 @@ def _in_own_process(
     ctx = process_context()
     counter = ctx.RawValue("q", 0)  # bytes downloaded so far, written by the child
     bar = tqdm(total=goal, desc=name, unit="B", unit_scale=True, leave=False, disable=quiet)
+    pool = ProcessPoolExecutor(
+        max_workers=1, mp_context=ctx, initializer=_report_progress_to, initargs=(counter,)
+    )
     try:
-        with ProcessPoolExecutor(
-            max_workers=1,
-            mp_context=ctx,
-            initializer=_report_progress_to,
-            initargs=(counter,),
-        ) as pool:
-            future = pool.submit(fn, *args)
-            while not future.done():
-                wait([future], timeout=PROGRESS_POLL)
-                bar.update(counter.value - bar.n)
-            return future.result()
+        future = pool.submit(fn, *args)
+        while not future.done():
+            wait([future], timeout=PROGRESS_POLL)
+            bar.update(counter.value - bar.n)
+        return future.result()
     except BrokenProcessPool:  # killed, e.g. by the out-of-memory killer
         path.with_name(path.name + ".part").unlink(missing_ok=True)
-        error = "alt süreç beklenmedik biçimde kapandı (büyük ihtimalle bellek yetmedi)"
-        tqdm.write(f"HATA {name}: {error}")
         return {
             "lang": lang,
             "docs": 0,
             "bytes": 0,
             "goal_bytes": goal,
             "exhausted": True,
-            "error": error,
+            "error": "alt süreç beklenmedik biçimde kapandı (büyük ihtimalle bellek yetmedi)",
         }
+    except BaseException:  # stopped: do not wait for the child to finish its source
+        _end_workers(pool)
+        path.with_name(path.name + ".part").unlink(missing_ok=True)
+        raise
     finally:
+        pool.shutdown(wait=True, cancel_futures=True)
         bar.close()
+
+
+def _end_workers(pool) -> None:
+    """Terminate the worker processes of ``pool`` and wait until they are gone."""
+    processes = list((getattr(pool, "_processes", None) or {}).values())
+    for process in processes:
+        process.terminate()
+    for process in processes:
+        process.join(5)
+        if process.is_alive():
+            process.kill()
+            process.join()
 
 
 def _download_one(path: Path, rows, stats: dict, bar, name: str) -> None:
@@ -203,7 +221,8 @@ def _download_one(path: Path, rows, stats: dict, bar, name: str) -> None:
     except Exception as exc:  # network, missing config, bad file: one source must not stop the rest
         path.with_name(path.name + ".part").unlink(missing_ok=True)
         stats["error"] = f"{type(exc).__name__}: {exc}"[:500]
-        tqdm.write(f"HATA {name}: {stats['error']}")
+        if _shared_progress is None:  # in a download process of its own the parent reports it
+            tqdm.write(f"HATA {name}: {stats['error']}")
     finally:
         bar.close()
 

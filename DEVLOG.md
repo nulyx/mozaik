@@ -804,3 +804,24 @@
 - **Düzeltme:** Alt süreç yalnızca inen baytları ortak bellekteki bir sayaca (`RawValue`) yazar;
   çubuğu ana süreç çizer ve sayacı yarım saniyede bir okur. Aynı ölçümde hücreye yarım saniyede
   bir güncellenen çubuk geldi. Alt süreç öldürülürse (ör. bellek yetmezse) çubuk yine kapanır.
+
+### Alt süreçli indirmede durdurma ve hata satırları; CI'da demo testleri (v0.8.41, 1 Ocak 2027)
+
+v0.8.40'taki çubuk sorunu gibi başka sessiz bozulmalar arandı. Bulunan üçü:
+
+- **■ indirmeyi durdurmayabiliyordu (v0.8.17'den beri):** Kaynak alt süreçte inerken durdurma
+  sinyali yalnızca çekirdeğe giderse ana süreç, alt süreç kaynağı bitirene kadar bekliyordu
+  (Jupyter çekirdeğinde 90 saniyede durmadı; gerçek bir kaynakta saatler). Sinyal bütün süreç
+  grubuna gidince 0,1 saniyede duruyordu; Colab'ın hangisini yaptığı buradan bilinemedi. Artık
+  ana süreç durdurulunca alt süreci kendisi kapatır ve yarım `.part` dosyasını siler; iki durumda
+  da 0,1 saniyede duruyor.
+- **Anlık hata satırı alt süreçte yazılıyordu (v0.8.17'den beri):** `HATA <kaynak>: …` Colab'da
+  görünmeyebiliyordu; sondaki özet nedenleri yine gösteriyordu. Artık satırı ana süreç yazar.
+- **Demo testleri CI'da hiç çalışmıyordu (v0.8.23'ten beri):** CI gradio'yu kurmadığı için 9 demo
+  testi atlanıyordu. Demo sağlamdı (gradio ile 9'u da geçti); CI artık `demo` paketini de kurar.
+
+Sorunsuz bulunanlar: veri işlemenin çalışan süreçleri (çubuk ana süreçte, durdurulunca sıradaki
+işler iptal), ■ sonrası notebook hücresi (`%run` hücrenin kalanını çalıştırıyor, bu eskiden de
+böyleydi; eksik veri kontrolü eğitime geçirmiyor), giriş kutusundan `q`, geçmişte silinen 17 test
+(hepsinin yerine yenisi var ya da bilinçli kaldırıldı), blok düzeni kaydedilmemiş eski
+checkpoint'ler (`fixed` yükleniyor), tanımlanıp kullanılmayan seçenek yok, torchrun testi var.

@@ -89,6 +89,9 @@ yarım kalan dosya `.part` olarak kalır ve bir sonraki çalıştırmada baştan
 kaynağın inen baytını hedefe karşı (SFT'de konuşma sayısını) hız ve kalan süreyle gösterir.
 Ön eğitim verisinde her kaynak ayrı bir süreçte iner, ama iç çubuk da notebook'un (ya da
 terminalin) kendi sürecinde çizilir; Colab'da `%run` ile yerinde ve canlı güncellenir.
+Bir kaynak hata verirse `HATA <kaynak>: …` satırı anında yazılır, diğer kaynaklar inmeye devam
+eder. Ctrl+C / ■ indirmeyi hemen durdurur; yarım kalan kaynak bir sonraki çalıştırmada baştan
+iner, bitmiş kaynaklar atlanır.
 
 ### 2. `process.py`: işleme
 

@@ -7,6 +7,7 @@ git clone https://github.com/nulyx/mozaik
 cd mozaik
 pip install -e ".[dev]"          # PyTorch and dev tools
 pip install -e ".[dev,data]"     # + datasets, to download the training data
+pip install -e ".[dev,data,demo]"  # + gradio: the demo tests run only with it (as in CI)
 ```
 
 ## Test ve lint
@@ -17,7 +18,8 @@ ruff format --check .
 pytest
 ```
 
-Commit atmadan önce üçü de geçmelidir.
+Commit atmadan önce üçü de geçmelidir. CI (`.github/workflows/ci.yml`) `dev`, `data` ve `demo`
+paketleriyle kurar; gradio yoksa demo testleri atlanır ve demo test edilmemiş olur.
 
 ### GitHub Actions
 
@@ -62,7 +64,9 @@ Kurallar:
   alt süreçte tqdm notebook'ta olduğunu bilmez, çıktısı düz akış sayılır ve çubuk 30 saniyede
   bir yazılır. Alt süreç ilerlemeyi bildirir (ör. ortak bellekte bir sayaç), çubuğu ana süreç
   çizer. Ön eğitim indirmesinde her kaynak kendi sürecinde iner; kaynak çubuğu ana süreçte
-  yarım saniyede bir sayaçtan güncellenir.
+  yarım saniyede bir sayaçtan güncellenir. Hata satırlarını da ana süreç yazar. Durdurulunca
+  ana süreç alt süreci kendisi kapatır: notebook durdurma sinyalini yalnızca çekirdeğe
+  gönderebilir, alt süreci beklemek kaynağın sonuna kadar beklemek olur.
 - Eğitimde çubuk yalnızca ana süreçte (rank 0) gösterilir; adım, kayıp ve öğrenme oranı
   `set_postfix` ile çubuğa yazılır.
 - Çubuklar `tqdm.auto` yerine `mozaik.progress.tqdm` ile açılır. Terminalde ve notebook
