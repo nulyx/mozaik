@@ -825,3 +825,30 @@ işler iptal), ■ sonrası notebook hücresi (`%run` hücrenin kalanını çal�
 böyleydi; eksik veri kontrolü eğitime geçirmiyor), giriş kutusundan `q`, geçmişte silinen 17 test
 (hepsinin yerine yenisi var ya da bilinçli kaldırıldı), blok düzeni kaydedilmemiş eski
 checkpoint'ler (`fixed` yükleniyor), tanımlanıp kullanılmayan seçenek yok, torchrun testi var.
+
+### Model 300M → 150M, veri ~26,7 → ~13,5 milyar bayt (v0.8.42, 1 Ocak 2027)
+
+- **Karar:** Ana model Mozaik-150M oldu (hesap bütçesi). Yalnızca global transformer küçüldü: d
+  1.024 → 768, 24 → 20 katman, 16 → 12 head (KV 4, head boyutu 64), MLP 2.816 → 2.048 (8/3 × d).
+  Encoder ve decoder aynı. Parametre **153,65M** (sabit bloklarla 151,68M); global transformer
+  270,59M → 125,86M. Preset `mozaik-300m` → `mozaik-150m`, dosyalar `mozaik-150m-{base,sft}.toml`,
+  HF repo adları `Mozaik-150M-Base` / `Mozaik-150M-Chat` (henüz yok). `MozaikConfig` varsayılanları
+  da 150M oldu.
+- **Neden bu şekil:** 20 × 768 (153,65M), 18 × 768 + MLP 2.304 (151,68M) ve 16 × 896 (162,75M)
+  denendi. 20 katman daha derin ve 150M'e yakın; MLP 2.048 SwiGLU'nun olağan 8/3 oranı.
+- **Hesap** (dikkat skorları hariç, `FlopCounterMode`; 300M'de belgedeki 21,6M / 27,2M aynı
+  yöntemle tuttu): konum başına ~15,4M (sabit ~18,1M), metin baytı başına ~18,5M (sabit ~18,1M).
+  Kelime sınırlı bloklar 150M'de ~%2 **daha pahalı** (300M'de ~%5 ucuzdu): global pay küçülünce
+  dolgunun yerel maliyeti ağır basıyor. Eşitlikte yine `"word"`; fark önemsiz. Ön eğitim ~1,50×10¹⁸
+  FLOP (eskinin ~%37'si). MTP başlığı eğitim hesabının ~%10'u (sabit ~%8,5; 300M'de ~%7).
+- **Veri:** parametre başına ~90 bayt → ~13,5 milyar bayt (gerçekte ~88). Orantılı küçültme yerine
+  en kaliteliler kaldı: 14 kaynak, ~11,65 GB benzersiz, %50,03 TR. Türkçeden Havadis, ForumSohbetleri,
+  TeknoYazilar, GeziNotlari, BILGE-Synthetic-Stories ve tarifler çıktı; FineWeb2-HQ 4,7 → 2 GB,
+  BILGE-Synthetic-Math 2 → 1 tur. İngilizcede beş kaynak kaldı, tek tur, toplam 6,75 GB. İşlenmiş
+  veri artık Drive'ın ücretsiz 15 GB'ına sığıyor.
+- **Pilot karışımı donduruldu** (`Source.pilot_weight`): ağırlıklar ana karışımdan gelseydi pilot
+  verisi değişirdi; bekleyen sabit bloklu pilot v2 ile aynı veriyi görmeli. Pilot yine 20 kaynak.
+- `get_sources(..., target)` hedefin kullanmadığı kaynağı adıyla istenirse reddeder; `process.py`
+  eski, daha büyük base indirmesindeki kullanılmayan ham dosyaları not düşüp atlar.
+- Kimlik setinde "yaklaşık 300 milyon parametre" → 150 milyon.
+- Adım sayısı ~22 bin → ~11 bin (sabit ~14 bin); KV önbelleği ~25 → ~21 MB; bf16 dosya ~307 MB.

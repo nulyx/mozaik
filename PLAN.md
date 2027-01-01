@@ -12,21 +12,26 @@ Deneysel bir model mimarisi çalışmasıdır.
 
 Ayrıntılar: [docs/tokenizer.md](docs/tasarim/tokenizer.md)
 
-### Mimari: hiyerarşik, Mozaik-300M
+### Mimari: hiyerarşik, Mozaik-150M
 1. Bayt gömmesi (d=384)
 2. Encoder 1 (bayt düzeyi) → 4× → Encoder 2 (birim düzeyi, ~hece) → 6× → **kelime sınırlı blok**
    (24 konumluk yuva, ortalama ~20 bayt metin); sabit modda 4× → 16 baytlık blok (**toplam 16×**)
 3. Yoğun global transformer: 1.024 blok = 24.576 konum ≈ 20.500 bayt (~3.000 kelime); sabit modda
-   16.384 bayt (~2.400 kelime); ~271M
+   16.384 bayt (~2.400 kelime); d=768, 20 katman, 12 / 4 head; ~126M
 4. Decoder 2 (birim düzeyi) → Decoder 1 (bayt düzeyi): otoregresif; eğitimde paralel, üretimde adım adım
 
 Bloklar varsayılan olarak kelime sınırlıdır (`block_mode = "word"`, v0.8.35); sabit 16 baytlık
 bloklar `block_mode = "fixed"` ile seçilir. Aşağıda "Kelime sınırlı bloklar".
 
-Toplam 300,34M parametre (bağımsız `lm_head` dahil; MTP başlığı varsayılan kapalı); metin baytı
-başına ~26M işlem. Sabit bloklarla 297,71M ve ~27M. Pilot (Mozaik-20M): 24,12M (sabit bloklarla
+Toplam 153,65M parametre (bağımsız `lm_head` dahil; MTP başlığı varsayılan kapalı); metin baytı
+başına ~18,5M işlem. Sabit bloklarla 151,68M ve ~18,1M. Pilot (Mozaik-20M): 24,12M (sabit bloklarla
 23,46M). Yayındaki pilot v2 (kelime sınırlı bloklar, 6.242 adım); eski mimarideki v1 güncel kodla
 açılmaz, Hugging Face reposunun geçmişinde duruyor.
+
+**Model boyutu 300M → 150M (v0.8.42):** Hesap bütçesini düşürmek için ana model küçültüldü. Yalnızca
+global transformer değişti (d 1.024 → 768, 24 → 20 katman, 16 → 12 head, MLP 2.816 → 2.048; head
+boyutu 64 aynı); encoder ve decoder aynı kaldı. Veri bütçesi de yarıya indi (~13,5 milyar bayt) ve en
+kaliteli 14 kaynak kaldı. Ön eğitim hesabı ~4,1×10¹⁸'den ~1,5×10¹⁸ FLOP'a iner (~%37).
 
 Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md)
 
@@ -55,11 +60,12 @@ karşılaştırma için seçenek olarak kalır (`configs/pilot-fixed.toml`).
 - **Nedensellik:** Sınır kararı yalnızca görülmüş baytlara dayanır. Belgeler ve mesajlar yine blok
   başında başlar; belge yalıtımı aynen çalışır.
 - **Beklenti (repo metinlerinde simülasyon, 16 / 24):** blok başına ortalama ~20 dolu bayt; blok
-  başında başlayan kelime oranı ~%6'dan ~%26–29'a çıkar; 300M'de hesap kabaca −%5. Bir blok 2–3
+  başında başlayan kelime oranı ~%6'dan ~%26–29'a çıkar; hesap eski 300M planında kabaca −%5,
+  150M'de ~+%2. Bir blok 2–3
   kelime taşıdığı için yalnızca ilk kelime hizalanır; kazanç sınırlı olabilir.
 - **Neden en çok 24, 32 değil (aynı simülasyon, en az doluluk 16):**
 
-  | Yuva | Hizalı kelime (TR / EN) | Dolgu payı | 300M hesap |
+  | Yuva | Hizalı kelime (TR / EN) | Dolgu payı | Hesap (eski 300M planı) |
   |---|---:|---:|---:|
   | **24** | %29 / %26 | ~%17 | ~−%5 |
   | 32 | %32 / %28 | ~%35 | ~+%3–5 |
@@ -70,7 +76,7 @@ karşılaştırma için seçenek olarak kalır (`configs/pilot-fixed.toml`).
   kod ve tablo içerdiği için bu oran düz metinde daha düşük); zorla kesilen blok bugünkünden kötü değil.
 - **Sonuçları:** Modelin `block_size`'ı 24 (6 birim) olur; 1.024 blok 24.576 konum yer kaplar ve ~20.500
   bayt metin taşır. Birim → blok birleştirmesi ve decoder'ın konuma özel yuvaları 6 birime göre olur
-  (+2,6M parametre: 300,34M; pilot 24,12M). Ölçülen dolgu oranı: proje belgelerinde metin baytı
+  (+2,0M parametre: 153,65M; pilot 24,12M). Ölçülen dolgu oranı: proje belgelerinde metin baytı
   başına 1,20 konum; eğitim betikleri bu oranı eğitim verisinden ölçüp adım sayısına yansıtır.
 - **Sıra:**
   - [x] Blok içi konum tanısının kazanç tahmini, kuralın gerçekten blok başına taşıyacağı kelime
@@ -79,29 +85,32 @@ karşılaştırma için seçenek olarak kalır (`configs/pilot-fixed.toml`).
   - [x] Kelime sınırlı bloklar yazıldı (v0.8.35): `block_mode` (varsayılan `"word"`), `BlockLayout`
     ile veri düzeni, SFT, sohbet şablonu, üretim (dolgular kendiliğinden), değerlendirme ve tanı,
     testler iki modda (nedensellik, paketli belge eşdeğerliği, önbellekli üretim = önbelleksiz
-    forward), belgeler ve diyagramlar. Pilot ve 300M yapılandırmaları `"word"` kullanır; sabit bloklu
+    forward), belgeler ve diyagramlar. Pilot ve 150M yapılandırmaları `"word"` kullanır; sabit bloklu
     karşılaştırma pilotu `configs/pilot-fixed.toml`.
   - [x] Pilot v2 kelime sınırlı bloklarla eğitildi (6.242 adım; doğrulama BPB'si TR 2,158 · EN 1,866
     · toplam 2,077).
   - [ ] Karşılaştırma için aynı veri ve adım başına aynı blok sayısıyla `"fixed"` bir pilot eğitilir
     (`configs/pilot-fixed.toml`); iki pilotta blok içi konum tanısı okunur
     ([degerlendirme.md](docs/kullanim/degerlendirme.md#blok-içi-konum-tanısı)).
-  - [ ] Sabit bloklar açıkça daha iyi çıkarsa varsayılan `"fixed"`e döner; değilse Mozaik-300M `"word"`
-    ile eğitilir (eşitlikte de `"word"`: ~%5 daha az hesap).
+  - [ ] Sabit bloklar açıkça daha iyi çıkarsa varsayılan `"fixed"`e döner; değilse Mozaik-150M `"word"`
+    ile eğitilir (eşitlikte de `"word"`: 150M'de hesap farkı ~%2 ile önemsiz, kelimeler blok başında
+    açılır).
 
 ### Eğitim
-- Bütçe: **parametre başına ~90 bayt → ~26,7 milyar bayt** (≈ 40 hece ≈ 20 BPE tokeni, Chinchilla).
-- Pay: **%50 Türkçe (~13,4B bayt), %50 İngilizce (~13,3B bayt).**
+- Bütçe: **parametre başına ~90 bayt → ~13,5 milyar bayt** (≈ 40 hece ≈ 20 BPE tokeni, Chinchilla;
+  153,65M parametreyle ~88).
+- Pay: **%50 Türkçe (~6,76B bayt), %50 İngilizce (~6,75B bayt).**
 - Bağlam: **24.576 konum → 1.024 blok** (~20.500 bayt metin; kelime sınırlı bloklar), tüm eğitim
   boyunca. Sabit modda 16.384 bayt → 1.024 blok (16× sıkıştırma).
-- Veri: 20 kaynaktan ~24,4 GB benzersiz metin (TR 15 kaynak ~11,1 GB, EN 5 kaynak ~13,3 GB).
+- Veri: 14 kaynaktan ~11,65 GB benzersiz metin (TR 9 kaynak ~4,9 GB, EN 5 kaynak ~6,75 GB). Pilot
+  ilk plandaki 20 kaynaklık karışımı kullanır (dondurulmuş).
   Ayrıntılar: [docs/veri.md](docs/tasarim/veri.md)
 - SFT: ~50 bin konuşma (~25 bin TR, ~25 bin EN) + iki dilli Mozaik kimlik seti.
 - Eğitim sırasında belirli aralıklarla TR ve EN örnek çıktılar üretilir.
 - Donanım: pilot **1 × L4**; base ve SFT için henüz belli değil. Birden fazla GPU'da veri paralelliği (DDP).
 - GPU'ya göre bf16 ya da fp16 + GradScaler, torch.compile, hibrit Muon + AdamW (SFT'de AdamW), WSD öğrenme oranı programı, `z_loss`; 1 adımlık MTP kodda var ama varsayılan kapalı (v0.8.33).
-- Global batch hedefi ~60 dizi (~1,2M bayt metin; sabit bloklarla ~1M bayt), ~22 bin adım (sabit
-  bloklarla ~27 bin). `mozaik-300m-base.toml`'daki GPU başına
+- Global batch hedefi ~60 dizi (~1,2M bayt metin; sabit bloklarla ~1M bayt), ~11 bin adım (sabit
+  bloklarla ~14 bin). `mozaik-150m-base.toml`'daki GPU başına
   2 × 2 = 4 dizi bu hedefe ancak 15 GPU'da ulaşır; başka GPU sayısında `--grad-accum` elle verilir
   (`notebooks/base_train.ipynb` kendisi hesaplar). Adım sayısı (`steps = "auto"`) gerçek batch'e göre
   hesaplanır. Checkpoint 30 dakikada bir.
@@ -117,8 +126,8 @@ karşılaştırma için seçenek olarak kalır (`configs/pilot-fixed.toml`).
 | Model | Yayınlanan | Not |
 |---|---|---|
 | Pilot (20M) | fp32 `.pt` + safetensors (91 MB) | v1 yayında (eski mimari, güncel kodla çalışmaz); ayrı bf16 kopya gerekmez |
-| Base (300M) | **bf16 safetensors** (~600 MB) + **fp32** (1,20 GB) | bf16 çıkarım için, fp32 ince ayar için |
-| SFT (300M) | **bf16 safetensors** (~600 MB) | fp32 kopya arşivde kalır |
+| Base (150M) | **bf16 safetensors** (~307 MB) + **fp32** (~615 MB) | bf16 çıkarım için, fp32 ince ayar için |
+| SFT (150M) | **bf16 safetensors** (~307 MB) | fp32 kopya arşivde kalır |
 
 - SFT, base'in **fp32** dosyasından başlar (bf16'dan değil).
 - int8 dosyası kaydedilmez; `--precision int8` yüklerken oluşturur. bf16 dosya CPU'da fp32'ye
@@ -127,7 +136,7 @@ karşılaştırma için seçenek olarak kalır (`configs/pilot-fixed.toml`).
   bf16 BPB farkı ölçülüp model kartına yazılır.
 
 ### Çıkarım
-- KV önbelleği (~25 MB, tam bağlam), konvolüsyon durum önbelleği, ön doldurma, akışlı UTF-8 çözme,
+- KV önbelleği (~21 MB, tam bağlam), konvolüsyon durum önbelleği, ön doldurma, akışlı UTF-8 çözme,
   fp16 / int8 / int4, `torch.compile` + CUDA graphs.
 - Ayrıntılar: [docs/cikarim.md](docs/kullanim/cikarim.md)
 
@@ -144,7 +153,7 @@ karşılaştırma için seçenek olarak kalır (`configs/pilot-fixed.toml`).
   (`v0.8.16`) eğitilip yayınlandı. Pilot v2 güncel mimariyle (`v0.8.35`, kelime sınırlı bloklar)
   6.242 adım eğitildi ve yayınlandı (`mozaik-20m-v2`): doğrulama BPB'si TR 2,158 · EN 1,866 ·
   toplam 2,077.
-- [ ] 3. Ön eğitim (Mozaik-300M)
+- [ ] 3. Ön eğitim (Mozaik-150M)
 - [ ] 4. SFT: iki dilli sohbet
 - [ ] 5. Karşılaştırma ve rapor: BPB, hız, testler, sohbet kalitesi
 - [ ] 6. Yayın: Hugging Face, GitHub, demo
@@ -162,8 +171,8 @@ Her aşama kendi testleriyle biter. Sürüm, aşama tamamlanınca yükseltilir.
 | 5 | Çıkarım: KV ve konvolüsyon önbelleği, örnekleme, akışlı UTF-8, sohbet | `src/mozaik/inference/`, `scripts/{pilot,base}/generate.py`, `scripts/sft/chat.py` | 0.6.0 | Önbellekli üretim = önbelleksiz forward; pilot model metin üretir | Kısmen: eşdeğerlik doğrulandı; pilot v2 güncel mimaride metin üretiyor; pilot raporu bekleniyor |
 | 6 | Değerlendirme: dil ve kaynak bazında BPB, TR/EN testler, sohbet seti | `src/mozaik/eval/`, `scripts/{pilot,base,sft}/evaluate.py` | 0.7.0 | Pilot modeli uçtan uca değerlendirilir | Kısmen: kod hazır; pilot raporu (`reports/pilot.md`) henüz üretilmedi |
 | 7 | Pilot (Mozaik-20M, bayt + kelime sınırlı bloklar): uçtan uca deneme, ara örnek çıktılar | `configs/pilot.toml`, `configs/pilot-fixed.toml`, `notebooks/pilot_train.ipynb`, `scripts/pilot/` (1 × L4) | 0.8.0 | [docs/pilot.md](docs/egitim/pilot.md) kontrol listesi tamam | Kısmen: v1 (eski mimari) ve v2 (kelime sınırlı bloklar, 6.242 adım) eğitildi, v2 yayında; v2 değerlendirme raporu ve kontrol listesi bekleniyor |
-| 8 | Tam veri ve ön eğitim (Mozaik-300M, ~26,7B bayt) | `configs/mozaik-300m-base.toml`, `scripts/base/`, `scripts/bash/base.sh`, `notebooks/base_train.ipynb` | 0.9.0 | Eğitim biter, BPB raporlanır | Bekliyor |
-| 9 | SFT: sohbet verisi, kimlik seti, sohbet eğitimi | `configs/mozaik-300m-sft.toml`, `scripts/sft/`, `scripts/bash/sft.sh`, `notebooks/sft_train.ipynb` | 0.10.0 | İki dilde sohbet örnekleri | Bekliyor |
+| 8 | Tam veri ve ön eğitim (Mozaik-150M, ~13,5B bayt) | `configs/mozaik-150m-base.toml`, `scripts/base/`, `scripts/bash/base.sh`, `notebooks/base_train.ipynb` | 0.9.0 | Eğitim biter, BPB raporlanır | Bekliyor |
+| 9 | SFT: sohbet verisi, kimlik seti, sohbet eğitimi | `configs/mozaik-150m-sft.toml`, `scripts/sft/`, `scripts/bash/sft.sh`, `notebooks/sft_train.ipynb` | 0.10.0 | İki dilde sohbet örnekleri | Bekliyor |
 | 10 | Yayın: model kartı, `ATTRIBUTION.md`, Hugging Face, demo | kök dizin | 1.0.0 | Model yayında | Bekliyor |
 
 - 3. ve 4. aşamalar 2. aşamayla paralel yürüyebilir (model sahte veriyle test edilir).
@@ -184,4 +193,5 @@ Her aşama kendi testleriyle biter. Sürüm, aşama tamamlanınca yükseltilir.
 - Bayt düzeyinde aktivasyon belleği seçilecek GPU'ya sığıyor mu (gradient checkpointing hazır, base
   ayarında açık)
 - Vikipedi, FinePDFs-Edu ve Wikisource'un gerçek Türkçe boyutları
-- Tokenize çıktı (~24,4 GB) nerede saklanacak (Drive'ın ücretsiz alanını aşıyor)
+- İşlenmiş veri (~11,65 GB) Drive'ın ücretsiz 15 GB'ına sığıyor; ham veri ve checkpoint'lerle birlikte
+  (~23 GB) sığmıyor: ham veri Colab diskinde mi tutulacak

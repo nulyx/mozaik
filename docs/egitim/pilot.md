@@ -1,8 +1,8 @@
 # Pilot: Mozaik-20M
 
-Mozaik-300M'yi eğitmeden önce, aynı mimarinin **küçük bir kopyası** uçtan uca eğitilir.
+Mozaik-150M'yi eğitmeden önce, aynı mimarinin **küçük bir kopyası** uçtan uca eğitilir.
 Pilot başka modellerle karşılaştırılmaz; iki sorusu vardır: **bayt + kelime sınırlı blok tasarımı
-çalışıyor mu, ve 300M için her şey hazır mı?** Ayrıca aynı pilot sabit 16 baytlık bloklarla da
+çalışıyor mu, ve 150M için her şey hazır mı?** Ayrıca aynı pilot sabit 16 baytlık bloklarla da
 eğitilir; iki blok modu eşit hesapla karşılaştırılır (aşağıda "Blok modu karşılaştırması").
 
 ## Amaçlar
@@ -11,37 +11,38 @@ eğitilir; iki blok modu eşit hesapla karşılaştırılır (aşağıda "Blok m
    ilk kez birlikte çalışır.
 2. **Nedenselliği kanıtlamak:** Model geleceği görmüyor olmalı; kayıp "fazla iyi" düşmemeli.
 3. **Öğrendiğini görmek:** Kayıp ve BPB düzgün düşmeli, ara örnek çıktılar adım adım anlamlılaşmalı.
-4. **Ayarları belirlemek:** Öğrenme oranı, batch, bellek ve hız ölçümleri 300M'ye taşınır.
+4. **Ayarları belirlemek:** Öğrenme oranı, batch, bellek ve hız ölçümleri 150M'ye taşınır.
 
-Pilot yalnızca **ön eğitimdir**; sohbet eğitimi (SFT) yapılmaz. SFT yalnızca Mozaik-300M için
+Pilot yalnızca **ön eğitimdir**; sohbet eğitimi (SFT) yapılmaz. SFT yalnızca Mozaik-150M için
 planlanmıştır ([egitim.md](egitim.md)).
 
 ## Model
 
 Ana modelle aynı yapı, daha küçük boyutlar ([mimari.md](../tasarim/mimari.md#yapılandırmalar)):
 
-| Ayar | Mozaik-20M | Mozaik-300M |
+| Ayar | Mozaik-20M | Mozaik-150M |
 |---|---:|---:|
 | Blok modu | Kelime sınırlı (`"word"`): 24 konumluk yuva, en az 16 dolu | aynı |
 | Bağlam | 24.576 konum → 1.024 blok (~20.500 bayt) | aynı |
-| Bayt / birim / global boyut | 192 / 320 / 512 | 384 / 640 / 1.024 |
-| Global katman | 6 | 24 |
-| Parametre | **24,12M** | 300,34M |
-| Metin baytı başına işlem | ~3,6M | ~25,9M |
+| Bayt / birim / global boyut | 192 / 320 / 512 | 384 / 640 / 768 |
+| Global katman | 6 | 20 |
+| Parametre | **24,12M** | 153,65M |
+| Metin baytı başına işlem | ~3,6M | ~18,5M |
 | Sabit bloklarla (`pilot-fixed.toml`): blok, bağlam | 16 bayt (4 × 4); 16.384 bayt → 1.024 blok | aynı |
-| Sabit bloklarla: parametre, bayt başına işlem | 23,46M, ~3,4M | 297,71M, ~27,2M |
+| Sabit bloklarla: parametre, bayt başına işlem | 23,46M, ~3,4M | 151,68M, ~18,1M |
 
 ## Veri
 
 | | Değer |
 |---|---|
-| Miktar | **~2 GB** (parametre başına ~90 bayt; ana modelle aynı oran) |
-| Karışım | Ana karışımla aynı oranlar: %50 TR, %50 EN, aynı kaynaklar ([veri.md](../tasarim/veri.md)) |
+| Miktar | **~2 GB** (parametre başına ~83 bayt; ana modelde ~88) |
+| Karışım | Sabit pilot karışımı: %50 TR, %50 EN, 20 kaynak ([veri.md](../tasarim/veri.md#pilot-verisi-mozaik-20m)); ana modelin 14 kaynağı bunların içinde |
 | Tekrar | Yok; her bayt bir kez görülür |
 | Doğrulama | Her kaynaktan ayrılmış ~1 MB, ana modelle **aynı** doğrulama kümeleri |
 
-Aynı oranın kullanılması, pilot sonuçlarının 300M için yol gösterici olmasını sağlar. Pilot verisi
-tam verinin bir alt kümesidir; tam veri hazırlanırken yeniden kullanılır.
+Pilot karışımı, ilk (~26,7 milyar baytlık) plandaki oranlarla dondurulmuştur: her pilot (v2 ve sabit
+bloklu karşılaştırma pilotu) aynı veriyle eğitilir. Mozaik-150M'nin karışımı bundan daha seçicidir
+(daha zayıf 6 kaynak çıkarıldı); kaynaklar aynı olduğu için pilot sonuçları yine yol gösterir.
 
 ## Eğitim ayarları
 
@@ -156,8 +157,8 @@ python scripts/pilot/evaluate.py --config configs/pilot-fixed.toml --report repo
 - Ölçüt doğrulama BPB'sidir (TR / EN / toplam). BPB yalnızca gerçek baytları sayar, dolgu sayılmaz;
   iki modun BPB'si doğrudan karşılaştırılabilir.
 - Hesap: 20M'de kelime sınırlı pilot metin baytı başına ~%7 daha fazla işlem yapar (yerel
-  katmanlar dolgu konumlarını da işler); 300M'de global transformer ağır bastığı için tersine ~%5
-  daha azdır. Karar 300M'nin hesabına göre verilir, pilottaki fark not edilir.
+  katmanlar dolgu konumlarını da işler); 150M'de fark ~%2'ye iner. Karar 150M'nin hesabına göre
+  verilir, pilottaki fark not edilir.
 - Blok içi konum tanısı: kelime sınırlı pilotta kelime başlarının blok başındaki payı ve kelime başı
   BPB'sinin konuma göre profili; sabit pilotta kelime sınırlı blokların tahmini kazancı.
 
@@ -165,13 +166,13 @@ python scripts/pilot/evaluate.py --config configs/pilot-fixed.toml --report repo
 
 `configs/pilot.toml`'daki tepe öğrenme oranı 1,5e-3; başka bir değer `--lr` ile verilir. İlk Colab
 pilotunda 5e-3 (L4, bf16) kararlı çalıştı. Büyük modellerde genelde daha düşük oran gerekir;
-300M için başlangıç 4e-4.
+150M için başlangıç 4e-4.
 
 ## Pilottan sonra
 
 | Sonuç | Karar |
 |---|---|
-| Kontrol listesi tamam | Tam veri hazırlanır, Mozaik-300M eğitimine geçilir |
+| Kontrol listesi tamam | Tam veri hazırlanır, Mozaik-150M eğitimine geçilir |
 | Kayıp düşüyor ama örnekler gelişmiyor | Veri hattı ve örnekleme kodu incelenir |
 | BPB beklenmedik şekilde çok düşük | Nedensellik testi; sızıntı aranır |
 | Bellek yetmiyor | Bayt düzeyinde gradient checkpointing açılır |

@@ -1,23 +1,23 @@
 # Eğitim
 
-Mozaik-300M'nin donanımı, ön eğitim (base) ve sohbet eğitimi (instruct / SFT).
+Mozaik-150M'nin donanımı, ön eğitim (base) ve sohbet eğitimi (instruct / SFT).
 
 ## Donanım
 
 | Model | Donanım |
 |---|---|
 | Pilot (Mozaik-20M) | **1 × L4** (24 GB, bf16) |
-| Base ve SFT (Mozaik-300M) | Henüz belli değil |
+| Base ve SFT (Mozaik-150M) | Henüz belli değil |
 
-- **Paralellik: veri paralelliği (DDP).** Birden fazla GPU'da `torchrun` ile çalışır. Mozaik-300M
-  16 GB'lık bir GPU'ya sığar (~300M ağırlık + Muon/AdamW optimizer durumu + aktivasyon; Muon tek
+- **Paralellik: veri paralelliği (DDP).** Birden fazla GPU'da `torchrun` ile çalışır. Mozaik-150M
+  16 GB'lık bir GPU'ya rahatça sığar (~154M ağırlık + Muon/AdamW optimizer durumu + aktivasyon; Muon tek
   momentum tuttuğu için optimizer belleği saf AdamW'ye göre ~%35–40 daha düşüktür). Her GPU modelin
   tam kopyasını taşır, yalnızca gradyanlar paylaşılır. Model bölme (FSDP) gerekmez.
-- **GPU'lar aynı kümede olmalı.** DDP, her adımda ~600 MB'lık gradyan alışverişi yapar. GPU'lar
+- **GPU'lar aynı kümede olmalı.** DDP, her adımda ~300 MB'lık gradyan alışverişi yapar. GPU'lar
   ayrı Colab/Kaggle hesaplarındaysa birlikte eğitim yapılamaz; ancak ayrı ayrı deneyler koşturulabilir.
-- **Bellek notu:** Dizi başına aktivasyon kelime sınırlı bloklarda (24.576 konum) ~4,5 GB, sabit
-  bloklarda (16.384 bayt) ~3 GB (tahmin; global transformer'ın payı iki modda aynı, yerel katmanlar
-  konum sayısıyla büyür). Gerekirse yalnızca bayt düzeyindeki katmanlarda aktivasyon yeniden
+- **Bellek notu:** Dizi başına aktivasyon kelime sınırlı bloklarda (24.576 konum) en çok ~4,5 GB,
+  sabit bloklarda (16.384 bayt) en çok ~3 GB (300M için yapılan tahmin; 150M'de global transformer
+  küçüldüğü için daha az, yerel katmanlar aynı kaldığı için fark sınırlı). Gerekirse yalnızca bayt düzeyindeki katmanlarda aktivasyon yeniden
   hesaplama (gradient checkpointing) açılır.
 
 ### Eski GPU'lar (ör. T4) için ayarlar
@@ -34,7 +34,7 @@ Mozaik-300M'nin donanımı, ön eğitim (base) ve sohbet eğitimi (instruct / SF
 
 Modele dili öğreten ana eğitim. Girdi, [veri.md](../tasarim/veri.md)'deki karışımdan gelen düz metin.
 
-### Ayarlar (Mozaik-300M)
+### Ayarlar (Mozaik-150M)
 
 | Ayar | Değer |
 |---|---|
@@ -43,8 +43,8 @@ Modele dili öğreten ana eğitim. Girdi, [veri.md](../tasarim/veri.md)'deki kar
 | Mikro batch / GPU | 2 dizi (49.152 konum; sabit bloklarda 32.768 bayt) |
 | Gradyan biriktirme | 2 adım (15 GPU için; başka GPU sayısında `--grad-accum` elle verilir) |
 | Global batch | Hedef ~60 dizi (~61 bin blok) ≈ **~1,2M metin baytı** (sabit bloklarda ~1M bayt); ayardaki GPU başına 4 dizi buna 15 GPU'da ulaşır (`notebooks/base_train.ipynb` biriktirmeyi kendisi hesaplar) |
-| Toplam | ~26,7 milyar bayt (parametre başına ~90; %50 TR, %50 EN) |
-| Adım sayısı | ~22 bin (sabit bloklarda ~27 bin); `steps = "auto"` dolgu oranını eğitim verisinden ölçer |
+| Toplam | ~13,5 milyar bayt (parametre başına ~88; %50 TR, %50 EN) |
+| Adım sayısı | ~11 bin (sabit bloklarda ~14 bin); `steps = "auto"` dolgu oranını eğitim verisinden ölçer |
 | Optimizer | Hibrit **Muon + AdamW** (`optimizer = "muon"`: 2B gizli matrislerde 5 adımlık Newton-Schulz Muon, birleştirilmiş matrislerin her parçası ayrı; diğer parametrelerde AdamW β₁ 0,9, β₂ 0,95), ağırlık azaltma 0,1 |
 | Öğrenme oranı | Tepe 4e-4 |
 | Program | WSD: 1.000 adım ısınma → sabit → son %10'da doğrusal azalma |
@@ -55,7 +55,7 @@ Modele dili öğreten ana eğitim. Girdi, [veri.md](../tasarim/veri.md)'deki kar
 ### Çalıştırma
 
 ```bash
-# Several GPUs on one machine; settings from configs/mozaik-300m-base.toml
+# Several GPUs on one machine; settings from configs/mozaik-150m-base.toml
 torchrun --nproc_per_node=<GPUs> \
     scripts/base/train.py --data-dir data/base --checkpoint-dir checkpoints/base
 
@@ -73,10 +73,10 @@ python scripts/base/generate.py
    `<eos>` ile biter ve modelin blok düzenine dizilir: kelime sınırlı bloklarda boşluklarda kapanan
    24 konumluk yuvalar, 24.576 konumluk dizilere paketlenir; sabit bloklarda 16'nın katına `<pad>`
    ile tamamlanıp 16.384 baytlık dizilere paketlenir.
-2. **Soğuma:** `cooldown_boost > 1` (300M'de `2.0`) ile WSD'nin son %10'unda yüksek kaliteli
+2. **Soğuma:** `cooldown_boost > 1` (150M'de `2.0`) ile WSD'nin son %10'unda yüksek kaliteli
    kaynakların payı kendiliğinden artırılır, %50 TR / %50 EN oranı korunur.
-3. Sonuç: `checkpoints/base/mozaik-300m-base.pt` (fp32) ve `export_safetensors = true` ile
-   `mozaik-300m-base.safetensors` (bf16). Bu model metni tamamlar, ama talimat izlemez.
+3. Sonuç: `checkpoints/base/mozaik-150m-base.pt` (fp32) ve `export_safetensors = true` ile
+   `mozaik-150m-base.safetensors` (bf16). Bu model metni tamamlar, ama talimat izlemez.
 
 ## 2. Sohbet eğitimi (instruct / SFT)
 
@@ -87,7 +87,7 @@ Base modeli soru-cevap ve sohbet formatına alıştırır. Girdi, [veri.md](../t
 
 | Ayar | Değer |
 |---|---|
-| Başlangıç | `mozaik-300m-base.pt` |
+| Başlangıç | `mozaik-150m-base.pt` |
 | Veri | ~50 bin konuşma, sohbet şablonunda ([tokenizer.md](../tasarim/tokenizer.md#sohbet-şablonu)) |
 | Kayıp | Yalnızca asistan mesajlarının baytları ve `<\|end\|>` (`z_loss_weight = 1e-4`, `mtp_weight = 0.0`; MTP'li bir taban modelde başlık dondurulur) |
 | Optimizer | AdamW (`optimizer = "adamw"`, ağırlık azaltma 0,0) |
@@ -99,7 +99,7 @@ Base modeli soru-cevap ve sohbet formatına alıştırır. Girdi, [veri.md](../t
 ### Çalıştırma
 
 ```bash
-torchrun ... scripts/sft/train.py --base checkpoints/base/mozaik-300m-base.pt --checkpoint-dir checkpoints/sft
+torchrun ... scripts/sft/train.py --base checkpoints/base/mozaik-150m-base.pt --checkpoint-dir checkpoints/sft
 python scripts/sft/evaluate.py
 python scripts/sft/chat.py
 ```
@@ -110,7 +110,7 @@ python scripts/sft/chat.py
    Mesaj içinde bloklar modelin blok moduna göre kapanır (kelime sınırlı bloklarda boşluklarda);
    SFT, base modelin blok modunu kullanır.
 2. Kullanıcı ve sistem mesajlarının hedefleri maskelenir.
-3. Sonuç: `checkpoints/sft/mozaik-300m-chat.pt`.
+3. Sonuç: `checkpoints/sft/mozaik-150m-chat.pt`.
 4. Aşırı ezberlemeyi izlemek için ayrılmış ~1.000 konuşmalık doğrulama kümesinde kayıp takip edilir.
 
 ## 3. Ara örnek çıktılar
@@ -171,18 +171,18 @@ Pilot, base ve SFT eğitimlerinin üçünde de BPB canlı olarak izlenir:
   | 10 adımlık ortalama | Mavi, ince | Çubuktaki değer |
 
   SMA penceresi kelime sınırlı pilotta (~6.200 adım) 62, sabit bloklu pilotta (~7.800 adım) 78,
-  300M ön eğitimde (~21.700 adım) ~217 adımdır. Pencere dolana kadar eldeki adımların ortalaması
+  150M ön eğitimde (~11.000 adım) ~110 adımdır. Pencere dolana kadar eldeki adımların ortalaması
   alınır, çizgi ilk adımdan başlar. `losses` alanı olmayan eski kayıtlarda gri çizgi çizilmez;
   SMA kayıttaki değerlerden, her satır kapsadığı adım sayısıyla ağırlıklandırılarak hesaplanır.
 
 Örnek görünüm:
 
 ```
-──── adım 12000 ────
+──── adım 6000 ────
 [TR] Türkiye'nin en kalabalık şehri İstanbul'dur. Şehir, Asya ile Avrupa arasında…
 [EN] Once upon a time, there was a little fox who lived near the river…
-doğrulama BPB (adım 12000): TR 1.224 · EN 1.198 · toplam 1.211
-eğitim:  55%|█████▌    | 12000/21729 [2:41:10<2:10:31, 1.24adım/s, kayıp=0.834, bpb=1.203, val_bpb=1.211, lr=6.0e-04]
+doğrulama BPB (adım 6000): TR 1.224 · EN 1.198 · toplam 1.211
+eğitim:  55%|█████▌    | 6000/10950 [1:20:35<1:06:29, 1.24adım/s, kayıp=0.834, bpb=1.203, val_bpb=1.211, lr=6.0e-04]
 ```
 
 ## Kod
@@ -215,10 +215,11 @@ src/mozaik/cli/     # scripts/{data,pilot,base,sft} betiklerinin ortak kodu
 | Aşama | Veri | Donanım | Süre |
 |---|---:|---|---:|
 | Pilot (Mozaik-20M) | ~2 GB | 1 × L4 | ~2 saat |
-| Ön eğitim (Mozaik-300M) | ~26,7 milyar bayt | henüz belli değil | donanıma bağlı |
+| Ön eğitim (Mozaik-150M) | ~13,5 milyar bayt | henüz belli değil | donanıma bağlı |
 | SFT | ~50 bin konuşma × 2–3 tur | henüz belli değil | donanıma bağlı |
 
-Ön eğitim kelime sınırlı bloklarla ~4,1×10¹⁸ FLOP (sabit bloklarla 4,35×10¹⁸) gerektirir.
+Ön eğitim kelime sınırlı bloklarla ~1,50×10¹⁸ FLOP (sabit bloklarla ~1,46×10¹⁸) gerektirir; eski
+300M planının (~4,1×10¹⁸) yaklaşık üçte biri.
 
 ## İzleme
 

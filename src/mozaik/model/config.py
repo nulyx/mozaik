@@ -29,7 +29,7 @@ class MozaikConfig:
 
     d_byte: int = 384
     d_unit: int = 640
-    d_global: int = 1024
+    d_global: int = 768
 
     enc_byte_layers: int = 2
     enc_unit_layers: int = 2
@@ -38,10 +38,10 @@ class MozaikConfig:
 
     byte_mlp: int = 1024
     unit_mlp: int = 1792
-    global_mlp: int = 2816
+    global_mlp: int = 2048
 
-    global_layers: int = 24
-    global_heads: int = 16
+    global_layers: int = 20
+    global_heads: int = 12
     global_kv_heads: int = 4
 
     byte_kernel: int = 7
@@ -110,7 +110,7 @@ class MozaikConfig:
 
 
 PRESETS: dict[str, MozaikConfig] = {
-    "mozaik-300m": MozaikConfig(),
+    "mozaik-150m": MozaikConfig(),
     "mozaik-20m": MozaikConfig(
         d_byte=192,
         d_unit=320,

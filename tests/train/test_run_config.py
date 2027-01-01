@@ -20,7 +20,7 @@ def test_every_config_loads(path):
     ("file", "preset"),
     [
         ("pilot.toml", "mozaik-20m"),
-        ("mozaik-300m-base.toml", "mozaik-300m"),
+        ("mozaik-150m-base.toml", "mozaik-150m"),
         ("tiny.toml", "mozaik-tiny"),
     ],
 )
@@ -36,13 +36,13 @@ def test_parameter_counts():
 
     assert abs(millions("pilot.toml") - 24.12) < 0.01  # word-bounded blocks (default)
     assert abs(millions("pilot-fixed.toml") - 23.46) < 0.01  # fixed 16-byte blocks
-    assert abs(millions("mozaik-300m-base.toml") - 300.34) < 0.01
+    assert abs(millions("mozaik-150m-base.toml") - 153.65) < 0.01
 
 
 def test_word_blocks_are_the_default_and_the_fixed_pilot_matches_it():
     word = model_config(load_run_config(CONFIGS / "pilot.toml"))
     fixed = model_config(load_run_config(CONFIGS / "pilot-fixed.toml"))
-    for name in ("pilot.toml", "mozaik-300m-base.toml", "mozaik-300m-sft.toml", "tiny.toml"):
+    for name in ("pilot.toml", "mozaik-150m-base.toml", "mozaik-150m-sft.toml", "tiny.toml"):
         cfg = model_config(load_run_config(CONFIGS / name))
         assert (cfg.block_mode, cfg.block_size, cfg.word_min_fill) == ("word", 24, 16), name
     assert (fixed.block_mode, fixed.block_size) == ("fixed", 16)
@@ -60,10 +60,10 @@ def test_word_blocks_are_the_default_and_the_fixed_pilot_matches_it():
 
 
 def test_extends_merges_tables():
-    sft = load_run_config(CONFIGS / "mozaik-300m-sft.toml")
-    base = load_run_config(CONFIGS / "mozaik-300m-base.toml")
-    assert sft.stage == "sft" and sft.lr == 2e-5 and sft.init.endswith("mozaik-300m-base.pt")
-    assert sft.model == "mozaik-300m" and model_config(sft) == model_config(base)
+    sft = load_run_config(CONFIGS / "mozaik-150m-sft.toml")
+    base = load_run_config(CONFIGS / "mozaik-150m-base.toml")
+    assert sft.stage == "sft" and sft.lr == 2e-5 and sft.init.endswith("mozaik-150m-base.pt")
+    assert sft.model == "mozaik-150m" and model_config(sft) == model_config(base)
     assert sft.beta2 == base.beta2  # inherited
 
 

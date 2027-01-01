@@ -399,3 +399,31 @@ def test_process_script_reads_raw_files(tmp_path):
     # "full" is the old name of the base data: accepted with a warning.
     assert "--target full artık --target base" in proc.stderr
     assert "--target base" in proc.stderr
+
+
+def test_process_script_skips_raw_files_the_base_target_does_not_use(tmp_path):
+    from mozaik.data.raw import download_pretraining
+
+    def texts(source):
+        for i in range(20):
+            yield f"{source.name} {i} " + " ".join(f"kelime{i * 100 + j}" for j in range(80))
+
+    raw, out = tmp_path / "raw", tmp_path / "data"
+    # Raw files of an older, larger base mixture: havadis is no longer part of the base run.
+    download_pretraining(raw, "pilot", ["havadis", "wiki_en"], texts, 2000, quiet=True)
+    result = run(
+        "data/process.py",
+        "--target",
+        "base",
+        "--raw-dir",
+        str(raw),
+        "--data-dir",
+        str(out),
+        "--validation-bytes",
+        "2000",
+        "--allow-missing",
+        "--quiet",
+    )
+    assert "havadis" in result
+    report = json.loads((out / "report.json").read_text())
+    assert set(report["sources"]) == {"wiki_en"}

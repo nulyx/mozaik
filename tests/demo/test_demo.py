@@ -93,7 +93,7 @@ def test_discover_checkpoints_and_dynamic_file_selection(tmp_path, gen):
     (tmp_path / "pilot").mkdir()
     (tmp_path / "base").mkdir()
     pilot_pt = tmp_path / "pilot" / "mozaik-20m-base.pt"
-    base_st = tmp_path / "base" / "mozaik-300m-base.safetensors"
+    base_st = tmp_path / "base" / "mozaik-150m-base.safetensors"
     pilot_pt.write_bytes(b"")
     base_st.write_bytes(b"")
 

@@ -8,8 +8,8 @@ varsayılan olarak kullanır:
 | Betik | Varsayılan yapılandırma |
 |---|---|
 | `scripts/pilot/train.py` | `configs/pilot.toml` |
-| `scripts/base/train.py` | `configs/mozaik-300m-base.toml` |
-| `scripts/sft/train.py` | `configs/mozaik-300m-sft.toml` |
+| `scripts/base/train.py` | `configs/mozaik-150m-base.toml` |
+| `scripts/sft/train.py` | `configs/mozaik-150m-sft.toml` |
 
 ```bash
 python scripts/pilot/train.py
@@ -25,8 +25,8 @@ Betik, dosyanın aşamasını denetler: `sft/train.py` bir base dosyasıyla çal
 |---|---|---|---|---|
 | `pilot.toml` | Mozaik-20M (24,12M) | ön eğitim | 1 × L4 | kelime sınırlı bloklar, batch ve adım `"auto"`, Muon + AdamW |
 | `pilot-fixed.toml` | Mozaik-20M (23,46M) | ön eğitim | 1 × L4 | karşılaştırma: sabit 16 baytlık bloklar, `checkpoints/pilot-fixed` |
-| `mozaik-300m-base.toml` | Mozaik-300M (300,34M) | ön eğitim | henüz belli değil | kelime sınırlı bloklar, gradient checkpointing açık, Muon + AdamW |
-| `mozaik-300m-sft.toml` | Mozaik-300M | sohbet | henüz belli değil | `mozaik-300m-base.toml`'dan türer (blok modu dahil), AdamW |
+| `mozaik-150m-base.toml` | Mozaik-150M (153,65M) | ön eğitim | henüz belli değil | kelime sınırlı bloklar, gradient checkpointing açık, Muon + AdamW |
+| `mozaik-150m-sft.toml` | Mozaik-150M | sohbet | henüz belli değil | `mozaik-150m-base.toml`'dan türer (blok modu dahil), AdamW |
 | `tiny.toml` | test modeli (0,20M) | ön eğitim | CPU | kelime sınırlı bloklar; testler ve hızlı deneme |
 
 ## Biçim
@@ -52,7 +52,7 @@ steps = "auto"
 ```
 
 - **`[model]`**: `src/mozaik/model/config.py` içindeki `MozaikConfig` alanları. Yazılmayan alan
-  varsayılan değerini (300M) alır. `[model]` hiç yoksa `name` ile aynı adlı hazır ayar kullanılır.
+  varsayılan değerini (150M) alır. `[model]` hiç yoksa `name` ile aynı adlı hazır ayar kullanılır.
 - **`[train]`**: `src/mozaik/train/trainer.py` içindeki `TrainConfig` alanları.
 - **Bilinmeyen anahtar hata verir**; yazım hatası sessizce yok sayılmaz.
 - **`extends`**: Üst dosya okunur, tablolar anahtar anahtar birleştirilir. SFT dosyaları böylece
@@ -103,6 +103,6 @@ out = "checkpoints/pilot-lr3e-3"
 | `mozaik.train.autoconf` | `"auto"` değerlerin çözümü |
 | `mozaik.train.curves` | `log.jsonl` okuma, `curves.png` çizimi |
 
-`tests/train/test_run_config.py` her dosyanın yüklendiğini, pilot ve 300M dosyalarındaki mimarinin
-belgelenen parametre sayılarını (kelime sınırlı bloklarla 24,12M ve 300,34M; sabit bloklu pilotta
+`tests/train/test_run_config.py` her dosyanın yüklendiğini, pilot ve 150M dosyalarındaki mimarinin
+belgelenen parametre sayılarını (kelime sınırlı bloklarla 24,12M ve 153,65M; sabit bloklu pilotta
 23,46M) verdiğini, varsayılan blok modunun `"word"` olduğunu ve hatalı dosyaların reddedildiğini denetler.

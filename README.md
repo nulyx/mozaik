@@ -13,18 +13,18 @@
 <br>
 
 ![Durum](https://img.shields.io/badge/durum-geliştirme-orange?style=for-the-badge)
-![Sürüm](https://img.shields.io/badge/sürüm-0.8.41-blue?style=for-the-badge)
+![Sürüm](https://img.shields.io/badge/sürüm-0.8.42-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=testler&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
 ![Lisans](https://img.shields.io/badge/lisans-Apache_2.0-green?style=for-the-badge)
 
-![Parametre](https://img.shields.io/badge/parametre-~300M-8A2BE2?style=flat-square)
+![Parametre](https://img.shields.io/badge/parametre-~150M-8A2BE2?style=flat-square)
 ![Girdi](https://img.shields.io/badge/girdi-UTF--8_bayt-455a64?style=flat-square)
 ![Bağlam](https://img.shields.io/badge/bağlam-1.024_blok_·_~20K_bayt-ff69b4?style=flat-square)
 ![Blok](https://img.shields.io/badge/blok-kelime_sınırlı_≤24_bayt_·_sabit_16-00bcd4?style=flat-square)
 ![Dil](https://img.shields.io/badge/dil-Türkçe_%2B_English-e30a17?style=flat-square)
-![Veri](https://img.shields.io/badge/veri-~26,7B_bayt-ffa000?style=flat-square)
+![Veri](https://img.shields.io/badge/veri-~13,5B_bayt-ffa000?style=flat-square)
 ![Pilot](https://img.shields.io/badge/pilot-1×L4-76B900?style=flat-square&logo=nvidia&logoColor=white)
 
 </div>
@@ -43,8 +43,8 @@ iki aşamada **kelime sınırlı bloklara** sıkıştırılır, böylece büyük
 gelen ilk boşlukta kapanır (ortalama ~20 bayt, kelimeler blok başında açılır). İstenirse
 **sabit mod** (`block_mode = "fixed"`) her bloğu tam 16 bayt (16 kat sıkıştırma) yapar.
 
-> **Sonuç:** ~300M parametrelik kapasite, metin baytı başına yalnızca ~26M işlemle eğitilir
-> (sabit 16 baytlık bloklarla ~298M parametre, ~27M işlem).
+> **Sonuç:** ~150M parametrelik kapasite, metin baytı başına yalnızca ~18,5M işlemle eğitilir
+> (sabit 16 baytlık bloklarla ~152M parametre, ~18M işlem).
 
 ---
 
@@ -67,9 +67,9 @@ bağlam 16.384 bayt = 4.096 birim = 1.024 blok.
 
 | Parça | Görev | Parametre (kelime / sabit) |
 |:--|:--|--:|
-| **Encoder** | Baytları iki aşamada bloklara sıkıştırır | ~14M / ~13M |
-| **Global transformer** | 1.024 blok üzerinde asıl düşünmeyi yapar | ~271M |
-| **Yerel decoder** | Blokları birimlere ve baytlara açar | ~15M / ~14M |
+| **Encoder** | Baytları iki aşamada bloklara sıkıştırır | ~13M / ~12M |
+| **Global transformer** | 1.024 blok üzerinde asıl düşünmeyi yapar | ~126M |
+| **Yerel decoder** | Blokları birimlere ve baytlara açar | ~14M / ~13M |
 
 Ayrıntılar: [docs/mimari.md](docs/tasarim/mimari.md) · Eğitim: [docs/egitim.md](docs/egitim/egitim.md) · Değerlendirme: [docs/degerlendirme.md](docs/kullanim/degerlendirme.md) · Çıkarım: [docs/cikarim.md](docs/kullanim/cikarim.md)
 
@@ -109,7 +109,7 @@ betiklerdir; işleme internet gerektirmez ve indirilen ham veriden istendiği ka
 
 ```bash
 bash scripts/bash/pilot.sh     # Mozaik-20M
-bash scripts/bash/base.sh      # Mozaik-300M base (all GPUs of the machine via torchrun)
+bash scripts/bash/base.sh      # Mozaik-150M base (all GPUs of the machine via torchrun)
 bash scripts/bash/sft.sh       # chat model from the base model
 ROOT=/content/drive/MyDrive/mozaik bash scripts/bash/pilot.sh   # everything under Drive
 ```
@@ -148,13 +148,13 @@ python scripts/demo/app.py       # http://127.0.0.1:7860 · --share: temporary p
 
 Ayrıntılar: [docs/kullanim/demo.md](docs/kullanim/demo.md)
 
-### Base: Mozaik-300M
+### Base: Mozaik-150M
 
 ```bash
 python scripts/data/download.py --target base    # 1. download → data/raw/base
-python scripts/data/process.py  --target base    # 2. process  → data/base (~26.7 GB seen, 50% TR / 50% EN)
+python scripts/data/process.py  --target base    # 2. process  → data/base (~13.5 GB seen, 50% TR / 50% EN)
 torchrun --nproc_per_node=<GPU sayısı> \
-    scripts/base/train.py                        # 3. train    → checkpoints/base/mozaik-300m-base.pt
+    scripts/base/train.py                        # 3. train    → checkpoints/base/mozaik-150m-base.pt
 
 python scripts/base/evaluate.py                  # report → reports/base.md
 python scripts/base/generate.py
@@ -166,7 +166,7 @@ python scripts/base/generate.py
 python scripts/data/download.py --target sft     # 1. download → data/raw/sft
 python scripts/data/process.py  --target sft     # 2. process  → data/sft (~50k conversations)
 torchrun --nproc_per_node=4 scripts/sft/train.py \
-    --base checkpoints/base/mozaik-300m-base.pt  # 3. train    → checkpoints/sft/mozaik-300m-chat.pt
+    --base checkpoints/base/mozaik-150m-base.pt  # 3. train    → checkpoints/sft/mozaik-150m-chat.pt
 
 python scripts/sft/evaluate.py                   # report → reports/sft.md
 python scripts/sft/chat.py                       # chat with the model
@@ -250,7 +250,7 @@ gen = Generator.load("checkpoints/pilot/mozaik-20m-base.pt")
 print(gen.complete("Bir varmış bir yokmuş,", max_bytes=200))
 ```
 
-KV önbelleği yalnızca bloklar için tutulduğundan tam bağlamda bile ~25 MB'tır.
+KV önbelleği yalnızca bloklar için tutulduğundan tam bağlamda bile ~21 MB'tır.
 
 ---
 
@@ -261,7 +261,7 @@ KV önbelleği yalnızca bloklar için tutulduğundan tam bağlamda bile ~25 MB'
 | 0 | Tasarım: veri, girdi, mimari, eğitim | Tamamlandı |
 | 1 | Kod: bayt girdisi, veri hattı, model, eğitim, çıkarım, değerlendirme, betikler | Tamamlandı |
 | 2 | [Pilot](docs/egitim/pilot.md) (Mozaik-20M, bayt + kelime sınırlı bloklar; sabit 16 baytlık bloklarla karşılaştırma, ~2 GB, 1 × L4) | Kısmen: v2 eğitildi ve yayınlandı; değerlendirme ve sabit bloklu karşılaştırma bekleniyor |
-| 3 | Ön eğitim: Mozaik-300M | Bekliyor |
+| 3 | Ön eğitim: Mozaik-150M | Bekliyor |
 | 4 | Sohbet eğitimi (SFT) | Bekliyor |
 | 5 | Karşılaştırma ve rapor | Bekliyor |
 | 6 | Hugging Face'te yayın ve demo | Bekliyor |

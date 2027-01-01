@@ -79,7 +79,7 @@ def download_pretraining(
     if isolate is None:
         isolate = text_streams is None
 
-    outer = tqdm(get_sources(source_names), desc="indirme", unit="kaynak", disable=quiet)
+    outer = tqdm(get_sources(source_names, target), desc="indirme", unit="kaynak", disable=quiet)
     for source in outer:
         outer.set_postfix_str(source.name)
         path = raw_path(raw_dir, source.name)
@@ -296,10 +296,10 @@ def available_sources(raw_dir: str | Path) -> list[str]:
 
 
 def expected_sources(target: str) -> list[str]:
-    """Every source a target needs: the 20 pretraining sources, or the SFT sources."""
+    """Every source a target needs: its pretraining sources, or the SFT sources."""
     if target == "sft":
         return [s.name for s in SFT_SOURCES]
-    return [s.name for s in get_sources()]
+    return [s.name for s in get_sources(target=target)]
 
 
 def missing_sources(raw_dir: str | Path, target: str) -> list[str]:

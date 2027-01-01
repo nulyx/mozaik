@@ -56,7 +56,7 @@ def prepare_pretraining(
     report["target"] = target
     streams = text_streams or stream_texts
     dedup = Deduplicator()
-    sources = get_sources(source_names)
+    sources = get_sources(source_names, target)
 
     executor = make_executor(workers)
     with executor or nullcontext():

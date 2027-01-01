@@ -136,7 +136,7 @@
 <text x="310" y="348" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#64748B" text-anchor="middle">1 blok</text>
 <text x="310" y="366" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">kelime sınırında</text>
 <text x="450" y="348" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#7C3AED" text-anchor="middle">Global transformer</text>
-<text x="450" y="366" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">1.024 blok · ~271M</text>
+<text x="450" y="366" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">1.024 blok · ~126M</text>
 <text x="590" y="348" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#64748B" text-anchor="middle">6 birim</text>
 <text x="710" y="348" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="700" fill="#64748B" text-anchor="middle">≤ 24 bayt</text>
 <text x="710" y="366" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="500" fill="#64748B" text-anchor="middle">bayt bayt</text>

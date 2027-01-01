@@ -146,3 +146,35 @@ def test_resolve_workers(monkeypatch, capsys):
     assert "--workers 8 ama yalnızca 4 çekirdek var; 4 işçi kullanılıyor" in capsys.readouterr().err
     with pytest.raises(ValueError):
         parallel.resolve_workers(0)
+
+
+def test_base_mixture_is_about_13_5_billion_bytes_and_drops_weaker_sources():
+    from mozaik.data.sources import SOURCES, get_sources, total_seen_bytes
+
+    assert 13.4e9 <= total_seen_bytes() <= 13.6e9
+    base = {s.name for s in get_sources(target="base")}
+    assert len(base) == 14 and {"forum_tr", "havadis", "bilge_stories"}.isdisjoint(base)
+    assert {s.name for s in get_sources(target="pilot")} == {s.name for s in SOURCES}
+    assert all(s.epochs == 1 for s in SOURCES if s.lang == "en")
+
+
+def test_pilot_mixture_is_frozen():
+    from mozaik.data.sources import PILOT_TOTAL_BYTES, SOURCES_BY_NAME
+
+    # Shares of the published pilot v2 (docs/tasarim/veri.md), independent of the base mixture.
+    expected = {"fineweb2_hq_tr": 351.2e6, "forum_tr": 74.7e6, "fineweb_edu_en": 485.7e6}
+    for name, size in expected.items():
+        got = SOURCES_BY_NAME[name].target_bytes("pilot") * 2e9 / PILOT_TOTAL_BYTES
+        assert abs(got - size) < 0.1e6, name
+
+
+def test_sources_outside_the_target_are_refused():
+    import pytest
+
+    from mozaik.data.raw import expected_sources
+    from mozaik.data.sources import get_sources
+
+    with pytest.raises(KeyError, match="not used by target"):
+        get_sources(["forum_tr"], target="base")
+    assert get_sources(["forum_tr"], target="pilot")[0].name == "forum_tr"
+    assert "forum_tr" not in expected_sources("base") and "forum_tr" in expected_sources("pilot")

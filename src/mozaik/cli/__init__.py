@@ -38,14 +38,14 @@ PROFILES: dict[str, Profile] = {
     ),
     "base": Profile(
         "base",
-        "Base (Mozaik-300M)",
-        "configs/mozaik-300m-base.toml",
+        "Base (Mozaik-150M)",
+        "configs/mozaik-150m-base.toml",
         "base",
         "reports/base.md",
         None,
     ),
     "sft": Profile(
-        "sft", "Sohbet (Mozaik-300M)", "configs/mozaik-300m-sft.toml", "sft", "reports/sft.md", None
+        "sft", "Sohbet (Mozaik-150M)", "configs/mozaik-150m-sft.toml", "sft", "reports/sft.md", None
     ),
 }
 

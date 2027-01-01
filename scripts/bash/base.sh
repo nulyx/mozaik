@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Base model (Mozaik-300M) in one go: download → process → train → evaluate.
+# Base model (Mozaik-150M) in one go: download → process → train → evaluate.
 #
 #   bash scripts/bash/base.sh                        # all GPUs of this machine (torchrun)
 #   NPROC=4 bash scripts/bash/base.sh
@@ -17,7 +17,7 @@ CKPT="$ROOT/checkpoints/base"
 
 prepare_data base
 
-step "Eğitim (Mozaik-300M base)"
+step "Eğitim (Mozaik-150M base)"
 read -r -a RUN <<< "$(launcher)"
 "${RUN[@]}" scripts/base/train.py ${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"} --data-dir "$DATA" --checkpoint-dir "$CKPT" "$@"
 if ! finished "$CKPT" base; then

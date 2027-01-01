@@ -1,7 +1,7 @@
-# Mozaik-300M pretraining: ~26.7B bytes, 50 % Turkish / 50 % English; hardware not decided yet
+# Mozaik-150M pretraining: ~13.5B bytes, 50 % Turkish / 50 % English; hardware not decided yet
 # (docs/egitim/egitim.md). Run with: torchrun --nproc_per_node=<GPUs> scripts/base/train.py
-name = "mozaik-300m"
-description = "Mozaik-300M ön eğitimi"
+name = "mozaik-150m"
+description = "Mozaik-150M ön eğitimi"
 
 [model]
 block_mode = "word"      # word-bounded blocks (default); "fixed" = always-full 16-byte blocks
@@ -10,16 +10,16 @@ word_min_fill = 16       # a block closes at the first whitespace once it holds 
 max_seq_len = 24576      # positions; 1,024 blocks (~20,500 text bytes)
 d_byte = 384
 d_unit = 640
-d_global = 1024
+d_global = 768
 enc_byte_layers = 2
 enc_unit_layers = 2
 dec_unit_layers = 2
 dec_byte_layers = 3
 byte_mlp = 1024
 unit_mlp = 1792
-global_mlp = 2816
-global_layers = 24
-global_heads = 16
+global_mlp = 2048
+global_layers = 20
+global_heads = 12
 global_kv_heads = 4
 byte_kernel = 7
 unit_kernel = 5
@@ -35,7 +35,7 @@ resume = "auto"
 seq_len = 24576
 micro_batch = 2          # per GPU
 grad_accum = 2           # aim for ~60 sequences (~1.2M text bytes) per step: micro x accum x GPUs
-steps = "auto"           # from data/base/report.json, the measured pads and the GPU count (~22k)
+steps = "auto"           # from data/base/report.json, the measured pads and the GPU count (~11k)
 gradient_checkpointing = true
 
 lr = 4e-4

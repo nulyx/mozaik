@@ -3,8 +3,8 @@ import pytest
 from mozaik.model import count_parameters, get_config
 
 # Values from docs/tasarim/mimari.md: word-bounded blocks (the default) and fixed 16-byte blocks.
-DOCUMENTED = {"mozaik-300m": 300.34e6, "mozaik-20m": 24.12e6}
-DOCUMENTED_FIXED = {"mozaik-300m": 297.71e6, "mozaik-20m": 23.46e6}
+DOCUMENTED = {"mozaik-150m": 153.65e6, "mozaik-20m": 24.12e6}
+DOCUMENTED_FIXED = {"mozaik-150m": 151.68e6, "mozaik-20m": 23.46e6}
 FIXED = {"block_mode": "fixed", "units_per_block": 4, "max_seq_len": 16_384}
 
 

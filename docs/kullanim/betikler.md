@@ -9,8 +9,8 @@ koduyla** çalışır, farkı yalnızca yapılandırma dosyası belirler ([yapil
 scripts/
 ├── data/    download.py  process.py                 1. veri indirme · 2. veri işleme
 ├── pilot/   train.py  evaluate.py  generate.py      Mozaik-20M · configs/pilot.toml
-├── base/    train.py  evaluate.py  generate.py      Mozaik-300M · configs/mozaik-300m-base.toml
-├── sft/     train.py  evaluate.py  chat.py          Mozaik-300M sohbet · configs/mozaik-300m-sft.toml
+├── base/    train.py  evaluate.py  generate.py      Mozaik-150M · configs/mozaik-150m-base.toml
+├── sft/     train.py  evaluate.py  chat.py          Mozaik-150M sohbet · configs/mozaik-150m-sft.toml
 ├── demo/    app.py                                tarayıcıda deneme (Gradio) · demo.md
 └── bash/    pilot.sh  base.sh  sft.sh              hepsi tek komutla
 ```
@@ -30,7 +30,7 @@ data/download.py → data/process.py --target sft   → sft/train.py (base model
 | `pilot/train.py` | Pilot eğitimi | [pilot.md](../egitim/pilot.md) |
 | `pilot/evaluate.py` | Pilot değerlendirmesi: BPB, testler, örnek metinler, hız, rapor | [degerlendirme.md](degerlendirme.md) |
 | `pilot/generate.py` | Pilot ile metin tamamlama; istemi biz yazarız | [cikarim.md](cikarim.md) |
-| `base/train.py` | Mozaik-300M ön eğitimi (birden fazla GPU'da `torchrun` ile) | [egitim.md](../egitim/egitim.md) |
+| `base/train.py` | Mozaik-150M ön eğitimi (birden fazla GPU'da `torchrun` ile) | [egitim.md](../egitim/egitim.md) |
 | `base/evaluate.py` | Base model değerlendirmesi | [degerlendirme.md](degerlendirme.md) |
 | `base/generate.py` | Base model ile metin tamamlama | [cikarim.md](cikarim.md) |
 | `sft/train.py` | Sohbet eğitimi; base modelden başlar | [egitim.md](../egitim/egitim.md) |
@@ -64,7 +64,7 @@ python scripts/data/download.py --target pilot     # → data/raw/pilot
 python scripts/data/process.py  --target pilot     # → data/pilot (~2 GB)
 
 python scripts/data/download.py --target base      # → data/raw/base
-python scripts/data/process.py  --target base      # → data/base (~26.7 GB seen)
+python scripts/data/process.py  --target base      # → data/base (~13.5 GB seen)
 
 python scripts/data/download.py --target sft       # → data/raw/sft
 python scripts/data/process.py  --target sft       # → data/sft
@@ -141,7 +141,7 @@ python scripts/pilot/train.py --lr 5e-3                                  # anoth
 
 torchrun --nnodes=4 --nproc_per_node=4 --rdzv_endpoint=<ana_makine>:29500 scripts/base/train.py
 
-torchrun ... scripts/sft/train.py --base checkpoints/base/mozaik-300m-base.pt
+torchrun ... scripts/sft/train.py --base checkpoints/base/mozaik-150m-base.pt
 ```
 
 | Seçenek | Anlamı |
@@ -217,7 +217,7 @@ yeniden başlat** yine en kesin yoldur; Drive'daki dosyalar yerinde kalır.
 
 ```
 checkpoints/pilot/
-├── mozaik-20m-base.pt     # final model (SFT: mozaik-300m-chat.pt)
+├── mozaik-20m-base.pt     # final model (SFT: mozaik-150m-chat.pt)
 ├── last.pt                # en son tam checkpoint (devam için)
 ├── step_XXXXXX.pt         # son 3 adım checkpoint'i
 ├── log.jsonl              # 10 adımda bir: ortalama kayıp ve bpb, her adımın kaybı, gradyan normu, lr, hız;
@@ -319,8 +319,8 @@ bash scripts/bash/base.sh                                # torchrun on all GPUs 
 SKIP_DATA=1 TORCHRUN_ARGS="--nnodes=4 --nproc_per_node=4 --rdzv_endpoint=host:29500" \
     bash scripts/bash/base.sh                            # several nodes; data prepared once beforehand
 
-bash scripts/bash/sft.sh                                 # from $ROOT/checkpoints/base/mozaik-300m-base.pt
-BASE_MODEL=/path/to/mozaik-300m-base.pt bash scripts/bash/sft.sh
+bash scripts/bash/sft.sh                                 # from $ROOT/checkpoints/base/mozaik-150m-base.pt
+BASE_MODEL=/path/to/mozaik-150m-base.pt bash scripts/bash/sft.sh
 ```
 
 | Ortam değişkeni | Anlamı |

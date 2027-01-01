@@ -4,8 +4,8 @@ Mozaik modellerini tarayıcıda denemek için [Gradio](https://www.gradio.app/) 
 
 | Sekme | Modeller | Ne yapar |
 |---|---|---|
-| **Generate** | Pilot (20M), Base (300M) | İstemi model devam ettirir; çıktı geldikçe görünür |
-| **Chat** | Chat (300M SFT) | Çok turlu sohbet; sistem istemi değiştirilebilir |
+| **Generate** | Pilot (20M), Base (150M) | İstemi model devam ettirir; çıktı geldikçe görünür |
+| **Chat** | Chat (150M SFT) | Çok turlu sohbet; sistem istemi değiştirilebilir |
 
 ```bash
 pip install -e ".[demo]"                       # gradio + huggingface_hub
@@ -23,14 +23,14 @@ verilmeyen modeller seçilemez.
   dosya seçicisi açılır; tarayıcıdan işletim sisteminin dosya penceresiyle `.pt` veya
   `.safetensors` dosyalarını seçerek ilgili modelleri anında etkinleştirebilirsiniz.
 
-Modeller ilk kullanıldıklarında yüklenir ve bellekte kalır (300M bf16 safetensors ~600 MB, fp32
-~1,2 GB). CPU'da çalışır, GPU varsa onu kullanır.
+Modeller ilk kullanıldıklarında yüklenir ve bellekte kalır (150M bf16 safetensors ~307 MB, fp32
+~615 MB). CPU'da çalışır, GPU varsa onu kullanır.
 
 | Model | Hugging Face reposu | Dosya | Durum |
 |---|---|---|---|
 | Pilot | [bilgicoderteam/Mozaik-20M-Pilot-Base](https://huggingface.co/bilgicoderteam/Mozaik-20M-Pilot-Base) | `mozaik-20m-base.pt` | Yayında (pilot v2) |
-| Base | `bilgicoderteam/Mozaik-300M-Base` | `mozaik-300m-base.pt` | Planlanan ad |
-| Chat | `bilgicoderteam/Mozaik-300M-Chat` | `mozaik-300m-chat.pt` | Planlanan ad |
+| Base | `bilgicoderteam/Mozaik-150M-Base` | `mozaik-150m-base.pt` | Planlanan ad |
+| Chat | `bilgicoderteam/Mozaik-150M-Chat` | `mozaik-150m-chat.pt` | Planlanan ad |
 
 Repo ve dosya adları `src/mozaik/demo/app.py` içindeki `MODELS` tablosunda; yayın adları
 değişirse yalnızca orası güncellenir.

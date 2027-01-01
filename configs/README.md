@@ -7,8 +7,8 @@ kullanır:
 ```bash
 python scripts/pilot/train.py      # configs/pilot.toml
 python scripts/pilot/train.py --config configs/pilot-fixed.toml   # comparison: fixed 16-byte blocks
-python scripts/base/train.py       # configs/mozaik-300m-base.toml
-python scripts/sft/train.py        # configs/mozaik-300m-sft.toml
+python scripts/base/train.py       # configs/mozaik-150m-base.toml
+python scripts/sft/train.py        # configs/mozaik-150m-sft.toml
 python scripts/pilot/train.py --config configs/tiny.toml --steps 20   # quick CPU run
 ```
 
@@ -16,8 +16,8 @@ python scripts/pilot/train.py --config configs/tiny.toml --steps 20   # quick CP
 |---|---|---|---|---|
 | `pilot.toml` | Mozaik-20M | kelime sınırlı (`"word"`) | ön eğitim | 1 × L4 |
 | `pilot-fixed.toml` | Mozaik-20M | sabit 16 bayt (`"fixed"`) | ön eğitim (karşılaştırma) | 1 × L4 |
-| `mozaik-300m-base.toml` | Mozaik-300M | kelime sınırlı (`"word"`) | ön eğitim | henüz belli değil |
-| `mozaik-300m-sft.toml` | Mozaik-300M | base'den (`"word"`) | sohbet | henüz belli değil |
+| `mozaik-150m-base.toml` | Mozaik-150M | kelime sınırlı (`"word"`) | ön eğitim | henüz belli değil |
+| `mozaik-150m-sft.toml` | Mozaik-150M | base'den (`"word"`) | sohbet | henüz belli değil |
 | `tiny.toml` | test modeli | kelime sınırlı (`"word"`) | ön eğitim | CPU |
 
 Varsayılan blok modu kelime sınırlı bloklardır (`block_mode = "word"`, `units_per_block = 6`,

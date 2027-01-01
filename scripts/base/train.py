@@ -1,4 +1,4 @@
-"""Base (Mozaik-300M) pretraining with configs/mozaik-300m-base.toml; use torchrun on many GPUs."""
+"""Base (Mozaik-150M) pretraining with configs/mozaik-150m-base.toml; use torchrun on many GPUs."""
 
 import sys
 from pathlib import Path

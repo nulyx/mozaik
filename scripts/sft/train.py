@@ -1,4 +1,4 @@
-"""Chat fine-tuning (SFT) from the base model with configs/mozaik-300m-sft.toml."""
+"""Chat fine-tuning (SFT) from the base model with configs/mozaik-150m-sft.toml."""
 
 import sys
 from pathlib import Path

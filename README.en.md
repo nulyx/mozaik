@@ -13,7 +13,7 @@
 <br>
 
 ![Status](https://img.shields.io/badge/status-in_development-orange?style=for-the-badge)
-![Version](https://img.shields.io/badge/version-0.8.41-blue?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.8.42-blue?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/nulyx/mozaik/ci.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/nulyx/mozaik/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
@@ -39,8 +39,8 @@ default a block is a slot of at most 24 bytes that closes at the first space aft
 bytes (about 20 bytes on average, so words start at block starts). The optional **fixed mode**
 (`block_mode = "fixed"`) makes every block exactly 16 bytes (16× compression).
 
-> **Result:** ~300M parameters of capacity, trained at only ~26M operations per text byte
-> (with fixed 16-byte blocks: ~298M parameters, ~27M operations).
+> **Result:** ~150M parameters of capacity, trained at only ~18.5M operations per text byte
+> (with fixed 16-byte blocks: ~152M parameters, ~18M operations).
 
 ---
 
@@ -63,9 +63,9 @@ context is 16,384 bytes = 4,096 units = 1,024 blocks.
 
 | Part | Role | Parameters (word / fixed) |
 |:--|:--|--:|
-| **Encoder** | Compresses bytes into blocks in two stages | ~14M / ~13M |
-| **Global transformer** | Does the main reasoning over 1,024 blocks | ~271M |
-| **Local decoder** | Expands blocks into units and bytes | ~15M / ~14M |
+| **Encoder** | Compresses bytes into blocks in two stages | ~13M / ~12M |
+| **Global transformer** | Does the main reasoning over 1,024 blocks | ~126M |
+| **Local decoder** | Expands blocks into units and bytes | ~14M / ~13M |
 
 - **No tokenizer:** 256 bytes + a few special tokens (vocabulary 272)
 - **Lossless:** `decode(encode(text)) == text`
@@ -117,7 +117,7 @@ gen = Generator.load("checkpoints/pilot/mozaik-20m-base.pt")
 print(gen.complete("Once upon a time,", max_bytes=200))
 ```
 
-The KV cache is kept only for blocks, so even at full context it is ~25 MB.
+The KV cache is kept only for blocks, so even at full context it is ~21 MB.
 
 ---
 
@@ -127,7 +127,7 @@ Every model is built in three steps: **download data → process data → train*
 
 ```bash
 bash scripts/bash/pilot.sh     # Mozaik-20M, end to end
-bash scripts/bash/base.sh      # Mozaik-300M base (all GPUs of the machine via torchrun)
+bash scripts/bash/base.sh      # Mozaik-150M base (all GPUs of the machine via torchrun)
 bash scripts/bash/sft.sh       # chat model from the base model
 ```
 
@@ -153,7 +153,7 @@ resumes. Colab notebooks: [`pilot_train`](notebooks/pilot_train.ipynb) ·
 | 0 | Design: data, input, architecture, training | Done |
 | 1 | Code: byte input, data pipeline, model, training, inference, evaluation, scripts | Done |
 | 2 | Pilot (Mozaik-20M, bytes + word-bounded blocks; compared with fixed 16-byte blocks, ~2 GB, 1 × L4) | Partly: v2 trained and released; evaluation and the fixed-block comparison pending |
-| 3 | Pretraining: Mozaik-300M | Pending |
+| 3 | Pretraining: Mozaik-150M | Pending |
 | 4 | Chat fine-tuning (SFT) | Pending |
 | 5 | Comparison and report | Pending |
 | 6 | Release on Hugging Face and demo | Pending |

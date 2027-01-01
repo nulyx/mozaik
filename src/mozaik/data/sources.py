@@ -1,8 +1,12 @@
-"""Registry of pretraining sources (see docs/veri.md).
+"""Registry of pretraining sources (see docs/tasarim/veri.md).
 
-Sizes are *unique* bytes for the full run. ``epochs`` says how many times a source is
-seen; the sampling weight of a source is ``full_bytes * epochs``. The pilot uses the same
-mixture, scaled to ``PILOT_TOTAL_BYTES`` with no repetition.
+``full_bytes`` are *unique* bytes for the base run (Mozaik-150M, ~13.5B bytes seen) and
+``epochs`` says how many times a source is seen there; the sampling weight of a source is
+``full_bytes * epochs``. A source with ``full_bytes == 0`` is not part of the base run.
+
+The pilot keeps its own, frozen mixture (``pilot_weight``: the seen bytes of the original
+~26.7B-byte plan), scaled to ``PILOT_TOTAL_BYTES`` with no repetition, so that every pilot is
+trained on the same data as the published pilot v2.
 """
 
 from __future__ import annotations
@@ -48,7 +52,7 @@ class Source:
     name: str
     hf_id: str
     lang: str  # "tr" or "en"
-    full_bytes: int
+    full_bytes: int  # unique bytes in the base run; 0: not used by the base run
     epochs: int = 1
     config: str | None = None
     split: str = "train"
@@ -59,6 +63,7 @@ class Source:
     synthetic: bool = False
     data_dir: str | None = None
     extra: dict = field(default_factory=dict)
+    pilot_weight: int = 0  # share in the frozen pilot mixture; 0: not used by the pilot
 
     @property
     def seen_bytes(self) -> int:
@@ -69,7 +74,15 @@ class Source:
         if target in ("base", "full"):  # "full": old name of "base"
             return self.full_bytes
         if target == "pilot":
-            return int(self.seen_bytes * PILOT_TOTAL_BYTES / total_seen_bytes())
+            return int(self.pilot_weight * PILOT_TOTAL_BYTES / total_pilot_weight())
+        raise ValueError(f"unknown target {target!r}")
+
+    def used_by(self, target: str) -> bool:
+        """Whether ``target`` ("pilot" or "base") trains on this source."""
+        if target in ("base", "full"):
+            return self.full_bytes > 0
+        if target == "pilot":
+            return self.pilot_weight > 0
         raise ValueError(f"unknown target {target!r}")
 
     def epochs_for(self, target: str) -> int:
@@ -91,12 +104,22 @@ FORUMS = (
     "wmaraci",
 )
 
+# Base run (Mozaik-150M): ~13.5B bytes seen, half Turkish, half English. Only the best sources
+# are kept; every English source is seen once. Sources with ``full_bytes=0`` are kept for the
+# frozen pilot mixture only (docs/tasarim/veri.md explains the choice).
 SOURCES: tuple[Source, ...] = (
-    # Turkish (50%)
+    # Turkish (50%): ~4.9 GB unique, ~6.76B bytes seen
     Source(
-        "fineweb2_hq_tr", "epfml/FineWeb2-HQ", "tr", int(4.7 * GB), 1, "tur_Latn", columns=("text",)
+        "fineweb2_hq_tr",
+        "epfml/FineWeb2-HQ",
+        "tr",
+        2 * GB,
+        1,
+        "tur_Latn",
+        columns=("text",),
+        pilot_weight=int(4.7 * GB),
     ),
-    Source("wiki_tr", "BILGEM-AI/BILGE-Wiki-Tr-Plus", "tr", 800 * MB, 2),
+    Source("wiki_tr", "BILGEM-AI/BILGE-Wiki-Tr-Plus", "tr", 800 * MB, 2, pilot_weight=1600 * MB),
     Source(
         "finepdfs_edu_tr",
         "HuggingFaceFW/finepdfs-edu",
@@ -105,54 +128,81 @@ SOURCES: tuple[Source, ...] = (
         2,
         "tur_Latn",
         columns=("text",),
+        pilot_weight=1800 * MB,
     ),
-    Source("havadis", "turkish-nlp-suite/Havadis", "tr", 1 * GB, 1),
+    Source("havadis", "turkish-nlp-suite/Havadis", "tr", 0, pilot_weight=1 * GB),
     # ForumSohbetleri has one config per forum; all are read round-robin.
     Source(
         "forum_tr",
         "turkish-nlp-suite/ForumSohbetleri",
         "tr",
-        1 * GB,
+        0,
         1,
         "donanimhaber",
         formatter=_forum,
         # Read as plain JSON lines: a few threads are over 1 MiB, which pyarrow cannot parse.
         extra={"configs": FORUMS, "raw_jsonl": True},
+        pilot_weight=1 * GB,
     ),
     # OzenliDerlem: one config per subset (config names = folder names on the Hub).
-    Source("ozenli_kultur", OZENLI, "tr", 485 * MB, 1, "KulturHaritasi"),
-    Source("ozenli_tekno", OZENLI, "tr", 373 * MB, 1, "TeknoYazilar"),
-    Source("ozenli_gezi", OZENLI, "tr", 173 * MB, 1, "GeziNotlari"),
-    Source("ozenli_bilim", OZENLI, "tr", 97 * MB, 2, "PopulerBilim"),
-    Source("ozenli_kose", OZENLI, "tr", 60 * MB, 1, "YazarinKaleminden"),
-    Source("ozenli_masal", OZENLI, "tr", 9 * MB, 2, "MasalMasal"),
-    Source("wikisource_tr", "wikimedia/wikisource", "tr", 50 * MB, 2, "20231201.tr"),
-    Source("bilge_stories", "BILGEM-AI/BILGE-Synthetic-Stories", "tr", 900 * MB, 1, synthetic=True),
-    Source("bilge_math", "BILGEM-AI/BILGE-Synthetic-Math", "tr", 500 * MB, 2, synthetic=True),
+    Source("ozenli_kultur", OZENLI, "tr", 485 * MB, 1, "KulturHaritasi", pilot_weight=485 * MB),
+    Source("ozenli_tekno", OZENLI, "tr", 0, 1, "TeknoYazilar", pilot_weight=373 * MB),
+    Source("ozenli_gezi", OZENLI, "tr", 0, 1, "GeziNotlari", pilot_weight=173 * MB),
+    Source("ozenli_bilim", OZENLI, "tr", 97 * MB, 2, "PopulerBilim", pilot_weight=194 * MB),
+    Source("ozenli_kose", OZENLI, "tr", 60 * MB, 1, "YazarinKaleminden", pilot_weight=60 * MB),
+    Source("ozenli_masal", OZENLI, "tr", 9 * MB, 2, "MasalMasal", pilot_weight=18 * MB),
+    Source(
+        "wikisource_tr",
+        "wikimedia/wikisource",
+        "tr",
+        50 * MB,
+        2,
+        "20231201.tr",
+        pilot_weight=100 * MB,
+    ),
+    Source(
+        "bilge_stories",
+        "BILGEM-AI/BILGE-Synthetic-Stories",
+        "tr",
+        0,
+        synthetic=True,
+        pilot_weight=900 * MB,
+    ),
+    Source(
+        "bilge_math",
+        "BILGEM-AI/BILGE-Synthetic-Math",
+        "tr",
+        500 * MB,
+        1,
+        synthetic=True,
+        pilot_weight=1000 * MB,
+    ),
     Source(
         "recipes_tr",
         "Ethosoft/Turkish-Recipe-Corpus",
         "tr",
-        60 * MB,
+        0,
         1,
         "structured",
         formatter=_recipe,
+        pilot_weight=60 * MB,
     ),
-    # English (50%)
+    # English (50%): ~6.75 GB, every byte seen once
     Source(
         "fineweb_edu_en",
         "HuggingFaceFW/fineweb-edu",
         "en",
-        int(6.5 * GB),
+        3 * GB,
         1,
         "sample-10BT",
         columns=("text",),
+        pilot_weight=int(6.5 * GB),
     ),
     Source(
         "cosmopedia_en",
         "HuggingFaceTB/cosmopedia",
         "en",
-        int(2.5 * GB),
+        1250 * MB,
         1,
         "openstax",
         synthetic=True,
@@ -166,25 +216,36 @@ SOURCES: tuple[Source, ...] = (
                 "auto_math_text",
             )
         },
+        pilot_weight=int(2.5 * GB),
     ),
-    Source("wiki_en", "wikimedia/wikipedia", "en", 2 * GB, 1, "20231101.en"),
+    Source(
+        "wiki_en",
+        "wikimedia/wikipedia",
+        "en",
+        1500 * MB,
+        1,
+        "20231101.en",
+        pilot_weight=2 * GB,
+    ),
     Source(
         "gutenberg_en",
         "manu/project_gutenberg",
         "en",
-        int(1.3 * GB),
+        500 * MB,
         1,
         split="en",
         strip_gutenberg=True,
+        pilot_weight=int(1.3 * GB),
     ),
     Source(
         "finemath_en",
         "HuggingFaceTB/finemath",
         "en",
-        1 * GB,
+        500 * MB,
         1,
         "finemath-4plus",
         columns=("text",),
+        pilot_weight=1 * GB,
     ),
 )
 
@@ -232,15 +293,25 @@ def cooldown_weights(
 
 
 def total_seen_bytes() -> int:
+    """Bytes the base run sees (repetitions included)."""
     return sum(s.seen_bytes for s in SOURCES)
 
 
-def get_sources(names: list[str] | None = None) -> list[Source]:
+def total_pilot_weight() -> int:
+    return sum(s.pilot_weight for s in SOURCES)
+
+
+def get_sources(names: list[str] | None = None, target: str | None = None) -> list[Source]:
+    """Sources by name (default: all), limited to those ``target`` uses when it is given."""
     if not names:
-        return list(SOURCES)
+        return [s for s in SOURCES if target is None or s.used_by(target)]
     unknown = [n for n in names if n not in SOURCES_BY_NAME]
     if unknown:
         raise KeyError(f"unknown sources: {unknown}; known: {sorted(SOURCES_BY_NAME)}")
+    if target is not None:
+        unused = [n for n in names if not SOURCES_BY_NAME[n].used_by(target)]
+        if unused:
+            raise KeyError(f"sources not used by target {target!r}: {unused}")
     return [SOURCES_BY_NAME[n] for n in names]
 
 

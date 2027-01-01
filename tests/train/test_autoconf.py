@@ -96,7 +96,7 @@ def test_sma_window_is_one_percent_of_the_steps():
 
     assert sma_window(6_200) == 62  # word-block pilot
     assert sma_window(7_800) == 78  # fixed-block pilot
-    assert sma_window(21_700) == 217  # 300M pretraining
+    assert sma_window(11_000) == 110  # 150M pretraining
     assert sma_window(50) == 1 and sma_window(1) == 1  # never below one step
 
 

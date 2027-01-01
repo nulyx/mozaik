@@ -22,7 +22,7 @@ parçası değildir; sohbet geçmişine eklenmez. Kodda aynı bilgi `generator.l
 ```python
 from mozaik.inference import Generator
 
-generator = Generator.load("checkpoints/sft/mozaik-300m-chat.pt")  # device and precision: auto
+generator = Generator.load("checkpoints/sft/mozaik-150m-chat.pt")  # device and precision: auto
 for chunk in generator.chat_stream([{"role": "user", "content": "Merhaba!"}], temperature=0.7):
     print(chunk, end="", flush=True)
 
@@ -69,8 +69,8 @@ Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır
 ### 1. KV önbelleği (global transformer)
 
 - Her katmanın anahtar ve değer tensörleri saklanır; yeni blok gelince yalnızca o blok hesaplanır.
-- **Boyut:** 24 katman × 2 (K, V) × 4 KV head × 64 × 1.024 blok × 2 bayt (fp16) ≈ **25 MB**
-  (tam bağlam, tek dizi; iki blok modunda aynı). GQA sayesinde 16 yerine 4 KV head tutulur.
+- **Boyut:** 20 katman × 2 (K, V) × 4 KV head × 64 × 1.024 blok × 2 bayt (fp16) ≈ **21 MB**
+  (tam bağlam, tek dizi; iki blok modunda aynı). GQA sayesinde 12 yerine 4 KV head tutulur.
   Kelime sınırlı bloklarda bu önbellek ~20.500, sabit bloklarda 16.384 metin baytını kapsar.
 - Standart bir 4K tokenlik transformer'a göre ~4 kat küçük: KV yalnızca blok başına tutulur.
 - Önbellek önceden ayrılır (statik boyut); her adımda yeniden bellek ayırma yapılmaz.
@@ -102,10 +102,10 @@ Mozaik üç düzeyde çalışır; her parça yalnızca gerektiğinde çalışır
 
 | Biçim | Ağırlık boyutu | Not |
 |---|---:|---|
-| fp32 | ~1,2 GB | Referans |
-| bf16 / fp16 | ~600 MB | GPU'da varsayılan; `.safetensors` dışa aktarma bf16 destekler (CPU'da otomatik fp32) |
-| int8 (ağırlık) | ~300 MB | CPU için gerçek int8: `dynamic_int8` (varsa `torchao`, yoksa `torch.ao.quantization`) |
-| int4 (ağırlık) | ~160 MB | Gerçek paketli int4 (`Int4Linear` / `quantize_int4`, bayt başına 2 ağırlık, CPU ve GPU); `fake_quantize` yalnızca BPB ölçümü için durur |
+| fp32 | ~615 MB | Referans |
+| bf16 / fp16 | ~307 MB | GPU'da varsayılan; `.safetensors` dışa aktarma bf16 destekler (CPU'da otomatik fp32) |
+| int8 (ağırlık) | ~155 MB | CPU için gerçek int8: `dynamic_int8` (varsa `torchao`, yoksa `torch.ao.quantization`) |
+| int4 (ağırlık) | ~80 MB | Gerçek paketli int4 (`Int4Linear` / `quantize_int4`, bayt başına 2 ağırlık, CPU ve GPU); `fake_quantize` yalnızca BPB ölçümü için durur |
 
 - RMSNorm ve logit hesapları her zaman fp32.
 - Bayt gömmesi (`embed`, 272 satır) nicelemeye girmez; bağımsız `lm_head` (`nn.Linear`) tüm doğrusal katmanlarla birlikte niceleme destekler.

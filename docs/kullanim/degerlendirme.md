@@ -86,7 +86,7 @@ karar pilotta eşit hesapla yapılan karşılaştırmadır (`configs/pilot.toml`
 
 | Pilot karşılaştırması ve tanı | Karar |
 |---|---|
-| `word`, `fixed`ten iyi ya da ona eşit | `word` varsayılan kalır (300M'de eşitlikte ~%5 daha az hesap) |
+| `word`, `fixed`ten iyi ya da ona eşit | `word` varsayılan kalır (150M'de hesap farkı ~%2 ile önemsiz; kelimeler blok başında açılır) |
 | `fixed` açıkça iyi | Varsayılan `fixed`e döner |
 | Üst sınır ~%3'ten fazla, tahmini kazanç küçük | Ek olarak encoder'a n-gram hash gömmeleri denenir (her kelime başına yardım eder, yalnızca blok başındakine değil) |
 
@@ -103,7 +103,7 @@ karar pilotta eşit hesapla yapılan karşılaştırmadır (`configs/pilot.toml`
   **bayt sayısına bölünür** (uzun seçenekler cezalandırılmasın diye) ve en yüksek olan seçilir.
 - **Yöntem (SFT):** Aynı log-olasılık yöntemi, sohbet şablonuyla.
 - 0-shot; isteğe bağlı 5-shot.
-- Rastgele tahmin seviyesi raporla birlikte verilir (ör. 4 seçenekte %25). 300M bir model
+- Rastgele tahmin seviyesi raporla birlikte verilir (ör. 4 seçenekte %25). 150M bir model
   bazı testlerde bu seviyeye yakın kalabilir.
 
 ### Chat samples
@@ -117,7 +117,7 @@ karar pilotta eşit hesapla yapılan karşılaştırmadır (`configs/pilot.toml`
 
 ```bash
 python scripts/pilot/evaluate.py      # BPB, benchmarks, sample texts, speed → reports/pilot.md
-python scripts/base/evaluate.py       # same for Mozaik-300M → reports/base.md
+python scripts/base/evaluate.py       # same for Mozaik-150M → reports/base.md
 python scripts/sft/evaluate.py        # SFT BPB, benchmarks (chat template), 50-question chat set → reports/sft.md
 
 # Model on Drive, only some benchmarks with at most 500 items each
@@ -137,7 +137,7 @@ Her adım (BPB, her test, örnekler, hız) tqdm ile ilerleme ve kalan süreyi g�
 | BPB | Dil ve kaynak bazında tablo |
 | Blok içi konum | Konuma göre BPB (tümü ve kelime başı); kelime sınırlı bloklarda blok başı payı ve doluluk, sabit bloklarda kaba kazanç tahmini (pilot ve base) |
 | Testler | Doğruluk, rastgele tahmin seviyesi |
-| Pilot | Mozaik-20M'in BPB'si ve örnek çıktıları; 300M ile karşılaştırma |
+| Pilot | Mozaik-20M'in BPB'si ve örnek çıktıları; 150M ile karşılaştırma |
 | Sohbet | Seçilmiş iyi ve kötü örnekler |
 | Hız | Bayt/saniye, ilk bayta kadar süre, VRAM (T4 ve CPU) |
 

@@ -14,7 +14,7 @@ from mozaik.cli import RESUME_NOTE, add_common_args, seed_everything, stop_clean
 
 TARGETS = {
     "pilot": "pilot: ~2 GB, 50% TR / 50% EN (pilot model)",
-    "base": "base: ~26.7 GB seen, 50% TR / 50% EN (base model)",
+    "base": "base: ~13.5 GB seen, 50% TR / 50% EN (base model)",
     "sft": "sft: ~50k chat conversations (SFT model)",
 }
 
@@ -176,6 +176,14 @@ def process_main(argv: list[str] | None = None) -> None:
     from mozaik.data.raw import available_sources, missing_sources, raw_conversations, raw_texts
 
     available = available_sources(raw_dir)
+    if args.target != "sft":  # raw files of sources the target no longer uses are left alone
+        from mozaik.data.raw import expected_sources
+
+        used = set(expected_sources(args.target))
+        unused = [n for n in available if n not in used]
+        if unused:
+            print(f"not: {args.target} bu kaynakları kullanmıyor: {', '.join(unused)}")
+        available = [n for n in available if n in used]
     wanted = _names(args.sources)
     names = [n for n in (wanted or available) if n in available]
     missing = sorted(set(wanted)) if wanted else missing_sources(raw_dir, args.target)
