@@ -18,7 +18,7 @@ def test_processes_start_after_a_second_ipython_run(monkeypatch, tmp_path):
     """Colab: running the data cell again raised ``AttributeError: ... '__spec__'``."""
     main = _main_after_second_run()
     monkeypatch.setitem(sys.modules, "__main__", main)
-    assert _in_own_process(abs, (-3,), "tr", 0, tmp_path / "x") == 3
+    assert _in_own_process(abs, (-3,), "x", "tr", 0, tmp_path / "x", quiet=True) == 3
     with make_executor(2) as pool:
         assert list(pool.map(abs, [-1, -2])) == [1, 2]
     assert main.__spec__ is None

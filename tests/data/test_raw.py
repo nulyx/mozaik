@@ -163,6 +163,60 @@ def test_each_source_downloads_in_its_own_process(tmp_path, monkeypatch):
         assert list(read_raw(tmp_path / "a", name)) == list(read_raw(tmp_path / "b", name))
 
 
+def _slow_texts(source):
+    """A source that streams slowly at first, so the parent sees the download in progress."""
+    import time
+
+    for i, text in enumerate(_texts(source)):
+        if i < 30:
+            time.sleep(0.05)
+        yield text
+
+
+class _RecordingBar:
+    """Records what the download process's parent draws (mozaik.data.raw.tqdm)."""
+
+    bars: list = []
+
+    def __init__(self, iterable=None, total=None, desc=None, **kwargs):
+        self.iterable, self.total, self.desc, self.n, self.updates = iterable, total, desc, 0, []
+        _RecordingBar.bars.append(self)
+
+    def __iter__(self):
+        return iter(self.iterable)
+
+    def set_postfix_str(self, text):
+        pass
+
+    def update(self, n):
+        self.n += n
+        self.updates.append(n)
+
+    def close(self):
+        pass
+
+    @staticmethod
+    def write(text):
+        pass
+
+
+def test_the_parent_draws_the_download_bar_while_the_child_downloads(tmp_path, monkeypatch):
+    """The child only counts bytes; the notebook process redraws the bar from that count."""
+    from mozaik.data import raw as raw_mod
+
+    monkeypatch.setattr("mozaik.data.sources.PILOT_TOTAL_BYTES", 100_000)
+    monkeypatch.setattr(raw_mod, "tqdm", _RecordingBar)
+    monkeypatch.setattr(raw_mod, "PROGRESS_POLL", 0.1)
+    _RecordingBar.bars = []
+    report = download_pretraining(
+        tmp_path, "pilot", ["havadis"], _slow_texts, validation_bytes=5_000, isolate=True
+    )
+    (bar,) = [b for b in _RecordingBar.bars if b.desc == "havadis"]
+    assert bar.total == report["sources"]["havadis"]["goal_bytes"]
+    assert sum(1 for n in bar.updates if n > 0) >= 3  # moved several times during the download
+    assert bar.n == report["sources"]["havadis"]["bytes"]  # and ends at what was downloaded
+
+
 def test_a_killed_download_process_only_loses_its_source(tmp_path, monkeypatch):
     monkeypatch.setattr("mozaik.data.sources.PILOT_TOTAL_BYTES", 400_000)
     report = download_pretraining(

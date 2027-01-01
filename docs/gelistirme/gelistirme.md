@@ -58,7 +58,11 @@ Kurallar:
   `unit_scale=True`.
 - İç içe işlemlerde (ör. kaynak → belge) dış çubuk kaynakları, iç çubuk belgeleri sayar
   (`position=`, `leave=False`).
-- Çok süreçli işlerde ilerleme tek bir ana çubukta toplanır.
+- Çok süreçli işlerde ilerleme tek bir ana çubukta toplanır. Çubuk alt süreçte çizilmez:
+  alt süreçte tqdm notebook'ta olduğunu bilmez, çıktısı düz akış sayılır ve çubuk 30 saniyede
+  bir yazılır. Alt süreç ilerlemeyi bildirir (ör. ortak bellekte bir sayaç), çubuğu ana süreç
+  çizer. Ön eğitim indirmesinde her kaynak kendi sürecinde iner; kaynak çubuğu ana süreçte
+  yarım saniyede bir sayaçtan güncellenir.
 - Eğitimde çubuk yalnızca ana süreçte (rank 0) gösterilir; adım, kayıp ve öğrenme oranı
   `set_postfix` ile çubuğa yazılır.
 - Çubuklar `tqdm.auto` yerine `mozaik.progress.tqdm` ile açılır. Terminalde ve notebook

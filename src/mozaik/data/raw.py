@@ -88,7 +88,9 @@ def download_pretraining(
         goal = int((source.target_bytes(target) + validation_bytes) * overfetch)
         args = (path, source.name, goal, streams, quiet)
         if isolate:
-            stats = _in_own_process(_download_text_source, args, source.lang, goal, path)
+            stats = _in_own_process(
+                _download_text_source, args, source.name, source.lang, goal, path, quiet
+            )
         else:
             stats = _download_text_source(*args)
         report["sources"][source.name] = stats
@@ -97,13 +99,39 @@ def download_pretraining(
     return report
 
 
+# In a download process of its own: the byte counter its parent draws the progress bar from.
+_shared_progress = None
+
+
+def _report_progress_to(counter) -> None:
+    """Initializer of a download process: count downloaded bytes in ``counter``."""
+    global _shared_progress
+    _shared_progress = counter
+
+
+class _CountingBar:
+    """Stands in for a progress bar in a child process: it only counts, the parent draws."""
+
+    def __init__(self, counter) -> None:
+        self.counter = counter
+
+    def update(self, n: int) -> None:
+        self.counter.value += n  # one writer (this process); the parent only reads
+
+    def close(self) -> None:
+        pass
+
+
 def _download_text_source(
     path: Path, name: str, goal: int, streams: TextStreams, quiet: bool
 ) -> dict:
     """Download one source into ``path``; returns its stats (runs in a child process too)."""
     source = get_sources([name])[0]
     stats = {"lang": source.lang, "docs": 0, "bytes": 0, "goal_bytes": goal, "exhausted": True}
-    bar = tqdm(total=goal, desc=name, unit="B", unit_scale=True, leave=False, disable=quiet)
+    if _shared_progress is not None:
+        bar = _CountingBar(_shared_progress)
+    else:
+        bar = tqdm(total=goal, desc=name, unit="B", unit_scale=True, leave=False, disable=quiet)
 
     def rows() -> Iterator[dict]:
         for text in streams(source):
@@ -120,28 +148,52 @@ def _download_text_source(
     return stats
 
 
-def _in_own_process(fn, args: tuple, lang: str, goal: int, path: Path) -> dict:
-    """Run ``fn(*args)`` in a new process, which gives all its memory back when it ends."""
-    from concurrent.futures import ProcessPoolExecutor
+PROGRESS_POLL = 0.5  # seconds between progress bar updates from a download process
+
+
+def _in_own_process(
+    fn, args: tuple, name: str, lang: str, goal: int, path: Path, quiet: bool = False
+) -> dict:
+    """Run ``fn(*args)`` in a new process, which gives all its memory back when it ends.
+
+    The child only counts the bytes it downloads in shared memory; this process draws the bar
+    from that count. A bar drawn in the child could not redraw itself in a notebook (its output
+    is a plain stream there, refreshed every 30 seconds, if the notebook shows it at all).
+    """
+    from concurrent.futures import ProcessPoolExecutor, wait
     from concurrent.futures.process import BrokenProcessPool
 
     from mozaik.data.parallel import process_context
 
-    with ProcessPoolExecutor(max_workers=1, mp_context=process_context()) as pool:
-        try:
-            return pool.submit(fn, *args).result()
-        except BrokenProcessPool:  # killed, e.g. by the out-of-memory killer
-            path.with_name(path.name + ".part").unlink(missing_ok=True)
-            error = "alt süreç beklenmedik biçimde kapandı (büyük ihtimalle bellek yetmedi)"
-            tqdm.write(f"HATA {args[1]}: {error}")
-            return {
-                "lang": lang,
-                "docs": 0,
-                "bytes": 0,
-                "goal_bytes": goal,
-                "exhausted": True,
-                "error": error,
-            }
+    ctx = process_context()
+    counter = ctx.RawValue("q", 0)  # bytes downloaded so far, written by the child
+    bar = tqdm(total=goal, desc=name, unit="B", unit_scale=True, leave=False, disable=quiet)
+    try:
+        with ProcessPoolExecutor(
+            max_workers=1,
+            mp_context=ctx,
+            initializer=_report_progress_to,
+            initargs=(counter,),
+        ) as pool:
+            future = pool.submit(fn, *args)
+            while not future.done():
+                wait([future], timeout=PROGRESS_POLL)
+                bar.update(counter.value - bar.n)
+            return future.result()
+    except BrokenProcessPool:  # killed, e.g. by the out-of-memory killer
+        path.with_name(path.name + ".part").unlink(missing_ok=True)
+        error = "alt süreç beklenmedik biçimde kapandı (büyük ihtimalle bellek yetmedi)"
+        tqdm.write(f"HATA {name}: {error}")
+        return {
+            "lang": lang,
+            "docs": 0,
+            "bytes": 0,
+            "goal_bytes": goal,
+            "exhausted": True,
+            "error": error,
+        }
+    finally:
+        bar.close()
 
 
 def _download_one(path: Path, rows, stats: dict, bar, name: str) -> None:

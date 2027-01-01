@@ -793,3 +793,14 @@
 - **Neden 130:** Sıfırdan farklı kod `set -e` kullanan bash betiklerini durdurur; sıfırla çıkılsaydı
   indirme durdurulunca işlemeye geçilirdi.
 - **Terminalde** sorun yoktu: her betik ayrı süreç, bittiğinde işletim sistemi bütün belleği alır.
+
+### İndirmede kaynak çubuğu Colab'da canlı (v0.8.40, 1 Ocak 2027)
+
+- **Sorun:** Ön eğitim indirmesinde her kaynak bellek için ayrı bir süreçte iniyor ve kaynağın
+  çubuğu da orada çiziliyordu. Alt süreçte tqdm notebook'ta olduğunu bilmediği için çıktıyı düz
+  akış sayıyor, çubuğu 30 saniyede bir yazıyordu. Jupyter çekirdeğinde `%run` ile ~3 saniyelik
+  bir indirmede hücreye tek kare (%0) geldi; Colab'da alt süreç çıktısının görünüp görünmediği de
+  çekirdeğe bağlıydı.
+- **Düzeltme:** Alt süreç yalnızca inen baytları ortak bellekteki bir sayaca (`RawValue`) yazar;
+  çubuğu ana süreç çizer ve sayacı yarım saniyede bir okur. Aynı ölçümde hücreye yarım saniyede
+  bir güncellenen çubuk geldi. Alt süreç öldürülürse (ör. bellek yetmezse) çubuk yine kapanır.

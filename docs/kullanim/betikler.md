@@ -85,7 +85,10 @@ yarım kalan dosya `.part` olarak kalır ve bir sonraki çalıştırmada baştan
 | `--overfetch` | Hedefin kaç katı indirileceği (varsayılan 1,4; SFT 1,2) |
 | `--force` | Ham dosyası olan kaynakları yeniden indir |
 
-İlerleme: dış çubuk kaynakları, iç çubuk hedef bayt (SFT'de konuşma) sayısını sayar.
+İlerleme: dış çubuk biten kaynakları sayar ve o an inen kaynağın adını gösterir. İç çubuk o
+kaynağın inen baytını hedefe karşı (SFT'de konuşma sayısını) hız ve kalan süreyle gösterir.
+Ön eğitim verisinde her kaynak ayrı bir süreçte iner, ama iç çubuk da notebook'un (ya da
+terminalin) kendi sürecinde çizilir; Colab'da `%run` ile yerinde ve canlı güncellenir.
 
 ### 2. `process.py`: işleme
 
